@@ -89,7 +89,7 @@ export function POrient({ ctl }) {
 /* 3 · consumption & tariff */
 export function PLoads({ ctl }) {
   const [imp, setImp] = useState('');
-  const off = ctl.isOff(), T = ctl.loadTotals();
+  const off = ctl.isOff(), T = ctl.loadTotals(), jd = !off && ctl.f.billU === 'jd';
   const onFile = async e => {
     const f = e.target.files[0]; if (!f) return; e.target.value = ''; setImp('<div class="mute">جاري قراءة ' + f.name + '…</div>');
     try {
@@ -124,10 +124,15 @@ export function PLoads({ ctl }) {
         <div className="tabs"><button className={ctl.cmode === 'bills' ? 'on' : ''} onClick={() => ctl.setCmode('bills')}>12 فاتورة</button><button className={ctl.cmode === 'loads' ? 'on' : ''} onClick={() => ctl.setCmode('loads')}>جدول أحمال</button></div>
         <EKLine ctl={ctl} /><BasisLine ctl={ctl} />
         {ctl.cmode === 'bills' ? <div>
+          {!off && <div className="tabs" style={{ maxWidth: 320 }}><button className={jd ? '' : 'on'} onClick={() => ctl.input('billU', 'kwh')}>بالـ ك.و.س (kWh)</button><button className={jd ? 'on' : ''} onClick={() => ctl.input('billU', 'jd')}>بالدينار</button></div>}
           <div className="bills">{MON.map((m, i) => <div key={i}><label>{m}<Help text={HELP['b' + i]} /></label>
-            <input type="number" placeholder=" " value={ctl.f['b' + i] ?? ''} onChange={e => ctl.input('b' + i, e.target.value)}
-              onPaste={i === 0 ? (e => { if (ctl.pasteBills((e.clipboardData || window.clipboardData).getData('text'))) e.preventDefault(); }) : undefined} /></div>)}</div>
-          <div className="mute" style={{ marginTop: 6 }}>أدخل الاستهلاك بالـ <b>ك.و.س (kWh)</b> من الفاتورة، مش بالدينار. بتقدر تدخل فاتورة وحدة بس، أو أكثر، أو الـ 12. الأشهر الفاضية بتنحسب بمعدل الفواتير اللي دخلتها. ولصق 12 رقم من الإكسل بأول خانة بيعبّيهم كلهم.</div>
+            <input type="number" placeholder=" " value={jd ? ctl.jdVal(i) : (ctl.f['b' + i] ?? '')} onChange={e => jd ? ctl.inputJD(i, e.target.value) : ctl.input('b' + i, e.target.value)}
+              onPaste={i === 0 ? (e => { if (ctl.pasteBills((e.clipboardData || window.clipboardData).getData('text'), jd)) e.preventDefault(); }) : undefined} />
+            {jd && ctl.f['b' + i] !== '' && <div className="mute" dir="ltr" style={{ textAlign: 'right' }}>≈ {fmt(+ctl.f['b' + i] || 0, 0)} kWh</div>}</div>)}</div>
+          {jd ? <>
+            <div className="r2" style={{ marginTop: 6 }}><Fd ctl={ctl} id="jdFee" step="0.1" label="رسوم ثابتة بالفاتورة (دينار/شهر) — تلفزيون، نفايات… (اختياري)" /></div>
+            <div className="mute" style={{ marginTop: 6 }}>أدخل قيمة الفاتورة بالدينار، والبرنامج بيقدّر الاستهلاك بالـ ك.و.س من شرائح التعرفة (<span dir="ltr">{ctl.f.bands}</span>) بعد ما يطرح الرسوم الثابتة. التقدير تقريبي: الفاتورة الفعلية فيها فروقات وضرائب. إذا معك الـ ك.و.س من الفاتورة، أدخله بالـ ك.و.س أدق.</div>
+          </> : <div className="mute" style={{ marginTop: 6 }}>أدخل الاستهلاك بالـ <b>ك.و.س (kWh)</b> من الفاتورة، مش بالدينار. بتقدر تدخل فاتورة وحدة بس، أو أكثر، أو الـ 12. الأشهر الفاضية بتنحسب بمعدل الفواتير اللي دخلتها. ولصق 12 رقم من الإكسل بأول خانة بيعبّيهم كلهم.</div>}
           {ctl.out.billInfo && ctl.billsFilled() > 0 && <div className="info">{ctl.out.billInfo}</div>}
         </div> : <div>
           <table className="loadtbl"><thead><tr><th>الحمل</th><th>W</th><th>عدد</th><th title="نسبة وقت التشغيل الفعلي خلال الفترة (0–1): مكيف/ثلاجة ≈ 0.5–0.7، إنارة 1">معامل الحمل</th><th>من</th><th>إلى</th><th>حرج</th><th></th><th title="الطاقة اليومية لهذا الحمل">kWh/يوم</th></tr></thead>
