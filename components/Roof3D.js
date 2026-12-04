@@ -19,7 +19,7 @@ const label = (t0) => { const txt = tr(t0); const c = document.createElement('ca
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.75, 1); s.renderOrder = 10; return s; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, groundImg = true, height = 520 }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -39,7 +39,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], S.drawY + 0.03, -p[1]))); helper.add(new THREE.Line(g, lineMat)); };
     const snap = v => S.snap ? Math.round(v / S.snap) * S.snap : Math.round(v * 100) / 100, hitW = e => { const p = planeHit(e, S.drawY || 0); return p ? [snap(p.x), snap(-p.z)] : null; };
     const pick = (e, list) => { S.ray.setFromCamera(ptr(e), cam); const h = S.ray.intersectObjects(list, true)[0]; if (!h) return null; let o = h.object; while (o && o.userData.kind == null && o.userData.mod == null) o = o.parent; return o; };
-    const down = e => { const T = S.tool || 'select';
+    const down = e => { const T = S.tool || 'select'; if (e.button === 2) return;
       if (T === 'sys') { const o = pick(e, (S.mods || []).filter(m => !m.userData.ghost)); if (!o) return; const y = S.modY || 0, p0 = planeHit(e, y); if (!p0) return;
         S.drag = { t: 'sys', p0, y, last: 0, dx: 0, dy: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); S.cb.onShift && S.cb.onShift('start'); return; }
       if (T === 'rect' || T === 'nrect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p, n: T === 'nrect' }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
@@ -71,12 +71,15 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       else if (!d && S.click && Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) < 4) S.cb.onSelect && S.cb.onSelect(null, null); S.click = null; };
     const dbl = () => { if ((S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); } };
     renderer.domElement.addEventListener('dblclick', dbl);
+    const ctx = e => { e.preventDefault(); if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
+      if (o && o.userData.mod != null) S.cb.onContext('mods', 0, e.clientX, e.clientY, p); else if (o && o.userData.kind === 'building') S.cb.onContext('roof', 0, e.clientX, e.clientY, p); else if (o) S.cb.onContext(o.userData.kind, o.userData.idx, e.clientX, e.clientY, p); else S.cb.onContext('empty', 0, e.clientX, e.clientY, p); };
+    renderer.domElement.addEventListener('contextmenu', ctx);
     const el2 = renderer.domElement; el2.addEventListener('pointerdown', down); el2.addEventListener('pointermove', move); el2.addEventListener('pointerup', up);
     const ro = new ResizeObserver(() => { const w = el.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }); ro.observe(el);
     let raf; const loop = () => { raf = requestAnimationFrame(loop); ctr.update(); renderer.render(scene, cam); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); ctr.dispose(); renderer.dispose(); el.removeChild(el2); st.current = null; };
   }, []); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
+  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
   const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg]);
