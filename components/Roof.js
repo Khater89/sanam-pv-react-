@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
@@ -161,7 +162,7 @@ export default function Roof({ ctl, part }) {
   const modPts = () => { const Y = Yv; if (!Y || !Y.n) return []; const F = Y.F, cb = Math.cos(Y.b), g = (Y.S - Y.nr * Y.mS) / Math.max(1, Y.nr - 1), out = [];
     Y.tables.forEach(t => t.mods.forEach(m => { const a = m.j * (Y.mS + (Y.nr > 1 ? g : 0)) * cb; out.push(RF.toW(F, (m.u0 + m.u1) / 2, t.vF - a - Y.mS * cb / 2)); })); return out; };
   const onMods = p => modPts().some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.0);
-  const down = e => { e.currentTarget.setPointerCapture(e.pointerId); const p = toW(e); const vt = mode === 'move' ? nearVert(p, 12) : null, ob = mode === 'move' && !vt ? objAt(p) : null; const tb = (mode === 'sys' && Yv && Yv.n) || (mode === 'move' && !vt && !ob && onMods(p)) ? ((R.lay && R.lay.shift) || [0, 0]).slice() : null; // grab the whole array as one block
+  const down = e => { if (e.button === 2) return; e.currentTarget.setPointerCapture(e.pointerId); const p = toW(e); const vt = mode === 'move' ? nearVert(p, 12) : null, ob = mode === 'move' && !vt ? objAt(p) : null; const tb = (mode === 'sys' && Yv && Yv.n) || (mode === 'move' && !vt && !ob && onMods(p)) ? ((R.lay && R.lay.shift) || [0, 0]).slice() : null; // grab the whole array as one block
     drag.current = { x: e.clientX, y: e.clientY, cx: v.cx, cy: v.cy, moved: false, vert: vt, obj: ob, p0: p, R0: ob || tb ? JSON.parse(JSON.stringify(R)) : null, box: (mode === 'bld' || mode === 'nbr') && !draft.length, tb, n0: Yv ? Yv.n : 0 }; };
   const move = e => { const p = toW(e); setHover(ortho(p, e)); const d = drag.current; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.hypot(dx, dy) > 4) d.moved = true; if (!d.moved) return;
     if (d.box) { setBrect(rectFrom(d.p0, p)); return; }
@@ -493,6 +494,58 @@ export default function Roof({ ctl, part }) {
         <>☀ خسارة الظل القريب على هالرسمة: <b>{fmt(sloss.near * 100, 2)}٪</b> من الإشعاع{sloss.elec > 0.0005 ? <> + <b>{fmt(sloss.elec * 100, 2)}٪</b> أثر كهربائي</> : null}، يعني الإنتاج بيقل <b>{fmt(sloss.tot * 100, 2)}٪</b>. معامل ظل المنتشر {fmt(sloss.fd * 100, 1)}٪. هاد الرقم نفسه بيدخل المحاكاة ومخطط الخسائر (Near Shadings).</>}</div>
       <div className="mute">غيّر الميل أو ارتفاع الهيكل أو حرّك الأجسام: الرسمة والـ 3D والظل والخسائر بيتحدّثوا لحالهم. رفع الهيكل فوق التصوينة بيقلل ظلها، بس بيزيد طول الأرجل ووزن الحديد.</div>
     </div>; })() : null;
+  /* right-click menu on anything in the drawing (2D and 3D): the object's actions in one place */
+  const [cm, setCm] = useState(null);
+  useEffect(() => { if (!cm) return; const off = e => { if (!e.target.closest || !e.target.closest('.rf-cm')) setCm(null); }, k = e => { if (e.key === 'Escape') setCm(null); };
+    const t = setTimeout(() => { addEventListener('pointerdown', off); addEventListener('keydown', k); addEventListener('scroll', off, true); }, 0); return () => { clearTimeout(t); removeEventListener('pointerdown', off); removeEventListener('keydown', k); removeEventListener('scroll', off, true); }; }, [cm]);
+  const openCm = (cx, cy, k, i, p) => { setCm({ x: cx, y: cy, k, i, p }); if (k === 'bld' || k === 'tree') setSel([k, i]); };
+  const hitAt = p => objAt(p) || (onMods(p) ? ['mods', 0] : R.pts.length > 2 && RF.inside(R.pts, p[0], p[1]) ? ['roof', 0] : ['empty', 0]);
+  const onCtx3 = (k, i, cx, cy, p) => openCm(cx, cy, k, i, p);
+  /* the object as a rectangle along the building's direction (its footprint measured on the roof axes) */
+  const toRoofRect = b => { const rot = roofRot(), a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), Lc = b.pts.map(p => [p[0] * c - p[1] * s, p[0] * s + p[1] * c]);
+    const bx = Lc.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9]), back = (x, y) => [x * c + y * s, -x * s + y * c];
+    return rectFrom(back(bx[0], bx[1]), back(bx[2], bx[3])); };
+  const cmEdit = fn => { const i = cm.i; commit(n => { const b = n.bld[i]; if (!b) return; fn(b, n); if (b.rect) b.pts = rectPts(b.rect); fixH(n); }); };
+  const addAt = (k, p) => { const pr = presetOf(k); if (!pr) return; const r = { cx: Math.round(p[0] * 4) / 4, cy: Math.round(p[1] * 4) / 4, w: pr.w, l: pr.l, rot: Math.round(roofRot() * 10) / 10 };
+    commit(n => { n.bld.push({ hAuto: true, name: pr.name, kind: k, rect: r, pts: rectPts(r), h: pr.h, ref: pr.ref || 'roof', hg: pr.ref === 'ground' ? Math.round(((+n.hb || 0) + pr.h) * 100) / 100 : '' }); fixH(n); setSel(['bld', n.bld.length - 1]); }); setCm(null); };
+  const cmMenu = cm && (() => { const W2 = 290, left = Math.max(8, Math.min(cm.x, (typeof window !== 'undefined' ? innerWidth : 1200) - W2 - 8)), top = Math.max(8, Math.min(cm.y, (typeof window !== 'undefined' ? innerHeight : 800) - 240)), maxH = (typeof window !== 'undefined' ? innerHeight : 800) - top - 8;
+    const it = (t, fn, cls) => <button className={'rf-cmi' + (cls ? ' ' + cls : '')} onClick={() => { fn(); setCm(null); }}>{t}</button>;
+    const B = cm.k === 'bld' ? R.bld[cm.i] : null, T = cm.k === 'tree' ? R.trees[cm.i] : null; let body = null;
+    if (B) body = <>
+      <div className="rf-cmh">{B.name || 'جسم'} <span className="mute">· {fmt(Math.abs(RF.area(B.pts)), 2)} m²</span></div>
+      <label className="rf-f"><span>النوع</span><select value={B.kind || ''} onChange={e => cmEdit((b, n) => { setKind(n, cm.i, e.target.value); const pr = presetOf(e.target.value); if (pr && (!b.name || /^(جسم|مبنى مجاور) \d+$/.test(b.name))) b.name = pr.name; b.hAuto = true; })}><option value="">— غير محدد —</option>{OBJ_PRESETS.map(pr => <option key={pr.kind} value={pr.kind}>{pr.name}</option>)}</select></label>
+      {B.rect ? <div className="rf-cmr">{num('العرض m', B.rect.w, x => cmEdit(b => { b.rect.w = +x || 0.1; }), 0.05)}{num('الطول m', B.rect.l, x => cmEdit(b => { b.rect.l = +x || 0.1; }), 0.05)}{num('الدوران °', B.rect.rot, x => cmEdit(b => { b.rect.rot = +x || 0; }), 1)}</div>
+        : <div className="mute" style={{ fontSize: 12 }}>شكل مرسوم بالنقاط: «بنفس اتجاه المبنى» بيحوّله لمستطيل بأبعاده عشان تكتب أبعاده.</div>}
+      <div className="rf-cmr">{B.ref === 'ground' ? <>{num('الطوابق', B.floors, x => cmEdit(b => { b.floors = x; if (+x > 0) b.hg = Math.round(+x * 3.2 * 10) / 10; b.hAuto = false; }), 1)}{num('الارتفاع من الأرض m', B.hg, x => cmEdit(b => { b.hg = x; b.hAuto = false; }), 0.1)}</>
+        : num('الارتفاع فوق السطح m', B.h, x => cmEdit(b => { b.h = x; b.hAuto = false; }), 0.1)}</div>
+      {it('🧭 بنفس اتجاه المبنى', () => cmEdit(b => { b.rect = toRoofRect(b); }))}
+      {it('⟳ دوّره 90°', () => cmEdit(b => { if (b.rect) b.rect.rot = Math.round(((+b.rect.rot || 0) + 90) % 360 * 10) / 10; else { const c = cen(b.pts); b.pts = b.pts.map(q => [Math.round((c[0] - (q[1] - c[1])) * 1000) / 1000, Math.round((c[1] + (q[0] - c[0])) * 1000) / 1000]); } }))}
+      <div className="rf-cmr rf-cmn"><span className="mute">تحريك 25 cm</span>{[['⬅', -0.25, 0], ['➡', 0.25, 0], ['⬆', 0, 0.25], ['⬇', 0, -0.25]].map(([t, dx, dy]) => <button key={t} className="sm" onClick={() => moveObj('bld', cm.i, dx, dy)}>{t}</button>)}</div>
+      {it('⧉ نسخة جنبه', () => commit(n => { const b0 = n.bld[cm.i], b = JSON.parse(JSON.stringify(b0)); b.name = (b0.name || 'جسم') + ' 2'; if (b.rect) { b.rect.cx = Math.round((b0.rect.cx + b0.rect.w + 0.5) * 4) / 4; b.pts = rectPts(b.rect); } else b.pts = b0.pts.map(p => [p[0] + 2, p[1]]); n.bld.push(b); setSel(['bld', n.bld.length - 1]); }))}
+      {it(B.ref === 'ground' ? '🏠 خلّيه جسم على سطحي' : '🏙 خلّيه مبنى مجاور (من الأرض)', () => cmEdit((b, n) => { if (b.ref === 'ground') { b.ref = 'roof'; b.hg = ''; } else { b.ref = 'ground'; b.hg = Math.round(((+n.hb || 0) + (+b.h || 0)) * 100) / 100; } }))}
+      {it('✏️ افتح لوحة الجسم', () => { setSel(['bld', cm.i]); setSecS('objs'); })}
+      {it('🗑 حذف', () => { commit(n => { n.bld.splice(cm.i, 1); }); setSel(null); }, 'bad')}</>;
+    else if (T) body = <>
+      <div className="rf-cmh">🌳 شجرة {cm.i + 1}</div>
+      <div className="rf-cmr">{T.ref === 'ground' ? num('الارتفاع من الأرض m', T.hg, x => commit(n => { n.trees[cm.i].hg = x; fixH(n); }), 0.1) : num('الارتفاع فوق السطح m', T.h, x => commit(n => { n.trees[cm.i].h = x; }), 0.1)}{num('نصف القطر m', T.r, x => commit(n => { n.trees[cm.i].r = x; }), 0.1)}</div>
+      {it('⧉ نسخة جنبها', () => commit(n => { const t = JSON.parse(JSON.stringify(n.trees[cm.i])); t.x = +t.x + 2 * (+t.r || 1) + 0.5; n.trees.push(t); }))}
+      {it('🗑 حذف', () => { commit(n => { n.trees.splice(cm.i, 1); }); setSel(null); }, 'bad')}</>;
+    else if (cm.k === 'mods') body = <>
+      <div className="rf-cmh">🔲 الألواح {Yv ? '· ' + Yv.n + ' لوح' : ''}</div>
+      {it('✥ امسك المنظومة وحرّكها', () => { if (view3) setTool3('sys'); else { setMode('sys'); setDraft([]); } })}
+      {L.shift && (+L.shift[0] || +L.shift[1]) ? it('↺ رجّع المنظومة لمكانها', () => commit(n => { delete n.lay.shift; delete n.lay.nUse; })) : null}
+      {it('🗑➕ احذف/أضف ألواح بالنقر', () => { setView3(true); setTool3('delmod'); })}
+      {(L.off || []).length > 0 && it('↩ استرجع المحذوفة (' + (L.off || []).length + ')', () => commit(n => { n.lay.off = []; }))}
+      {it('⬛ املأ السطح كامل', () => commit(n => { n.lay.fill = 'max'; delete n.lay.nMan; delete n.lay.nReq; }))}
+      {it('🔲 افتح إعدادات الألواح والهيكل', () => setSecS('mods'))}</>;
+    else body = <>
+      <div className="rf-cmh">{cm.k === 'roof' ? '🏠 السطح · ' + fmt(Math.abs(RF.area(R.pts)), 1) + ' m²' : '➕ هون'}</div>
+      {cm.k === 'roof' && <div className="rf-cmr">{num('ارتفاع المبنى m', R.hb, x => commit(n => { n.hb = x; n.bld.forEach(b => { if (b.ref === 'ground' && b.hAuto !== false) b.hg = Math.round(((+x || 0) + (+b.h || 0)) * 100) / 100; }); fixH(n); }), 0.1)}{num('التصوينة m', R.hp, x => commit(n => { n.hp = x; }), 0.05)}</div>}
+      {cm.p && <div className="rf-cmr rf-cmn"><span className="mute">أضف هون:</span>{(cm.k === 'roof' ? ['tank', 'stair', 'heater', 'ac', 'tankStand', 'room'] : ['neighbour']).map(k => { const pr = presetOf(k); return pr ? <button key={k} className="sm" onClick={() => addAt(k, cm.p)}>{pr.name}</button> : null; })}</div>}
+      {cm.k === 'roof' && it('⟳ دوّر المبنى ليواجه الجنوب', () => rotAll(-RF.layAz(R)))}
+      {cm.k === 'roof' && it('📐 اختار حافة الاتجاه', () => { setView3(false); setMode('edge'); setDraft([]); })}
+      {it('🏙 ارسم مبنى مجاور', () => { if (view3) setTool3('nrect'); else { setMode('nbr'); setDraft([]); } })}</>;
+    const el = <div className="rf-cm" dir="rtl" style={{ left, top, width: W2, maxHeight: maxH }} onContextMenu={e => e.preventDefault()}>{body}</div>; return typeof document !== 'undefined' ? createPortal(el, document.body) : el; })(); // on <body>: a transformed parent would shift a fixed menu
   /* quick add + the selected object's panel */
   const SB = sel && sel[0] === 'bld' ? R.bld[sel[1]] : null, ST = sel && sel[0] === 'tree' ? R.trees[sel[1]] : null;
   const editB = fn => commit(n => { const b = n.bld[sel[1]]; fn(b, n); if (b.rect) b.pts = rectPts(b.rect); fixH(n); });
@@ -560,8 +613,8 @@ export default function Roof({ ctl, part }) {
       {!lat && <b className="bad"> · حدد إحداثيات الموقع بتبويب 1 عشان تظهر صورة القمر الصناعي.</b>}</div>
     {AZ && I && <div className="rf-steps">{[['1', 'المقياس', !!R.cal || I.mpp !== 0.05, 'scale'], ['2', 'حدود السطح بالخطوط', R.pts.length > 2, 'roof'], ['3', 'الأجسام والمباني المجاورة', R.bld.length + R.trees.length > 0, 'bld'], ['4', 'الارتفاعات (تحت)', R.bld.length + R.trees.length > 0 && (!R.bld.concat(R.trees).some(o => o.ref === 'ground') || +R.hb > 0), null]].map(([k, l, ok, m]) =>
       <button key={k} className={'rf-step' + (ok ? ' ok' : '')} onClick={() => { if (m) { setMode(m); setDraft([]); } setSecS(m === 'scale' ? 'img' : m === 'bld' ? 'objs' : 'roof'); }}><b>{ok ? '✓' : k}</b> {l}</button>)}</div>}
-    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} /></Safe3D></> :
-    <svg ref={svg} viewBox={'0 0 ' + Wpx + ' ' + Hpx} className="rf-svg" dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onDoubleClick={finish} style={{ cursor: mode === 'pan' ? 'grab' : mode === 'wand' ? 'cell' : 'crosshair' }}>
+    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} /></Safe3D></> :
+    <svg ref={svg} viewBox={'0 0 ' + Wpx + ' ' + Hpx} className="rf-svg" dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onDoubleClick={finish} onContextMenu={e => { e.preventDefault(); drag.current = null; if (draft.length) return; const p = toW(e), h = hitAt(p); openCm(e.clientX, e.clientY, h[0], h[1], p); }} style={{ cursor: mode === 'pan' ? 'grab' : mode === 'wand' ? 'cell' : 'crosshair' }}>
       <rect width={Wpx} height={Hpx} fill="#e2e8f0" />
       {T.map(t => <image key={t.k} href={t.url} x={SX(t.x)} y={SY(t.y)} width={t.w * v.s + 0.5} height={t.h * v.s + 0.5} preserveAspectRatio="none" />)}
       {I && (() => { const c = [SX(0), SY(0)], w = I.w * I.mpp * v.s, h = I.h * I.mpp * v.s; return <image href={ctl.f.roofImg} x={c[0] - w / 2} y={c[1] - h / 2} width={w} height={h} transform={'rotate(' + (I.rot || 0) + ' ' + c[0] + ' ' + c[1] + ')'} opacity="0.95" />; })()}
@@ -591,6 +644,7 @@ export default function Roof({ ctl, part }) {
       {hover && <text x="10" y={Hpx - 10} className="rf-dim">x {fmt(hover[0], 2)} · y {fmt(hover[1], 2)} m</text>}
       {T.length > 0 && <text x={Wpx / 2} y={Hpx - 6} textAnchor="middle" className="rf-att">{gm ? 'Google · ' + gAttr : 'Imagery © Esri, Maxar, Earthstar Geographics'}</text>}
     </svg>}
+    {cmMenu}
     {ana && anaView}
     {AZ ? <>
     <div className="rf-secs">{SECS.map(([k, l, n]) => <button key={k} className={'rf-sec' + (sec === k ? ' on' : '')} onClick={() => setSec(k)}>{l}{n ? <span className="rf-secn">{n}</span> : null}</button>)}</div>

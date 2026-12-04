@@ -338,3 +338,7 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 @media (max-width:640px){.ai-pan{left:8px;bottom:8px;width:calc(100vw - 16px);height:calc(100vh - 80px)}.ai-fab{bottom:12px;left:12px}}
 .ai-in .b.pri{padding:8px 14px;font-size:14px}
 @media print{.ai-fab,.ai-pan{display:none!important}}
+.rf-cm{position:fixed;z-index:70;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh2);padding:8px;display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 16px);overflow:auto}
+.rf-cmh{font-weight:800;font-size:13.5px;padding:2px 6px 6px;border-bottom:1px solid var(--line);margin-bottom:2px}
+.rf-cmi{text-align:right;background:none;border:0;border-radius:8px;padding:7px 9px;font:13.5px inherit;cursor:pointer}.rf-cmi:hover{background:#eef5ff;color:var(--acc2)}.rf-cmi.bad{color:var(--bad)}.rf-cmi.bad:hover{background:#fef2f2}
+.rf-cmr{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;padding:2px 4px}.rf-cmr .rf-f{flex:1;min-width:76px}.rf-cmr .rf-f input{width:100%}.rf-cmn{align-items:center}
