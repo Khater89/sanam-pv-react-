@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
@@ -507,7 +508,7 @@ export default function Roof({ ctl, part }) {
   const cmEdit = fn => { const i = cm.i; commit(n => { const b = n.bld[i]; if (!b) return; fn(b, n); if (b.rect) b.pts = rectPts(b.rect); fixH(n); }); };
   const addAt = (k, p) => { const pr = presetOf(k); if (!pr) return; const r = { cx: Math.round(p[0] * 4) / 4, cy: Math.round(p[1] * 4) / 4, w: pr.w, l: pr.l, rot: Math.round(roofRot() * 10) / 10 };
     commit(n => { n.bld.push({ hAuto: true, name: pr.name, kind: k, rect: r, pts: rectPts(r), h: pr.h, ref: pr.ref || 'roof', hg: pr.ref === 'ground' ? Math.round(((+n.hb || 0) + pr.h) * 100) / 100 : '' }); fixH(n); setSel(['bld', n.bld.length - 1]); }); setCm(null); };
-  const cmMenu = cm && (() => { const W2 = 290, left = Math.max(8, Math.min(cm.x, (typeof window !== 'undefined' ? innerWidth : 1200) - W2 - 8)), top = Math.max(8, Math.min(cm.y, (typeof window !== 'undefined' ? innerHeight : 800) - 420));
+  const cmMenu = cm && (() => { const W2 = 290, left = Math.max(8, Math.min(cm.x, (typeof window !== 'undefined' ? innerWidth : 1200) - W2 - 8)), top = Math.max(8, Math.min(cm.y, (typeof window !== 'undefined' ? innerHeight : 800) - 240)), maxH = (typeof window !== 'undefined' ? innerHeight : 800) - top - 8;
     const it = (t, fn, cls) => <button className={'rf-cmi' + (cls ? ' ' + cls : '')} onClick={() => { fn(); setCm(null); }}>{t}</button>;
     const B = cm.k === 'bld' ? R.bld[cm.i] : null, T = cm.k === 'tree' ? R.trees[cm.i] : null; let body = null;
     if (B) body = <>
@@ -542,9 +543,9 @@ export default function Roof({ ctl, part }) {
       {cm.k === 'roof' && <div className="rf-cmr">{num('ارتفاع المبنى m', R.hb, x => commit(n => { n.hb = x; n.bld.forEach(b => { if (b.ref === 'ground' && b.hAuto !== false) b.hg = Math.round(((+x || 0) + (+b.h || 0)) * 100) / 100; }); fixH(n); }), 0.1)}{num('التصوينة m', R.hp, x => commit(n => { n.hp = x; }), 0.05)}</div>}
       {cm.p && <div className="rf-cmr rf-cmn"><span className="mute">أضف هون:</span>{(cm.k === 'roof' ? ['tank', 'stair', 'heater', 'ac', 'tankStand', 'room'] : ['neighbour']).map(k => { const pr = presetOf(k); return pr ? <button key={k} className="sm" onClick={() => addAt(k, cm.p)}>{pr.name}</button> : null; })}</div>}
       {cm.k === 'roof' && it('⟳ دوّر المبنى ليواجه الجنوب', () => rotAll(-RF.layAz(R)))}
-      {cm.k === 'roof' && it('📐 اختار حافة الاتجاه', () => setMode('edge'))}
+      {cm.k === 'roof' && it('📐 اختار حافة الاتجاه', () => { setView3(false); setMode('edge'); setDraft([]); })}
       {it('🏙 ارسم مبنى مجاور', () => { if (view3) setTool3('nrect'); else { setMode('nbr'); setDraft([]); } })}</>;
-    return <div className="rf-cm" style={{ left, top, width: W2 }} onContextMenu={e => e.preventDefault()}>{body}</div>; })();
+    const el = <div className="rf-cm" dir="rtl" style={{ left, top, width: W2, maxHeight: maxH }} onContextMenu={e => e.preventDefault()}>{body}</div>; return typeof document !== 'undefined' ? createPortal(el, document.body) : el; })(); // on <body>: a transformed parent would shift a fixed menu
   /* quick add + the selected object's panel */
   const SB = sel && sel[0] === 'bld' ? R.bld[sel[1]] : null, ST = sel && sel[0] === 'tree' ? R.trees[sel[1]] : null;
   const editB = fn => commit(n => { const b = n.bld[sel[1]]; fn(b, n); if (b.rect) b.pts = rectPts(b.rect); fixH(n); });
