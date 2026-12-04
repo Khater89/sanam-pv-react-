@@ -5,12 +5,14 @@ import Controller from '@/lib/controller';
 import { useRipple } from './ui';
 import { PSite, POrient, PLoads, PSystem, PLosses, PReport, FullDesign } from './Pages';
 import DBPage from './DBPage';
+import Assistant from './Assistant';
+import { hookErrors } from '@/lib/assistant';
 import { TopBar, SideNav, Dashboard, ProjectsList, NewProject, ProjectHeader } from './Shell';
 
 export default function App() {
   const ctl = useMemo(() => new Controller(), []);
   useSyncExternalStore(ctl.subscribe, ctl.snapshot, ctl.snapshot);
-  useEffect(() => { ctl.start(); initI18n(); if (typeof window !== 'undefined') window.__sanam = ctl; }, [ctl]);
+  useEffect(() => { hookErrors(ctl); ctl.start(); initI18n(); if (typeof window !== 'undefined') window.__sanam = ctl; }, [ctl]);
   useRipple();
   const p = ctl.page, v = ctl.view;
   return (
@@ -40,6 +42,7 @@ export default function App() {
           </div>
         </main>
       </div>
+      <Assistant ctl={ctl} />
       <div id="toasts">{ctl.toasts.map(t => <div key={t.id} className={'toast ' + t.k}>{t.t}</div>)}</div>
     </div>
   );
