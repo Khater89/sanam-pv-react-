@@ -19,7 +19,7 @@ const label = (t0) => { const txt = tr(t0); const c = document.createElement('ca
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.75, 1); s.renderOrder = 10; return s; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, groundImg = true, height = 520 }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -40,7 +40,9 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const snap = v => S.snap ? Math.round(v / S.snap) * S.snap : Math.round(v * 100) / 100, hitW = e => { const p = planeHit(e, S.drawY || 0); return p ? [snap(p.x), snap(-p.z)] : null; };
     const pick = (e, list) => { S.ray.setFromCamera(ptr(e), cam); const h = S.ray.intersectObjects(list, true)[0]; if (!h) return null; let o = h.object; while (o && o.userData.kind == null && o.userData.mod == null) o = o.parent; return o; };
     const down = e => { const T = S.tool || 'select';
-      if (T === 'rect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
+      if (T === 'sys') { const o = pick(e, (S.mods || []).filter(m => !m.userData.ghost)); if (!o) return; const y = S.modY || 0, p0 = planeHit(e, y); if (!p0) return;
+        S.drag = { t: 'sys', p0, y, last: 0, dx: 0, dy: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); S.cb.onShift && S.cb.onShift('start'); return; }
+      if (T === 'rect' || T === 'nrect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p, n: T === 'nrect' }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
       if (T === 'poly') { S.click = { x: e.clientX, y: e.clientY }; return; }
       if (T === 'push') { const o = pick(e, S.objs.concat(S.body ? [S.body] : [])); if (!o) return; const k = o.userData.kind, i = o.userData.idx, h0 = k === 'building' ? S.hb : (k === 'tree' ? +(((S.R || {}).trees || [])[i] || {}).h : +(((S.R || {}).bld || [])[i] || {}).h) || 0;
         S.drag = { t: 'push', k, i, h0, y0: e.clientY, last: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
@@ -52,12 +54,14 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const move = e => { const d = S.drag, T = S.tool || 'select';
       if (T === 'poly' && S.poly && S.poly.length) { const p = hitW(e); if (p) drawLine(S.poly.concat([p])); }
       if (!d) return; const now = performance.now();
+      if (d.t === 'sys') { const p = planeHit(e, d.y); if (!p) return; d.dx = p.x - d.p0.x; d.dy = -(p.z - d.p0.z); if (now - d.last > 90) { d.last = now; S.cb.onShift && S.cb.onShift('move', d.dx, d.dy); } return; }
       if (d.t === 'rect') { const p = hitW(e); if (!p) return; d.p1 = p; const [a, c] = [d.p0, p]; drawLine([a, [c[0], a[1]], c, [a[0], c[1]], a]); return; }
       if (d.t === 'push') { const dh = (d.y0 - e.clientY) * (S.centre ? S.centre[2] : 20) / 450, h = Math.max(0.1, Math.round((d.h0 + dh) * 10) / 10); d.h = h; if (now - d.last > 90) { d.last = now; S.cb.onPush && S.cb.onPush(d.k, d.i, h); } return; }
       if (d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (now - d.last > 90 && ang !== d.applied) { d.last = now; S.cb.onRotate && S.cb.onRotate(ang - d.applied); d.applied = ang; } return; }
       const p = planeHit(e, 0); if (!p) return; const dx = p.x - d.p0.x, dz = p.z - d.p0.z; if (Math.hypot(dx, dz) > 0.02) d.moved = true; d.o.position.set(d.start.x + dx, d.start.y, d.start.z + dz); };
     const up = e => { const d = S.drag, T = S.tool || 'select'; S.drag = null; ctr.enabled = true;
-      if (d && d.t === 'rect') { drawLine([]); if (d.p1 && Math.abs(d.p1[0] - d.p0[0]) > 0.3 && Math.abs(d.p1[1] - d.p0[1]) > 0.3) { const [a, c] = [d.p0, d.p1]; S.cb.onDraw && S.cb.onDraw([a, [c[0], a[1]], c, [a[0], c[1]]]); } return; }
+      if (d && d.t === 'sys') { S.cb.onShift && S.cb.onShift('end', d.dx, d.dy); return; }
+      if (d && d.t === 'rect') { drawLine([]); if (d.p1 && Math.abs(d.p1[0] - d.p0[0]) > 0.3 && Math.abs(d.p1[1] - d.p0[1]) > 0.3) { const [a, c] = [d.p0, d.p1], q = [a, [c[0], a[1]], c, [a[0], c[1]]], f = d.n ? S.cb.onDrawN : S.cb.onDraw; f && f(q); } return; }
       if (d && d.t === 'push') { if (d.h != null) S.cb.onPush && S.cb.onPush(d.k, d.i, d.h); return; }
       if (d && d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (ang !== d.applied) S.cb.onRotate && S.cb.onRotate(ang - d.applied); return; }
       if (T === 'poly') { if (!S.click || Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) > 4) { S.click = null; return; } S.click = null; const p = hitW(e); if (!p) return; S.poly = S.poly || [];
@@ -72,7 +76,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     let raf; const loop = () => { raf = requestAnimationFrame(loop); ctr.update(); renderer.render(scene, cam); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); ctr.dispose(); renderer.dispose(); el.removeChild(el2); st.current = null; };
   }, []); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
+  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
   const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg]);
@@ -139,6 +143,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const lb = label('شجرة · ' + (Math.round((+t.h || 0) * 10) / 10) + ' m'); lb.position.set(+t.x, base + top + 0.8, -t.y); g.add(lb);
       g.userData = { kind: 'tree', idx: i }; root.add(g); S.objs.push(g); });
     // module tables with real module dimensions + a simple steel structure: columns, inclined rafters, horizontal purlins, modules on top
+    S.modY = Y && Y.n ? (+Y.h1 || 0) + 0.3 : 0;
     if (Y && Y.n) { const F = Y.F, b = Y.b, cb = Math.cos(b), sb = Math.sin(b), gp = (Y.S - Y.nr * Y.mS) / Math.max(1, Y.nr - 1), ST = RF.structure(Y, R.lay || {});
       const W3 = (u, v, z) => { const w = RF.toW(F, u, v); return new THREE.Vector3(w[0], z, -w[1]); }, P3 = (t, u, s, dz) => W3(u, t.vF - s * cb, Y.h1 + s * sb + (dz || 0));
       const steel = new THREE.MeshStandardMaterial({ color: '#9aa4b2', metalness: 0.6, roughness: 0.45 }), railM = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.35 });
