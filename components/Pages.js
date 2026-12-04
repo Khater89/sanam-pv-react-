@@ -14,7 +14,7 @@ function EKLine({ ctl }) { const k = ctl.eK(); if (Math.abs(k - 1) < 0.01) retur
   return <div className="info">⚡ الطاقة المصمّم عليها: <b>{fmt(E0 * k * 30.4, 0)} ك.و.س/شهر</b> ({fmt(E0 * k, 1)} باليوم) = استهلاكك {fmt(E0 * 30.4, 0)} × {fmt(k, 2)}، لأنك غيّرت حجم الألواح من الرسمة أو الـ kWp. البطاريات والانفيرتر والمحاكاة كلها على هالطاقة.
     <button className="b sm" style={{ marginInlineStart: 8 }} onClick={() => ctl.resetEK()}>↺ رجّع التصميم على استهلاكي</button></div>; }
 /* homes and villas on the grid: on the client's consumption, or the biggest system the EMRC allows */
-function BasisLine({ ctl }) { if (ctl.isOff() && ctl.f.dBasis === 'draw') return <div className="info" style={{ marginTop: 8 }}>🧾 الاستهلاك محسوب من الرسمة: <b>{fmt(+ctl.f.b0 || 0, 0)} ك.و.س/شهر</b> = اللي بتقدر الألواح ({fmt(ctl.kwpNow(), 2)} kWp) تغطيه بأسوأ شهر، والبطاريات عليه. لما تدخل الأحمال أو الفواتير، التصميم بيصير على استهلاكك.</div>;
+function BasisLine({ ctl }) { if (ctl.isOff() && ctl.f.dBasis === 'draw') return <div className="info" style={{ marginTop: 8 }}>🧾 الاستهلاك محسوب من الرسمة: <b>{fmt(+ctl.f.b0 || 0, 0)} ك.و.س/شهر</b> = اللي بتقدر الألواح ({fmt(ctl.kwpNow(), 2)} kWp) تغطيه بأسوأ شهر، والبطاريات عليه. لما تدخل الأحمال أو الفواتير، التصميم بيصير على استهلاكك.{ctl.f.billsSave ? <> <button className="sm" onClick={() => ctl.restoreCons()}>↺ رجّع على استهلاك العميل</button></> : null}</div>;
   if (!ctl.domGrid()) return null; const b = ctl.basis(), ph = ctl.f.dPh, P = ctl.mod().Pmax || 0,
     kwp = x => P ? fmt(Math.floor(J.ampLimitKW(x) * J.SIZING.dcacMax[x] * 1000 / P + 1e-9) * P / 1000, 2) : fmt(J.ampLimitKW(x) * J.SIZING.dcacMax[x], 1);
   return <div className="rf-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}><b>أساس التصميم:</b>
