@@ -20,11 +20,12 @@ export default function Assistant({ ctl }) {
     try { for (let round = 0; round < 24 && !stop.current; round++) { setBusy(round ? 'بشتغل على التصميم…' : 'بفكّر…');
         let j = await post({ input, prev: prev.current, tools: TOOLS });
         if (j.error && prev.current && /previous|not found/i.test(j.error)) { prev.current = null; j = await post({ input, tools: TOOLS }); } // the old chat expired on the server: start a fresh one
+        if (stop.current) break; // stopped while waiting: don't run what came back
         if (j.error) { add({ r: 'e', t: j.error }); break; }
         prev.current = j.id; if (j.text) add({ r: 'a', t: j.text });
         if (!j.calls || !j.calls.length) break;
         input = [];
-        for (const c of j.calls) { let a = {}; try { a = JSON.parse(c.args || '{}'); } catch (e) { }
+        for (const c of j.calls) { if (stop.current) break; let a = {}; try { a = JSON.parse(c.args || '{}'); } catch (e) { }
           setBusy((LBL[c.name] || c.name) + '…'); let res; try { res = await runTool(ctl, c.name, a); } catch (e) { res = { error: e.message }; }
           add({ r: 't', t: (LBL[c.name] || c.name) + (c.name === 'run' || c.name === 'roof_layout' ? ' · ' + a.action : c.name === 'go_tab' ? ' ' + a.tab : '') + (res && res.error ? ' ✗ ' + res.error : '') });
           let s = ''; try { s = JSON.stringify(res); } catch (e) { s = '{"error":"result not serialisable"}'; }
