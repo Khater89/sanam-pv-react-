@@ -5,6 +5,7 @@ import { Fd, Sel, Picker, Html, Help, readFile } from './ui';
 import { CITIES, STYPE_INFO, TARIFFS, BTYPES, MON, IAM_ANG, LOSS_SRC, DESIGN_T_SRC, fmt } from '@/lib/controller';
 import { importRows, parseCSV, loadXLSX, TEMPLATE_CSV } from '@/lib/loadsImport';
 import { HELP } from '@/lib/help';
+import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
 export { FullDesign };
 
@@ -37,8 +38,8 @@ export function PSite({ ctl }) {
   return (
     <div className="grid">
       <div className="card"><h2>نوع النظام <small>System type</small></h2>
-        <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)']]} />
-        <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.stype()]}</div>
+        <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)'], ['pump', '💧 ضخ مي من بير (Solar pumping)']]} />
+        <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.isPump() ? 'pump' : ctl.stype()]}</div>
         <div className="info">الخطوات: اختار نوع النظام والموقع هون، وبعدين الميل والاتجاه بتبويب 2، وبعدين الفواتير (kWh) أو الأحمال بتبويب 3، والبرنامج بيصمم لحاله. التعديل بتبويب 4، والمحاكاة بتبويب 6.</div>
       </div>
       <div className="card"><h2>نوع المشروع <small>Building type</small></h2>
@@ -120,6 +121,7 @@ export function PLoads({ ctl }) {
         <div className="r2"><Fd ctl={ctl} id="bb" label="سعر شراء الفائض (فلس/ك.و.س)" /><Fd ctl={ctl} id="fee" label="بدل خدمات الشبكة (دينار/ك.و/شهر)" step="0.5" /></div>
         <div className="mute">{ctl.out.tarsrc}</div>
       </div>}
+      {ctl.isPump() && <PumpCard ctl={ctl} />}
       <div className="card"><h2>الاستهلاك</h2>
         <div className="tabs"><button className={ctl.cmode === 'bills' ? 'on' : ''} onClick={() => ctl.setCmode('bills')}>12 فاتورة</button><button className={ctl.cmode === 'loads' ? 'on' : ''} onClick={() => ctl.setCmode('loads')}>جدول أحمال</button></div>
         <EKLine ctl={ctl} /><BasisLine ctl={ctl} />
@@ -177,6 +179,47 @@ export function PLoads({ ctl }) {
   </>);
 }
 
+/* 💧 well pump: the hydraulics (TDH) → the pump → the load table, and the drive (VFD) and its string from the chosen module */
+function PumpCard({ ctl }) {
+  const r = ctl.pump(), f2 = (x, d) => fmt(x, d == null ? 2 : d), row = (k, v, why) => <tr key={k}><td>{k}</td><td className="n" dir="ltr" style={{ whiteSpace: 'nowrap' }}>{v}</td><td className="mute">{why}</td></tr>;
+  const well = +ctl.f.pWell || 0, S2 = r.str, applied = ctl.loads.some(l => /^مضخة غاطسة/.test(l.n || ''));
+  return <div className="card"><h2>💧 حساب مضخة البير <small>Solar water pumping</small></h2>
+    <div className="mute">عمق البير لحاله نص القصة: المضخة بترفع المي من <b>مستوى المي وقت الضخ</b>، مش من قاع البير. عبّي أرقام الموقع، والبرنامج بيحسب الرفع الكلي وقدرة المضخة، وبعدها بيصمم الألواح عليها.</div>
+    <div className="r2"><Fd ctl={ctl} id="pQ" step="1" label="كمية المي المطلوبة باليوم (m³/يوم)" /><Fd ctl={ctl} id="pWell" step="1" label="عمق البير الكلي m (للتأكد بس)" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pSWL" step="1" label="مستوى المي الثابت: من راس البير لسطح المي m" /><Fd ctl={ctl} id="pDD" step="1" label="الهبوط وقت الضخ (Drawdown) m" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pSub" step="1" label="المضخة تحت مستوى المي وقت الضخ m" /><Fd ctl={ctl} id="pTank" step="0.5" label="ارتفاع الخزان/البركة فوق راس البير m" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pLh" step="1" label="طول الماسورة من راس البير للخزان m" /><Fd ctl={ctl} id="pD" step="1" label="القطر الداخلي للماسورة mm (2 إنش ≈ 52)" /></div>
+    <div className="r2"><Sel ctl={ctl} id="pC" label="مادة الماسورة" options={PIPE_C} /><Fd ctl={ctl} id="pFit" step="1" label="فقد الأكواع والمحابس والفلتر % (من فقد الماسورة)" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pEtaP" step="1" label="كفاءة المضخة % (الغاطسة 55–70)" /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div>
+    <Fd ctl={ctl} id="pNightH" step="1" label="ساعات ضخ بالليل (0 = بالنهار بس، بدون بطاريات)" />
+    {r.miss.length ? <div className="warn">عبّي: {r.miss.join('، ')}.</div> : <>
+      <table className="loadtbl" style={{ marginTop: 10 }}><thead><tr><th>البند</th><th>القيمة</th><th>من وين إجا</th></tr></thead><tbody>
+        {row('مستوى المي وقت الضخ', f2(r.dyn, 1) + ' m', 'المستوى الثابت ' + f2(r.p.swl, 1) + ' + الهبوط ' + f2(r.p.dd, 1) + '. هاد اللي فعلياً بترفع منه المضخة.')}
+        {row('عمق تركيب المضخة', f2(r.depth, 1) + ' m', 'مستوى المي وقت الضخ + ' + f2(r.p.sub, 1) + ' m عشان المضخة تضل مغمورة وما تسحب هوا.')}
+        {row('ساعات الضخ المكافئة', r.hrs + ' ساعة', SUN_EQ_H + ' ساعات شمس مكافئة (الانفيرتر بيبطّئ المضخة الصبح والعصر)' + (r.p.nightH ? ' + ' + r.p.nightH + ' ساعات بالليل من البطاريات' : '') + '.')}
+        {row('التدفق', f2(r.qh, 2) + ' m³/h', f2(r.p.Q, 1) + ' m³ ÷ ' + r.hrs + ' ساعة.')}
+        {row('سرعة المي بالماسورة', f2(r.v, 2) + ' m/s', 'التدفق ÷ مساحة مقطع الماسورة. المناسب 0.6–1.5 m/s.')}
+        {row('طول الماسورة الكلي', f2(r.L, 0) + ' m', 'عمق المضخة ' + f2(r.depth, 0) + ' + الخزان ' + f2(r.p.tank, 1) + ' + الأفقي ' + f2(r.p.lh, 0) + '.')}
+        {row('فقد الاحتكاك', f2(r.hf, 2) + ' m', 'هيزن-وليامز للماسورة ' + f2(r.hfP, 2) + ' m + ' + r.p.fit + '٪ للأكواع والمحابس. بيزيد كل ما طالت الماسورة أو ضاقت.')}
+        {row('الرفع الكلي (TDH)', f2(r.TDH, 1) + ' m', 'مستوى المي وقت الضخ ' + f2(r.dyn, 1) + ' + الخزان ' + f2(r.p.tank, 1) + ' + الفقد ' + f2(r.hf, 1) + '. هاد الرقم اللي بتختار عليه المضخة من منحنى الشركة.')}
+        {row('القدرة الهيدروليكية', f2(r.Ph, 2) + ' kW', 'ρ × g × Q × H = 1000 × 9.81 × ' + f2(r.Qs * 1000, 2) + ' L/s × ' + f2(r.TDH, 1) + ' m.')}
+        {row('قدرة عمود المضخة', f2(r.P2, 2) + ' kW', 'الهيدروليكية ÷ كفاءة المضخة ' + r.p.etaP + '٪.')}
+        {row('الموتور القياسي', r.motor + ' kW (' + f2(r.motor / 0.746, 1) + ' HP)', 'أول مقاس قياسي أكبر من قدرة العمود. ' + (r.ph === '3ph' ? '3 فاز 380 V' : 'سنغل فيز 220 V') + '.')}
+        {row('الكهربا اللي بتسحبها', f2(r.P1, 2) + ' kW', 'قدرة العمود ÷ كفاءة الموتور ' + r.p.etaM + '٪. هاي اللي بتنحط بجدول الأحمال.')}
+        {row('الطاقة باليوم', f2(r.Eday + r.Enight, 1) + ' kWh', 'بالنهار ' + f2(r.Eday, 1) + (r.p.nightH ? ' + بالليل ' + f2(r.Enight, 1) : '') + '. (الطاقة اللي بتوصل للمي ' + f2(r.Ehyd, 1) + ' kWh، والباقي فواقد المضخة والموتور.)')}
+        {row('الألواح (تقدير أولي)', f2(r.kwpRule, 1) + ' kWp', '1.4 × قدرة الموتور، القاعدة المعتمدة للمضخات. التصميم بتبويب 4 بيحسبها ساعة بساعة على أسوأ شهر.')}
+        {row('انفيرتر المضخة (VFD)', r.vfd + ' kW ' + (r.ph === '3ph' ? '3ph 380 V' : '1ph 220 V'), 'انفيرتر مضخات شمسي فيه MPPT، بنفس قدرة الموتور أو مقاس أكبر. بيشغّل المضخة بسرعة متغيرة حسب الشمس.')}
+      </tbody></table>
+      {r.v > 1.5 && <div className="warn">سرعة المي عالية ({f2(r.v, 2)} m/s): الفقد بيكبر. الأنسب قطر داخلي ≈ {f2(r.dGood, 0)} mm.</div>}
+      {r.v < 0.3 && <div className="info">الماسورة أكبر من اللازم (سرعة {f2(r.v, 2)} m/s): بتشتغل، بس قطر ≈ {f2(r.dGood, 0)} mm بيكفي وأرخص.</div>}
+      {well > 0 && r.depth > well - 3 && <div className="warn">عمق تركيب المضخة ({f2(r.depth, 0)} m) قريب من قاع البير ({f2(well, 0)} m) أو أعمق منه. المضخة لازم تضل 3 m على الأقل فوق القاع عشان الرمل.</div>}
+      {S2 && <div className={S2.ok ? 'info' : 'warn'}>🔌 السترنغ على انفيرتر المضخة (MPPT {S2.win.lo}–{S2.win.hi} V، أقصى Voc {S2.win.voc} V) باللوح المختار: <b>{S2.ns} لوح × {S2.np} سترنغ = {S2.n} لوح ({f2(S2.kwp, 2)} kWp)</b>، Vmp ≈ {f2(S2.vmp, 0)} V وVoc بالبرد ≈ {f2(S2.vocC, 0)} V.{!S2.ok && ' اللوح المختار ما بيركب على هالانفيرتر (المدى ' + S2.nMin + '–' + S2.nMax + ' لوح).'} الأرقام النهائية من تراجع لداتا شيت الانفيرتر.{S2.ok && S2.kwp > 2 * r.kwpRule && <b className="bad"> المضخة صغيرة على أقل سترنغ ({f2(S2.kwp, 1)} kWp مقابل {f2(r.kwpRule, 1)} المطلوبة): الأنسب مضخة DC أو انفيرتر مضخات بجهد DC أقل.</b>}</div>}
+      <button className="b pri" style={{ width: '100%', marginTop: 10 }} onClick={() => ctl.pumpApply()}>💧 حط المضخة بجدول الأحمال وصمّم الألواح{r.p.nightH ? ' والبطاريات' : ''}</button>
+      {applied && <div className="mute" style={{ marginTop: 6 }}>المضخة موجودة بجدول الأحمال تحت. إذا غيّرت أي رقم فوق، اضغط الزر مرة ثانية.</div>}
+    </>}
+  </div>;
+}
+
 /* 4 · system & strings */
 export function PSystem({ ctl }) {
   const off = ctl.isOff();
@@ -196,7 +239,7 @@ export function PSystem({ ctl }) {
         <div className="r4"><Fd ctl={ctl} id="iVmin" label="Vmpp min V" /><Fd ctl={ctl} id="iVmpp" label="Vmpp max V" /><Fd ctl={ctl} id="iI" label="Imax/MPPT A" step="0.1" /><Fd ctl={ctl} id="iIsc" label="Isc max/MPPT A" step="0.1" /></div>
         <div className="r2"><Fd ctl={ctl} id="iMx" label="Max eff %" step="0.1" /><Fd ctl={ctl} id="iEu" label="EURO eff %" step="0.1" /></div>
       </div>
-      {ctl.stype() === 'offgrid_nb' && <div className="card nobat-card"><h2>البطاريات <small>غير مستخدمة بهذا النوع</small></h2>
+      {ctl.stype() === 'offgrid_nb' && !ctl.isPump() && <div className="card nobat-card"><h2>البطاريات <small>غير مستخدمة بهذا النوع</small></h2>
         <div className="nobat">🔋 النوع المختار <b>منفصل بدون بطاريات</b>، فحساب البطاريات (العدد، السعة، SOC، أيام الاستقلالية) متوقف ومش داخل بالمحاكاة ولا بالتكلفة. الأحمال بتشتغل من الألواح وقت الشمس بس.</div>
         <button className="b" style={{ marginTop: 8 }} onClick={() => ctl.input('stype', 'offgrid')}>حوّل لـ "منفصل + بطاريات"</button>
       </div>}

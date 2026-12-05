@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2 } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, Droplets, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2 } from 'lucide-react';
 import { fmt, CITIES, STATUS, statusOf, TYPE_INFO, BTYPES } from '@/lib/controller';
 import { Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, NativeSelect, Table, Stat, Tabs, TabsList, TabsTrigger } from './ui-kit';
 import { readFile } from './ui';
@@ -152,7 +152,8 @@ const TYPE_CARDS = [
   { k: 'grid', I: Zap, d: 'الألواح والشبكة مع بعض. التحجيم حسب أنظمة الهيئة، والفاتورة بصافي القيمة.', tags: [['شبكة'], ['حدود الهيئة'], ['بطاريات', 1]] },
   { k: 'hybrid', I: Gauge, d: 'شبكة + بطاريات. البطارية بتغطي المسا، والنقص من الشبكة.', tags: [['شبكة'], ['حدود الهيئة'], ['بطاريات']] },
   { k: 'offgrid', I: BatteryCharging, d: 'بدون شبكة متل مدامة. الألواح بتشحن البطاريات وبتغطي الليل.', tags: [['بدون شبكة'], ['أسوأ شهر'], ['بطاريات']] },
-  { k: 'offgrid_nb', I: Sun, d: 'الأحمال من الألواح مباشرة وقت الشمس بس (مضخات، أحمال نهارية). حساب البطاريات متوقف.', tags: [['بدون شبكة'], ['نهاري بس'], ['بطاريات', 1]] }];
+  { k: 'offgrid_nb', I: Sun, d: 'الأحمال من الألواح مباشرة وقت الشمس بس (مضخات، أحمال نهارية). حساب البطاريات متوقف.', tags: [['بدون شبكة'], ['نهاري بس'], ['بطاريات', 1]] },
+  { k: 'pump', t: '💧 ضخ مي من بير', I: Droplets, d: 'مضخة غاطسة على الطاقة الشمسية: من كمية المي ومستوى المي والخزان والمواسير بنحسب الرفع الكلي وقدرة المضخة والألواح وانفيرتر المضخة.', tags: [['بدون شبكة'], ['TDH'], ['بطاريات للضخ الليلي بس']] }];
 export function NewProject({ ctl }) {
   const [step, setStep] = useState(1), [name, setName] = useState(''), [client, setClient] = useState(''), [bt, setBt] = useState(''), [mt, setMt] = useState(''), [err, setErr] = useState('');
   const next = () => { if (!name.trim()) return setErr('اكتب اسم المشروع'); if (!client.trim()) return setErr('اكتب اسم العميل'); if (!mt) return setErr('حدد التركيب: على السطح ولا أرضي'); setErr(''); setStep(2); };
@@ -176,7 +177,7 @@ export function NewProject({ ctl }) {
       <div className="text-sm text-slate-500"><b className="text-slate-800">{name}</b> · {client} <button className="ms-2 text-brand-600 hover:underline cursor-pointer" onClick={() => setStep(1)}>تعديل</button></div>
       <div className="grid gap-4 sm:grid-cols-2">{TYPE_CARDS.map(c => <button key={c.k} onClick={() => ctl.createProject(name.trim(), client.trim(), c.k, bt, mt)}
         className="group rounded-xl border-2 border-slate-200 bg-white p-5 text-start transition hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-lg cursor-pointer">
-        <div className="flex items-center gap-3"><div className="grid size-10 place-items-center rounded-lg bg-brand-50 text-brand-600 group-hover:bg-brand-600 group-hover:text-white"><c.I className="size-5" /></div><div><div className="font-bold text-slate-900">{TYPE_INFO[c.k][0]}</div></div></div>
+        <div className="flex items-center gap-3"><div className="grid size-10 place-items-center rounded-lg bg-brand-50 text-brand-600 group-hover:bg-brand-600 group-hover:text-white"><c.I className="size-5" /></div><div><div className="font-bold text-slate-900">{c.t || TYPE_INFO[c.k][0]}</div></div></div>
         <p className="mt-3 text-[13px] leading-relaxed text-slate-500">{c.d}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">{c.tags.map(([x, no]) => <span key={x} className={cn('rounded-full px-2 py-0.5 text-[11px]', no ? 'bg-orange-50 text-orange-700 line-through' : 'bg-slate-100 text-slate-600')}>{x}</span>)}</div>
       </button>)}</div></>}
@@ -198,7 +199,7 @@ export function ProjectHeader({ ctl }) {
         <input value={ctl.f.pname ?? ''} onChange={e => ctl.input('pname', e.target.value)} className="w-full rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-[22px] font-extrabold tracking-tight text-slate-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <input value={ctl.f.client ?? ''} onChange={e => ctl.input('client', e.target.value)} placeholder="العميل" className="w-48 rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-sm text-slate-600 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />
-          <TypeBadge t={ctl.stype()} />
+          {ctl.isPump() ? <Badge tone="blue">💧 ضخ مي{ctl.hasBat() ? ' + بطاريات' : ''}</Badge> : <TypeBadge t={ctl.stype()} />}
           <select value={st} onChange={e => ctl.input('status', e.target.value)} className="h-7 w-auto appearance-auto rounded-full border border-slate-200 bg-white bg-none px-3 py-0 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>
           {!ctl.curPid && <Badge tone="amber">غير محفوظ</Badge>}
         </div>
