@@ -5,6 +5,7 @@ import { Fd, Sel, Picker, Html, Help, readFile } from './ui';
 import { CITIES, STYPE_INFO, TARIFFS, BTYPES, MON, IAM_ANG, LOSS_SRC, DESIGN_T_SRC, fmt } from '@/lib/controller';
 import { importRows, parseCSV, loadXLSX, TEMPLATE_CSV } from '@/lib/loadsImport';
 import { HELP } from '@/lib/help';
+import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
 export { FullDesign };
 
@@ -37,8 +38,8 @@ export function PSite({ ctl }) {
   return (
     <div className="grid">
       <div className="card"><h2>نوع النظام <small>System type</small></h2>
-        <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)']]} />
-        <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.stype()]}</div>
+        <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)'], ['pump', '💧 ضخ مي من بير (Solar pumping)']]} />
+        <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.isPump() ? 'pump' : ctl.stype()]}</div>
         <div className="info">الخطوات: اختار نوع النظام والموقع هون، وبعدين الميل والاتجاه بتبويب 2، وبعدين الفواتير (kWh) أو الأحمال بتبويب 3، والبرنامج بيصمم لحاله. التعديل بتبويب 4، والمحاكاة بتبويب 6.</div>
       </div>
       <div className="card"><h2>نوع المشروع <small>Building type</small></h2>
@@ -120,6 +121,7 @@ export function PLoads({ ctl }) {
         <div className="r2"><Fd ctl={ctl} id="bb" label="سعر شراء الفائض (فلس/ك.و.س)" /><Fd ctl={ctl} id="fee" label="بدل خدمات الشبكة (دينار/ك.و/شهر)" step="0.5" /></div>
         <div className="mute">{ctl.out.tarsrc}</div>
       </div>}
+      {ctl.isPump() && <PumpCard ctl={ctl} />}
       <div className="card"><h2>الاستهلاك</h2>
         <div className="tabs"><button className={ctl.cmode === 'bills' ? 'on' : ''} onClick={() => ctl.setCmode('bills')}>12 فاتورة</button><button className={ctl.cmode === 'loads' ? 'on' : ''} onClick={() => ctl.setCmode('loads')}>جدول أحمال</button></div>
         <EKLine ctl={ctl} /><BasisLine ctl={ctl} />
@@ -177,6 +179,89 @@ export function PLoads({ ctl }) {
   </>);
 }
 
+/* 💧 the well in section, drawn from the numbers: static and pumping water levels, pump depth, the tank, and what adds up to the TDH */
+export function PumpSketch({ r, well }) {
+  const W = 640, H = 560, gy = 150, bot = 520, deep = Math.max(well || 0, r.depth + 8), k = (bot - gy) / deep, Y = m => gy + m * k, wx = 200, ww = 34;
+  const tH = Math.max(28, Math.min(110, r.p.tank * 12)), tankY = gy - tH, ys = Y(r.p.swl), yd = Y(r.dyn), yp = Y(r.depth), f1 = x => fmt(x, 1);
+  const l1 = (gy + ys) / 2, l2 = Math.max((ys + yd) / 2, l1 + 18), l3 = Math.max((yd + yp) / 2, l2 + 18);
+  const dim = (x, y1, y2, t, c, side, ly) => <g stroke={c} fill={c}><line x1={x} y1={y1} x2={x} y2={y2} strokeWidth="1.6" markerStart="url(#pa)" markerEnd="url(#pa)" />
+    <text x={x + (side < 0 ? -6 : 6)} y={(ly == null ? (y1 + y2) / 2 : ly) + 4} fontSize="12.5" stroke="none" direction="rtl" textAnchor={side < 0 ? 'start' : 'end'} fontWeight="700">{t}</text></g>;
+  return <svg viewBox={'0 0 ' + W + ' ' + H} style={{ width: '100%', maxWidth: 640, display: 'block', margin: '10px auto', background: '#f8fafc', borderRadius: 10 }} direction="ltr" fontFamily="inherit" className="pump-sk">
+    <defs><marker id="pa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" /></marker>
+      <pattern id="soil" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e7d9c3" /><circle cx="3" cy="3" r="1" fill="#cbb48f" /></pattern></defs>
+    <rect x="0" y={gy} width={W} height={H - gy} fill="url(#soil)" />
+    <path d={'M0 ' + ys + ' L' + (wx - 120) + ' ' + ys + ' Q' + (wx - 30) + ' ' + ys + ' ' + wx + ' ' + yd + ' L' + (wx + ww) + ' ' + yd + ' Q' + (wx + ww + 30) + ' ' + ys + ' ' + (wx + ww + 120) + ' ' + ys + ' L' + W + ' ' + ys + ' L' + W + ' ' + (H) + ' L0 ' + H + 'z'} fill="#93c5fd" opacity=".75" />
+    <line x1="0" y1={ys} x2={W} y2={ys} stroke="#2563eb" strokeDasharray="6 4" />
+    <rect x={wx} y={gy - 10} width={ww} height={bot - gy + 10} fill="#fff" stroke="#475569" strokeWidth="2" />
+    <rect x={wx + 2} y={yd} width={ww - 4} height={bot - yd} fill="#60a5fa" />
+    <line x1={wx - 20} y1={yd} x2={wx + ww + 20} y2={yd} stroke="#1d4ed8" strokeWidth="2" />
+    <line x1={wx + ww / 2} y1={gy - 10} x2={wx + ww / 2} y2={yp} stroke="#334155" strokeWidth="3" />
+    <rect x={wx + 7} y={yp} width={ww - 14} height="30" rx="4" fill="#f59e0b" stroke="#92400e" /><text x={wx + ww + 8} y={yp + 20} fontSize="12" direction="rtl" textAnchor="end" fontWeight="700">المضخة {r.motor} kW</text>
+    {well > 0 && <><line x1={wx - 10} y1={bot} x2={wx + ww + 10} y2={bot} stroke="#475569" strokeWidth="3" /><text x={wx - 14} y={bot - 4} fontSize="11.5" direction="rtl" textAnchor="start">قاع البير ({f1(well)} m)</text></>}
+    <line x1="0" y1={gy} x2={W} y2={gy} stroke="#78716c" strokeWidth="2" />
+    <polyline points={(wx + ww / 2) + ',' + (gy - 10) + ' ' + (wx + ww / 2) + ',' + (gy - 22) + ' 420,' + (gy - 22) + ' 420,' + (tankY - 6) + ' 455,' + (tankY - 6)} fill="none" stroke="#334155" strokeWidth="3" />
+    <rect x="440" y={tankY} width="90" height={40} rx="4" fill="#bfdbfe" stroke="#1e40af" strokeWidth="2" /><text x="485" y={tankY + 25} fontSize="12" direction="rtl" textAnchor="middle" fontWeight="700">الخزان</text>
+    {tH > 0 && <><line x1="450" y1={tankY + 40} x2="450" y2={gy} stroke="#64748b" strokeWidth="3" /><line x1="520" y1={tankY + 40} x2="520" y2={gy} stroke="#64748b" strokeWidth="3" /></>}
+    <text x="315" y={gy - 28} fontSize="11.5" textAnchor="middle">L = {f1(r.L)} m · ⌀ {fmt(r.p.d, 0)} mm · hf = {f1(r.hf)} m</text>
+    <g transform="translate(40 20)"><polygon points="0,52 22,0 112,0 90,52" fill="#1e3a8a" stroke="#93c5fd" /><line x1="45" y1="0" x2="23" y2="52" stroke="#93c5fd" /><line x1="67" y1="0" x2="45" y2="52" stroke="#93c5fd" /><line x1="11" y1="26" x2="101" y2="26" stroke="#93c5fd" />
+      <text x="56" y="70" fontSize="12" textAnchor="middle" fontWeight="700">{f1(r.kwpRule)} kWp</text></g>
+    <rect x="215" y="40" width="70" height="40" rx="5" fill="#fff" stroke="#334155" /><text x="250" y="57" fontSize="11.5" direction="rtl" textAnchor="middle" fontWeight="700">VFD</text><text x="250" y="72" fontSize="11" textAnchor="middle">{r.vfd} kW</text>
+    <polyline points="152,50 215,50" stroke="#dc2626" strokeWidth="2" fill="none" /><polyline points="250,80 250,110 217,110 217,140" stroke="#dc2626" strokeWidth="2" fill="none" />
+    <text x={wx - 8} y={gy - 14} fontSize="11.5" direction="rtl" textAnchor="start">راس البير</text>
+    {dim(wx - 40, gy, ys, 'المستوى الثابت ' + f1(r.p.swl) + ' m', '#2563eb', -1, l1)}
+    {r.p.dd > 0 && dim(wx - 40, ys, yd, 'الهبوط ' + f1(r.p.dd) + ' m', '#1d4ed8', -1, l2)}
+    {r.p.sub > 0 && dim(wx - 40, yd, yp, 'غمر المضخة ' + f1(r.p.sub) + ' m', '#92400e', -1, l3)}
+    {dim(wx + ww + 40, gy, yd, 'من مستوى الضخ لراس البير ' + f1(r.dyn) + ' m', '#0f172a', 1)}
+    {r.p.tank > 0 && dim(545, tankY, gy, 'الخزان ' + f1(r.p.tank) + ' m', '#1e40af', 1)}
+    <g transform={'translate(300 ' + Math.min(H - 92, yd + 30) + ')'}><rect width="320" height="82" rx="8" fill="#fff" stroke="#16a34a" strokeWidth="2" />
+      <text x="310" y="22" fontSize="13" direction="rtl" textAnchor="start" fontWeight="800" fill="#166534">الرفع الكلي (TDH)</text>
+      <text x="160" y="46" fontSize="13.5" textAnchor="middle" fontWeight="800" fill="#166534">{f1(r.dyn)} + {f1(r.p.tank)} + {f1(r.hf)} = {f1(r.TDH)} m</text>
+      <text x="160" y="69" fontSize="12" textAnchor="middle">{fmt(r.qh, 2)} m³/h  →  {r.motor} kW  →  {f1(r.Eday + r.Enight)} kWh/day</text></g>
+  </svg>;
+}
+
+/* 💧 well pump: the hydraulics (TDH) → the pump → the load table, and the drive (VFD) and its string from the chosen module */
+function PumpCard({ ctl }) {
+  const r = ctl.pump(), f2 = (x, d) => fmt(x, d == null ? 2 : d), row = (k, v, why) => <tr key={k}><td>{k}</td><td className="n" dir="ltr" style={{ whiteSpace: 'nowrap' }}>{v}</td><td className="mute">{why}</td></tr>;
+  const well = +ctl.f.pWell || 0, S2 = r.str, applied = ctl.loads.some(l => /^مضخة غاطسة/.test(l.n || ''));
+  return <div className="card"><h2>💧 حساب مضخة البير <small>Solar water pumping</small></h2>
+    <div className="mute">عمق البير لحاله نص القصة: المضخة بترفع المي من <b>مستوى المي وقت الضخ</b>، مش من قاع البير. عبّي أرقام الموقع، والبرنامج بيحسب الرفع الكلي وقدرة المضخة، وبعدها بيصمم الألواح عليها.</div>
+    <div className="r2"><Fd ctl={ctl} id="pQ" step="1" label="كمية المي المطلوبة باليوم (m³/يوم)" /><Fd ctl={ctl} id="pWell" step="1" label="عمق البير الكلي m (للتأكد بس)" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pSWL" step="1" label="مستوى المي الثابت: من راس البير لسطح المي m" /><Fd ctl={ctl} id="pDD" step="1" label="الهبوط وقت الضخ (Drawdown) m" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pSub" step="1" label="المضخة تحت مستوى المي وقت الضخ m" /><Fd ctl={ctl} id="pTank" step="0.5" label="ارتفاع الخزان/البركة فوق راس البير m" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pLh" step="1" label="طول الماسورة من راس البير للخزان m" /><Fd ctl={ctl} id="pD" step="1" label="القطر الداخلي للماسورة mm (2 إنش ≈ 52)" /></div>
+    <div className="r2"><Sel ctl={ctl} id="pC" label="مادة الماسورة" options={PIPE_C} /><Fd ctl={ctl} id="pFit" step="1" label="فقد الأكواع والمحابس والفلتر % (من فقد الماسورة)" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pEtaP" step="1" label="كفاءة المضخة % (الغاطسة 55–70)" /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div>
+    <Fd ctl={ctl} id="pNightH" step="1" label="ساعات ضخ بالليل (0 = بالنهار بس، بدون بطاريات)" />
+    {r.miss.length ? <div className="warn">عبّي: {r.miss.join('، ')}.</div> : <>
+      <PumpSketch r={r} well={well} />
+      <table className="loadtbl" style={{ marginTop: 10 }}><thead><tr><th>البند</th><th>القيمة</th><th>من وين إجا</th></tr></thead><tbody>
+        {row('مستوى المي وقت الضخ', f2(r.dyn, 1) + ' m', 'المستوى الثابت ' + f2(r.p.swl, 1) + ' + الهبوط ' + f2(r.p.dd, 1) + '. هاد اللي فعلياً بترفع منه المضخة.')}
+        {row('عمق تركيب المضخة', f2(r.depth, 1) + ' m', 'مستوى المي وقت الضخ + ' + f2(r.p.sub, 1) + ' m عشان المضخة تضل مغمورة وما تسحب هوا.')}
+        {row('ساعات الضخ المكافئة', r.hrs + ' ساعة', SUN_EQ_H + ' ساعات شمس مكافئة (الانفيرتر بيبطّئ المضخة الصبح والعصر)' + (r.p.nightH ? ' + ' + r.p.nightH + ' ساعات بالليل من البطاريات' : '') + '.')}
+        {row('التدفق', f2(r.qh, 2) + ' m³/h', f2(r.p.Q, 1) + ' m³ ÷ ' + r.hrs + ' ساعة.')}
+        {row('سرعة المي بالماسورة', f2(r.v, 2) + ' m/s', 'التدفق ÷ مساحة مقطع الماسورة. المناسب 0.6–1.5 m/s.')}
+        {row('طول الماسورة الكلي', f2(r.L, 0) + ' m', 'عمق المضخة ' + f2(r.depth, 0) + ' + الخزان ' + f2(r.p.tank, 1) + ' + الأفقي ' + f2(r.p.lh, 0) + '.')}
+        {row('فقد الاحتكاك', f2(r.hf, 2) + ' m', 'هيزن-وليامز للماسورة ' + f2(r.hfP, 2) + ' m + ' + r.p.fit + '٪ للأكواع والمحابس. بيزيد كل ما طالت الماسورة أو ضاقت.')}
+        {row('الرفع الكلي (TDH)', f2(r.TDH, 1) + ' m', 'مستوى المي وقت الضخ ' + f2(r.dyn, 1) + ' + الخزان ' + f2(r.p.tank, 1) + ' + الفقد ' + f2(r.hf, 1) + '. هاد الرقم اللي بتختار عليه المضخة من منحنى الشركة.')}
+        {row('القدرة الهيدروليكية', f2(r.Ph, 2) + ' kW', 'ρ × g × Q × H = 1000 × 9.81 × ' + f2(r.Qs * 1000, 2) + ' L/s × ' + f2(r.TDH, 1) + ' m.')}
+        {row('قدرة عمود المضخة', f2(r.P2, 2) + ' kW', 'الهيدروليكية ÷ كفاءة المضخة ' + r.p.etaP + '٪.')}
+        {row('الموتور القياسي', r.motor + ' kW (' + f2(r.motor / 0.746, 1) + ' HP)', 'أول مقاس قياسي أكبر من قدرة العمود. ' + (r.ph === '3ph' ? '3 فاز 380 V' : 'سنغل فيز 220 V') + '.')}
+        {row('الكهربا اللي بتسحبها', f2(r.P1, 2) + ' kW', 'قدرة العمود ÷ كفاءة الموتور ' + r.p.etaM + '٪. هاي اللي بتنحط بجدول الأحمال.')}
+        {row('الطاقة باليوم', f2(r.Eday + r.Enight, 1) + ' kWh', 'بالنهار ' + f2(r.Eday, 1) + (r.p.nightH ? ' + بالليل ' + f2(r.Enight, 1) : '') + '. (الطاقة اللي بتوصل للمي ' + f2(r.Ehyd, 1) + ' kWh، والباقي فواقد المضخة والموتور.)')}
+        {row('الألواح (تقدير أولي)', f2(r.kwpRule, 1) + ' kWp', '1.4 × قدرة الموتور، القاعدة المعتمدة للمضخات. التصميم بتبويب 4 بيحسبها ساعة بساعة على أسوأ شهر.')}
+        {row('انفيرتر المضخة (VFD)', r.vfd + ' kW ' + (r.ph === '3ph' ? '3ph 380 V' : '1ph 220 V'), 'انفيرتر مضخات شمسي فيه MPPT، بنفس قدرة الموتور أو مقاس أكبر. بيشغّل المضخة بسرعة متغيرة حسب الشمس.')}
+      </tbody></table>
+      {r.v > 1.5 && <div className="warn">سرعة المي عالية ({f2(r.v, 2)} m/s): الفقد بيكبر. الأنسب قطر داخلي ≈ {f2(r.dGood, 0)} mm.</div>}
+      {r.v < 0.3 && <div className="info">الماسورة أكبر من اللازم (سرعة {f2(r.v, 2)} m/s): بتشتغل، بس قطر ≈ {f2(r.dGood, 0)} mm بيكفي وأرخص.</div>}
+      {well > 0 && r.depth > well - 3 && <div className="warn">عمق تركيب المضخة ({f2(r.depth, 0)} m) قريب من قاع البير ({f2(well, 0)} m) أو أعمق منه. المضخة لازم تضل 3 m على الأقل فوق القاع عشان الرمل.</div>}
+      {S2 && <div className={S2.ok ? 'info' : 'warn'}>🔌 السترنغ على انفيرتر المضخة (MPPT {S2.win.lo}–{S2.win.hi} V، أقصى Voc {S2.win.voc} V) باللوح المختار: <b>{S2.ns} لوح × {S2.np} سترنغ = {S2.n} لوح ({f2(S2.kwp, 2)} kWp)</b>، Vmp ≈ {f2(S2.vmp, 0)} V وVoc بالبرد ≈ {f2(S2.vocC, 0)} V.{!S2.ok && ' اللوح المختار ما بيركب على هالانفيرتر (المدى ' + S2.nMin + '–' + S2.nMax + ' لوح).'} الأرقام النهائية من تراجع لداتا شيت الانفيرتر.{S2.ok && S2.kwp > 2 * r.kwpRule && <b className="bad"> المضخة صغيرة على أقل سترنغ ({f2(S2.kwp, 1)} kWp مقابل {f2(r.kwpRule, 1)} المطلوبة): الأنسب مضخة DC أو انفيرتر مضخات بجهد DC أقل.</b>}</div>}
+      <button className="b pri" style={{ width: '100%', marginTop: 10 }} onClick={() => ctl.pumpApply()}>💧 حط المضخة بجدول الأحمال وصمّم الألواح{r.p.nightH ? ' والبطاريات' : ''}</button>
+      {applied && <div className="mute" style={{ marginTop: 6 }}>المضخة موجودة بجدول الأحمال تحت. إذا غيّرت أي رقم فوق، اضغط الزر مرة ثانية.</div>}
+    </>}
+  </div>;
+}
+
 /* 4 · system & strings */
 export function PSystem({ ctl }) {
   const off = ctl.isOff();
@@ -196,7 +281,7 @@ export function PSystem({ ctl }) {
         <div className="r4"><Fd ctl={ctl} id="iVmin" label="Vmpp min V" /><Fd ctl={ctl} id="iVmpp" label="Vmpp max V" /><Fd ctl={ctl} id="iI" label="Imax/MPPT A" step="0.1" /><Fd ctl={ctl} id="iIsc" label="Isc max/MPPT A" step="0.1" /></div>
         <div className="r2"><Fd ctl={ctl} id="iMx" label="Max eff %" step="0.1" /><Fd ctl={ctl} id="iEu" label="EURO eff %" step="0.1" /></div>
       </div>
-      {ctl.stype() === 'offgrid_nb' && <div className="card nobat-card"><h2>البطاريات <small>غير مستخدمة بهذا النوع</small></h2>
+      {ctl.stype() === 'offgrid_nb' && !ctl.isPump() && <div className="card nobat-card"><h2>البطاريات <small>غير مستخدمة بهذا النوع</small></h2>
         <div className="nobat">🔋 النوع المختار <b>منفصل بدون بطاريات</b>، فحساب البطاريات (العدد، السعة، SOC، أيام الاستقلالية) متوقف ومش داخل بالمحاكاة ولا بالتكلفة. الأحمال بتشتغل من الألواح وقت الشمس بس.</div>
         <button className="b" style={{ marginTop: 8 }} onClick={() => ctl.input('stype', 'offgrid')}>حوّل لـ "منفصل + بطاريات"</button>
       </div>}
