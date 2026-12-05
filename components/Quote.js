@@ -64,10 +64,10 @@ export default function QuotePage({ ctl }) {
         <h3>النظام المقترح</h3>
         <table className="q-sum"><tbody>
           <tr><td>نوع النظام</td><td>{pump ? 'ضخ مي من بير بالطاقة الشمسية' + (ctl.hasBat() ? ' مع بطاريات' : '') : TYPE_AR[Q.st]} · {ctl.f.mount === 'ground' ? 'تركيب أرضي' : 'تركيب على السطح'}</td></tr>
-          <tr><td>قدرة النظام</td><td dir="ltr" style={{ textAlign: 'right' }}>{fmt(Q.kWp, 2)} kWp DC / {Q.vfd ? Q.vfd : fmt(Q.kWac, 2)} kW AC</td></tr>
+          <tr><td>قدرة النظام</td><td dir="ltr" style={{ textAlign: 'right' }}>{fmt(Q.kWp, 2)} kWp DC / {Q.vfd && !ctl.hasBat() ? Q.vfd : fmt(Q.kWac, 2)} kW AC</td></tr>
           <tr><td>الألواح</td><td>{Q.nMod} × {lbl('modP')}</td></tr>
           {Q.pump && Q.PP && !Q.PP.miss.length && <tr><td>المضخة</td><td>{Q.PP.motor} kW ({fmt(Q.PP.motor / 0.746, 1)} HP) · {Q.PP.TDH ? 'رفع كلي ' + fmt(Q.PP.TDH, 0) + ' m، ' + fmt(Q.PP.qh, 1) + ' m³/h، ' + fmt(Q.PP.p.Q, 0) + ' m³/يوم' : 'التصميم حسب قدرة الموتور (بدون بيانات البير)'} · {fmt(Q.PP.Eday + Q.PP.Enight, 1)} kWh/يوم</td></tr>}
-          <tr><td>{Q.vfd ? 'انفيرتر المضخة' : 'الانفيرتر'}</td><td>{Q.vfd ? '1 × VFD شمسي ' + Q.vfd + ' kW' : Q.nInv + ' × ' + lbl('invP')}</td></tr>
+          <tr><td>{Q.vfd && !ctl.hasBat() ? 'انفيرتر المضخة' : 'الانفيرتر'}</td><td>{Q.vfd && !ctl.hasBat() ? '1 × VFD شمسي ' + Q.vfd + ' kW' : Q.nInv + ' × ' + lbl('invP') + (Q.vfd ? ' + مشغّل محرك VFD ' + Q.vfd + ' kW' : '')}</td></tr>
           {ctl.hasBat() && <tr><td>البطاريات</td><td>{ctl.num('bN')} × {lbl('batP')} = {fmt((ctl.num('bN') || 0) * (ctl.num('bK') || 0), 1)} kWh</td></tr>}
           {eYear != null && <tr><td>{off ? 'الطاقة المستخدمة المتوقعة' : 'الإنتاج السنوي المتوقع'}</td><td dir="ltr" style={{ textAlign: 'right' }}>{j0(eYear)} kWh / yr</td></tr>}
           {save > 0 && <tr><td>التوفير السنوي المتوقع</td><td>{j0(save)} JD · فترة الاسترداد ≈ {fmt(Q.total / save, 1)} سنة</td></tr>}
