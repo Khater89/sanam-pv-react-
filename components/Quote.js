@@ -32,6 +32,7 @@ export default function QuotePage({ ctl }) {
       <div className="card"><h2>إعدادات عرض السعر <small>بتنحفظ مع المشروع</small></h2>
         <div className="r4">{In({ k: "qMargin", label: "هامش الربح %", step: "0.5", })}{In({ k: "qCont", label: "احتياط (طوارئ) %", step: "0.5", })}{In({ k: "qTax", label: "ضريبة المبيعات %", step: "1", })}{In({ k: "qValid", label: "صلاحية العرض (يوم)", step: "1", })}</div>
         <div className="r4">{In({ k: "qLabor", label: "التركيب JD/kWp", step: "1" })}{In({ k: "qEng", label: "التصميم والإشراف JD", step: "10", })}{In({ k: "qPermit", label: "معاملات الربط JD (مربوط/هجين)", step: "10" })}{In({ k: "qTrans", label: "النقل والرفع JD", step: "10", })}</div>
+        {ctl.isPump && ctl.isPump() && <div className="r2">{In({ k: "qPump", label: "سعر المضخة الغاطسة مع الموتور JD (0 = مش ضمن العرض)", step: "10" })}</div>}
         <div className="mute">هامش الربح والاحتياط بيتوزعوا على كل بند، فالعميل بيشوف سعر كل بند نهائي. ضريبة المبيعات: أنظمة الطاقة المتجددة بالأردن عادةً معفاة، تأكد من وضع مشروعك وعدّل النسبة.</div>
       </div>
       <div className="card"><h2>بيانات الشركة والشروط</h2>
@@ -63,9 +64,10 @@ export default function QuotePage({ ctl }) {
         <h3>النظام المقترح</h3>
         <table className="q-sum"><tbody>
           <tr><td>نوع النظام</td><td>{pump ? 'ضخ مي من بير بالطاقة الشمسية' + (ctl.hasBat() ? ' مع بطاريات' : '') : TYPE_AR[Q.st]} · {ctl.f.mount === 'ground' ? 'تركيب أرضي' : 'تركيب على السطح'}</td></tr>
-          <tr><td>قدرة النظام</td><td dir="ltr" style={{ textAlign: 'right' }}>{fmt(Q.kWp, 2)} kWp DC / {fmt(Q.kWac, 2)} kW AC</td></tr>
+          <tr><td>قدرة النظام</td><td dir="ltr" style={{ textAlign: 'right' }}>{fmt(Q.kWp, 2)} kWp DC / {Q.vfd ? Q.vfd : fmt(Q.kWac, 2)} kW AC</td></tr>
           <tr><td>الألواح</td><td>{Q.nMod} × {lbl('modP')}</td></tr>
-          <tr><td>{pump ? 'انفيرتر المضخة' : 'الانفيرتر'}</td><td>{Q.nInv} × {lbl('invP')}</td></tr>
+          {Q.pump && Q.PP && !Q.PP.miss.length && <tr><td>المضخة</td><td>{Q.PP.motor} kW ({fmt(Q.PP.motor / 0.746, 1)} HP) · {Q.PP.TDH ? 'رفع كلي ' + fmt(Q.PP.TDH, 0) + ' m، ' + fmt(Q.PP.qh, 1) + ' m³/h، ' + fmt(Q.PP.p.Q, 0) + ' m³/يوم' : 'التصميم حسب قدرة الموتور (بدون بيانات البير)'} · {fmt(Q.PP.Eday + Q.PP.Enight, 1)} kWh/يوم</td></tr>}
+          <tr><td>{Q.vfd ? 'انفيرتر المضخة' : 'الانفيرتر'}</td><td>{Q.vfd ? '1 × VFD شمسي ' + Q.vfd + ' kW' : Q.nInv + ' × ' + lbl('invP')}</td></tr>
           {ctl.hasBat() && <tr><td>البطاريات</td><td>{ctl.num('bN')} × {lbl('batP')} = {fmt((ctl.num('bN') || 0) * (ctl.num('bK') || 0), 1)} kWh</td></tr>}
           {eYear != null && <tr><td>{off ? 'الطاقة المستخدمة المتوقعة' : 'الإنتاج السنوي المتوقع'}</td><td dir="ltr" style={{ textAlign: 'right' }}>{j0(eYear)} kWh / yr</td></tr>}
           {save > 0 && <tr><td>التوفير السنوي المتوقع</td><td>{j0(save)} JD · فترة الاسترداد ≈ {fmt(Q.total / save, 1)} سنة</td></tr>}
@@ -85,7 +87,7 @@ export default function QuotePage({ ctl }) {
         <div className="q-terms">
           <div><h3>شروط الدفع</h3><p>{val('qPay')}</p></div>
           <div><h3>الكفالات</h3><p>{val('qWarr')}</p></div>
-          <div><h3>غير مشمول</h3><p>{val('qExcl')}</p></div>
+          <div><h3>غير مشمول</h3><p>{val('qExcl')}{Q.pump && !(+val('qPump') > 0) ? ' المضخة الغاطسة ومواسير البير والكوابل الغاطسة.' : ''}</p></div>
           <div><h3>ملاحظات</h3><p>الأسعار بالدينار الأردني وسارية لغاية {valid}. الكميات النهائية للكوابل والهيكل بتتأكد بعد الكشف على الموقع. الإنتاج والتوفير المتوقع من محاكاة ساعية بناءً على بيانات الطقس للموقع، والفعلي ممكن يختلف حسب الطقس والاستهلاك.</p></div>
         </div>
         <div className="q-sign"><div>توقيع الشركة<br /><br />..............................</div><div>موافقة العميل<br /><br />..............................</div></div>
