@@ -19,7 +19,8 @@ export default function QuotePage({ ctl }) {
     <div><label>{label}</label>{area ? <textarea dir="auto" rows={3} value={val(k)} onChange={e => ctl.input(k, e.target.value)} />
     : <input type={type} step={step} value={val(k)} onChange={e => ctl.input(k, e.target.value)} />}</div>;
   const saveDef = () => { const o = {}; Object.keys(QDEF).forEach(k => { o[k] = val(k); }); try { localStorage.setItem(LS, JSON.stringify(o)); ctl.toast('انحفظت كإعدادات افتراضية لكل عروض الأسعار ✓', 'ok'); } catch (e) { ctl.toast('ما انحفظت', 'bad'); } bump(x => x + 1); };
-  const print = () => { document.body.classList.add('print-quote'); const off = () => { document.body.classList.remove('print-quote'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); setTimeout(() => window.print(), 300); };
+  const fix = () => { Object.keys(QDEF).forEach(k => { if (ctl.f[k] == null) ctl.f[k] = String(val(k)); }); }; // the quote as issued keeps its settings in the project (saved defaults can change later)
+  const print = () => { fix(); document.body.classList.add('print-quote'); const off = () => { document.body.classList.remove('print-quote'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); setTimeout(() => window.print(), 300); };
   const today = new Date(), dStr = today.toLocaleDateString('en-GB'), valid = new Date(today.getTime() + (+val('qValid') || 14) * 864e5).toLocaleDateString('en-GB');
   const qNo = 'Q-' + today.toISOString().slice(0, 10).replace(/-/g, '') + '-' + (ctl.f.puid ? String(ctl.f.puid).slice(-4) : hash4((ctl.f.pname || '') + '|' + (ctl.f.client || ''))).toUpperCase();
   const R = ctl.lastR, y = R && R.sim ? R.sim.year : null, off = R && R.stor && (R.st === 'offgrid' || R.st === 'offgrid_nb'), eYear = y ? (off ? R.stor.year.eUser : y.eOut) : null, save = R && R.bill ? R.bill.year.saving : null;
@@ -43,7 +44,7 @@ export default function QuotePage({ ctl }) {
       <div className="noprint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
         <button className="b pri" onClick={print}>🖨 طباعة / PDF للعميل</button>
         <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={inner} onChange={e => setInner(e.target.checked)} /> إظهار التكلفة والربح (داخلي، ما بينطبع)</label>
-        {ctl.f.status !== 'quoted' && <button className="sm" onClick={() => ctl.input('status', 'quoted')}>علّم المشروع: {STATUS.quoted[0]}</button>}
+        {ctl.f.status !== 'quoted' && <button className="sm" onClick={() => { fix(); ctl.input('status', 'quoted'); }}>علّم المشروع: {STATUS.quoted[0]}</button>}
       </div>
       {inner && <div className="card noprint"><h2>ملخص داخلي</h2><table><tbody>
         <tr><td>تكلفة البنود</td><td className="n">{j0(Q.cost)} JD</td></tr>
