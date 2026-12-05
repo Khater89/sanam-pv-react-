@@ -179,6 +179,47 @@ export function PLoads({ ctl }) {
   </>);
 }
 
+/* 💧 the well in section, drawn from the numbers: static and pumping water levels, pump depth, the tank, and what adds up to the TDH */
+export function PumpSketch({ r, well }) {
+  const W = 640, H = 560, gy = 150, bot = 520, deep = Math.max(well || 0, r.depth + 8), k = (bot - gy) / deep, Y = m => gy + m * k, wx = 200, ww = 34;
+  const tH = Math.max(28, Math.min(110, r.p.tank * 12)), tankY = gy - tH, ys = Y(r.p.swl), yd = Y(r.dyn), yp = Y(r.depth), f1 = x => fmt(x, 1);
+  const l1 = (gy + ys) / 2, l2 = Math.max((ys + yd) / 2, l1 + 18), l3 = Math.max((yd + yp) / 2, l2 + 18);
+  const dim = (x, y1, y2, t, c, side, ly) => <g stroke={c} fill={c}><line x1={x} y1={y1} x2={x} y2={y2} strokeWidth="1.6" markerStart="url(#pa)" markerEnd="url(#pa)" />
+    <text x={x + (side < 0 ? -6 : 6)} y={(ly == null ? (y1 + y2) / 2 : ly) + 4} fontSize="12.5" stroke="none" direction="rtl" textAnchor={side < 0 ? 'start' : 'end'} fontWeight="700">{t}</text></g>;
+  return <svg viewBox={'0 0 ' + W + ' ' + H} style={{ width: '100%', maxWidth: 640, display: 'block', margin: '10px auto', background: '#f8fafc', borderRadius: 10 }} direction="ltr" fontFamily="inherit" className="pump-sk">
+    <defs><marker id="pa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" /></marker>
+      <pattern id="soil" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e7d9c3" /><circle cx="3" cy="3" r="1" fill="#cbb48f" /></pattern></defs>
+    <rect x="0" y={gy} width={W} height={H - gy} fill="url(#soil)" />
+    <path d={'M0 ' + ys + ' L' + (wx - 120) + ' ' + ys + ' Q' + (wx - 30) + ' ' + ys + ' ' + wx + ' ' + yd + ' L' + (wx + ww) + ' ' + yd + ' Q' + (wx + ww + 30) + ' ' + ys + ' ' + (wx + ww + 120) + ' ' + ys + ' L' + W + ' ' + ys + ' L' + W + ' ' + (H) + ' L0 ' + H + 'z'} fill="#93c5fd" opacity=".75" />
+    <line x1="0" y1={ys} x2={W} y2={ys} stroke="#2563eb" strokeDasharray="6 4" />
+    <rect x={wx} y={gy - 10} width={ww} height={bot - gy + 10} fill="#fff" stroke="#475569" strokeWidth="2" />
+    <rect x={wx + 2} y={yd} width={ww - 4} height={bot - yd} fill="#60a5fa" />
+    <line x1={wx - 20} y1={yd} x2={wx + ww + 20} y2={yd} stroke="#1d4ed8" strokeWidth="2" />
+    <line x1={wx + ww / 2} y1={gy - 10} x2={wx + ww / 2} y2={yp} stroke="#334155" strokeWidth="3" />
+    <rect x={wx + 7} y={yp} width={ww - 14} height="30" rx="4" fill="#f59e0b" stroke="#92400e" /><text x={wx + ww + 8} y={yp + 20} fontSize="12" direction="rtl" textAnchor="end" fontWeight="700">المضخة {r.motor} kW</text>
+    {well > 0 && <><line x1={wx - 10} y1={bot} x2={wx + ww + 10} y2={bot} stroke="#475569" strokeWidth="3" /><text x={wx - 14} y={bot - 4} fontSize="11.5" direction="rtl" textAnchor="start">قاع البير ({f1(well)} m)</text></>}
+    <line x1="0" y1={gy} x2={W} y2={gy} stroke="#78716c" strokeWidth="2" />
+    <polyline points={(wx + ww / 2) + ',' + (gy - 10) + ' ' + (wx + ww / 2) + ',' + (gy - 22) + ' 420,' + (gy - 22) + ' 420,' + (tankY - 6) + ' 455,' + (tankY - 6)} fill="none" stroke="#334155" strokeWidth="3" />
+    <rect x="440" y={tankY} width="90" height={40} rx="4" fill="#bfdbfe" stroke="#1e40af" strokeWidth="2" /><text x="485" y={tankY + 25} fontSize="12" direction="rtl" textAnchor="middle" fontWeight="700">الخزان</text>
+    {tH > 0 && <><line x1="450" y1={tankY + 40} x2="450" y2={gy} stroke="#64748b" strokeWidth="3" /><line x1="520" y1={tankY + 40} x2="520" y2={gy} stroke="#64748b" strokeWidth="3" /></>}
+    <text x="315" y={gy - 28} fontSize="11.5" textAnchor="middle">L = {f1(r.L)} m · ⌀ {fmt(r.p.d, 0)} mm · hf = {f1(r.hf)} m</text>
+    <g transform="translate(40 20)"><polygon points="0,52 22,0 112,0 90,52" fill="#1e3a8a" stroke="#93c5fd" /><line x1="45" y1="0" x2="23" y2="52" stroke="#93c5fd" /><line x1="67" y1="0" x2="45" y2="52" stroke="#93c5fd" /><line x1="11" y1="26" x2="101" y2="26" stroke="#93c5fd" />
+      <text x="56" y="70" fontSize="12" textAnchor="middle" fontWeight="700">{f1(r.kwpRule)} kWp</text></g>
+    <rect x="215" y="40" width="70" height="40" rx="5" fill="#fff" stroke="#334155" /><text x="250" y="57" fontSize="11.5" direction="rtl" textAnchor="middle" fontWeight="700">VFD</text><text x="250" y="72" fontSize="11" textAnchor="middle">{r.vfd} kW</text>
+    <polyline points="152,50 215,50" stroke="#dc2626" strokeWidth="2" fill="none" /><polyline points="250,80 250,110 217,110 217,140" stroke="#dc2626" strokeWidth="2" fill="none" />
+    <text x={wx - 8} y={gy - 14} fontSize="11.5" direction="rtl" textAnchor="start">راس البير</text>
+    {dim(wx - 40, gy, ys, 'المستوى الثابت ' + f1(r.p.swl) + ' m', '#2563eb', -1, l1)}
+    {r.p.dd > 0 && dim(wx - 40, ys, yd, 'الهبوط ' + f1(r.p.dd) + ' m', '#1d4ed8', -1, l2)}
+    {r.p.sub > 0 && dim(wx - 40, yd, yp, 'غمر المضخة ' + f1(r.p.sub) + ' m', '#92400e', -1, l3)}
+    {dim(wx + ww + 40, gy, yd, 'من مستوى الضخ لراس البير ' + f1(r.dyn) + ' m', '#0f172a', 1)}
+    {r.p.tank > 0 && dim(545, tankY, gy, 'الخزان ' + f1(r.p.tank) + ' m', '#1e40af', 1)}
+    <g transform={'translate(300 ' + Math.min(H - 92, yd + 30) + ')'}><rect width="320" height="82" rx="8" fill="#fff" stroke="#16a34a" strokeWidth="2" />
+      <text x="310" y="22" fontSize="13" direction="rtl" textAnchor="start" fontWeight="800" fill="#166534">الرفع الكلي (TDH)</text>
+      <text x="160" y="46" fontSize="13.5" textAnchor="middle" fontWeight="800" fill="#166534">{f1(r.dyn)} + {f1(r.p.tank)} + {f1(r.hf)} = {f1(r.TDH)} m</text>
+      <text x="160" y="69" fontSize="12" textAnchor="middle">{fmt(r.qh, 2)} m³/h  →  {r.motor} kW  →  {f1(r.Eday + r.Enight)} kWh/day</text></g>
+  </svg>;
+}
+
 /* 💧 well pump: the hydraulics (TDH) → the pump → the load table, and the drive (VFD) and its string from the chosen module */
 function PumpCard({ ctl }) {
   const r = ctl.pump(), f2 = (x, d) => fmt(x, d == null ? 2 : d), row = (k, v, why) => <tr key={k}><td>{k}</td><td className="n" dir="ltr" style={{ whiteSpace: 'nowrap' }}>{v}</td><td className="mute">{why}</td></tr>;
@@ -193,6 +234,7 @@ function PumpCard({ ctl }) {
     <div className="r2"><Fd ctl={ctl} id="pEtaP" step="1" label="كفاءة المضخة % (الغاطسة 55–70)" /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div>
     <Fd ctl={ctl} id="pNightH" step="1" label="ساعات ضخ بالليل (0 = بالنهار بس، بدون بطاريات)" />
     {r.miss.length ? <div className="warn">عبّي: {r.miss.join('، ')}.</div> : <>
+      <PumpSketch r={r} well={well} />
       <table className="loadtbl" style={{ marginTop: 10 }}><thead><tr><th>البند</th><th>القيمة</th><th>من وين إجا</th></tr></thead><tbody>
         {row('مستوى المي وقت الضخ', f2(r.dyn, 1) + ' m', 'المستوى الثابت ' + f2(r.p.swl, 1) + ' + الهبوط ' + f2(r.p.dd, 1) + '. هاد اللي فعلياً بترفع منه المضخة.')}
         {row('عمق تركيب المضخة', f2(r.depth, 1) + ' m', 'مستوى المي وقت الضخ + ' + f2(r.p.sub, 1) + ' m عشان المضخة تضل مغمورة وما تسحب هوا.')}
