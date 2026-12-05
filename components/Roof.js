@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
+import * as EL from '@/lib/engine/elec';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
 import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects';
@@ -31,7 +32,7 @@ class Safe3D extends Component {
 }
 
 const MODES_AZ = [['pan', '✋ تحريك'], ['sys', '✥ حرّك المنظومة'], ['loc', '📍 حدد الموقع'], ['wand', '🪄 كشف السطح من الصورة'], ['roof', '⬠ رسم سطح الألواح (PV)'], ['nbr', '🏙 رسم مبنى مجاور (للظل)'], ['bld', '📦 جسم/غرفة على السطح'], ['tree', '🌳 شجرة'], ['edge', '📐 حافة الاتجاه'], ['scale', '📏 مقياس الرسم'], ['move', '↔ تعديل/إضافة نقاط'], ['del', '🗑 حذف']];
-const MODES_SH = [['pan', '✋ تحريك'], ['sys', '✥ حرّك المنظومة'], ['nbr', '🏙 رسم مبنى مجاور (للظل)'], ['bld', '📦 جسم/غرفة على السطح'], ['tree', '🌳 شجرة'], ['drop', '⬇ نزول الكوابل (الدرج)'], ['inv', '🔌 مكان الانفيرتر'], ['move', '↔ تعديل/إضافة نقاط'], ['del', '🗑 حذف']];
+const MODES_SH = [['pan', '✋ تحريك'], ['sys', '✥ حرّك المنظومة'], ['nbr', '🏙 رسم مبنى مجاور (للظل)'], ['bld', '📦 جسم/غرفة على السطح'], ['tree', '🌳 شجرة'], ['drop', '⬇ نزول الكوابل (الدرج)'], ['inv', '🔌 مكان الانفيرتر'], ['load', '📍 مكان الأحمال (اللوحة الرئيسية)'], ['eroom', '⚡ غرفة الكهرباء (يدوي)'], ['move', '↔ تعديل/إضافة نقاط'], ['del', '🗑 حذف']];
 const M_LAT = 110574, mLon = lat => 111320 * Math.cos(lat * Math.PI / 180);
 
 function tiles(lat0, lon0, view, z, g) { // satellite tiles covering the view (world metres): Google (Map Tiles API through /api/gtile) or Esri World Imagery
@@ -75,10 +76,12 @@ export default function Roof({ ctl, part }) {
   const AZ = part !== 'shade', MODES = AZ ? MODES_AZ : MODES_SH;
   const R0 = ctl.roof() || RF.blankRoof(), [mode, setMode] = useState(AZ && R0.pts.length < 3 ? 'roof' : 'pan'), [draft, setDraft] = useState([]), [hover, setHover] = useState(null);
   const [locQ, setLocQ] = useState(''), [siteA, setSiteA] = useState(''), [altOpen, setAltOpen] = useState(false);
-  const [rcMsg, setRcMsg] = useState(''), [qAdd, setQAdd] = useState(1), [secS, setSecS] = useState(null), [tool3, setTool3] = useState('select'), [gimg, setGimg] = useState(true), [pick, setPick] = useState(null), nPrev = useRef(null), [nDelta, setNDelta] = useState(0), [view3, setView3] = useState(false), [sh, setSh] = useState({ on: 1, doy: 355, hr: 10 }), [full, setFull] = useState(false), [v, setV] = useState({ cx: 0, cy: 0, s: 12 }), [sel, setSel] = useState(null), [rect, setRect] = useState({ a: 20, b: 12, r: 0 }), [shd, setShd] = useState(null), [busy, setBusy] = useState(false);
+  const [rcMsg, setRcMsg] = useState(''), [qAdd, setQAdd] = useState(1), [secS, setSecS] = useState(null), [tool3, setTool3] = useState('select'), [foc3, setFoc3] = useState(0), [gimg, setGimg] = useState(true), [pick, setPick] = useState(null), nPrev = useRef(null), [nDelta, setNDelta] = useState(0), [view3, setView3] = useState(false), [sh, setSh] = useState({ on: 1, doy: 355, hr: 10 }), [full, setFull] = useState(false), [v, setV] = useState({ cx: 0, cy: 0, s: 12 }), [sel, setSel] = useState(null), [rect, setRect] = useState({ a: 20, b: 12, r: 0 }), [shd, setShd] = useState(null), [busy, setBusy] = useState(false);
   const svg = useRef(null), drag = useRef(null), Wpx = 900, Hpx = 520, R = R0, L = R.lay;
   const I = ctl.f.roofImg && R.img ? R.img : null, [sc, setSc] = useState([]), [scD, setScD] = useState(''), [tol, setTol] = useState(32), [vmsg, setVmsg] = useState('');
   const lat = ctl.num('lat'), lon = ctl.num('lon'), tilt = ctl.num('tilt');
+  const E2 = ctl.lastE;
+  const setLoadAt = p => { commit(n => { n.lay.loadPos = p; }); setVmsg('📍 انحدد مكان الأحمال (اللوحة الرئيسية). غرفة الكهرباء انحطت لحالها ' + (ctl.f.mount === 'ground' ? 'جنب الأحمال من جهة الألواح' : 'جوّا المبنى بالطابق الأرضي أقرب ما يكون للأحمال') + '، والكوابل بتنحسب منها. شوفها بالـ 3D.'); };
   const commit = fn => { const n = JSON.parse(JSON.stringify(R)); fn(n); if (n.lay.nMan !== R.lay.nMan || n.lay.fill !== R.lay.fill) delete n.lay.nReq; ctl.roofSet(n); setShd(null); }; // a count the user picks replaces the remembered one
   const Y = AZ ? null : ctl.roofLayout(R), Yv = Y || (R.pts.length > 2 ? ctl.roofLayout(R) : null);
   useEffect(() => { const t = setTimeout(() => { load3D().catch(() => { }); }, 1200); return () => clearTimeout(t); }, []); // fetch the 3D file with this page version, so a later site update can't break it
@@ -120,7 +123,7 @@ export default function Roof({ ctl, part }) {
     if (o.ref === 'ground') { o.hg = Math.round((h + (+n.hb || 0)) * 10) / 10; o.h = h; } else o.h = h; o.hAuto = false; });
   const rotAll = deg => commit(n => { if (n.pts.length < 3) return; const c = cen(n.pts), a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), r = q => { const dx = q[0] - c[0], dy = q[1] - c[1]; return [Math.round((c[0] + dx * ca + dy * sa) * 1000) / 1000, Math.round((c[1] - dx * sa + dy * ca) * 1000) / 1000]; };
     n.pts = n.pts.map(r); n.bld.forEach(b => { if (b.rect) { const q = r([b.rect.cx, b.rect.cy]); b.rect.cx = q[0]; b.rect.cy = q[1]; b.rect.rot = Math.round(((+b.rect.rot || 0) + deg) * 10) / 10; b.pts = rectPts(b.rect); } else b.pts = b.pts.map(r); });
-    n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
+    n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = r(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = r(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
   const sys3 = useRef(null);
   const onShift = (ph, dx, dy) => { if (ph === 'start') { sys3.current = { R0: JSON.parse(JSON.stringify(R)), s0: ((R.lay && R.lay.shift) || [0, 0]).slice() }; return; } const d = sys3.current; if (!d) return;
     const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.s0[0] + dx) / st) * st, Math.round((d.s0[1] + dy) / st) * st].map(x => Math.round(x * 100) / 100); delete n.lay.nUse; ctl.roofSet(n); setShd(null); if (ph === 'end') sys3.current = null; };
@@ -153,7 +156,7 @@ export default function Roof({ ctl, part }) {
     ctl.input('city', String(mi)); ctl.input('lat', la.toFixed(6)); ctl.input('lon', lo.toFixed(6));
     const sh = q => [Math.round((q[0] - p[0]) * 100) / 100, Math.round((q[1] - p[1]) * 100) / 100];
     commit(n => { n.pts = n.pts.map(sh); n.bld.forEach(b => { b.pts = (b.pts || []).map(sh); if (b.rect) { b.rect.cx -= p[0]; b.rect.cy -= p[1]; } }); n.trees.forEach(t => { const q = sh([t.x, t.y]); t.x = q[0]; t.y = q[1]; });
-      if (n.lay.invPos) n.lay.invPos = sh(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = sh(n.lay.dbPos); n.map = { ...(n.map || {}), on: 1 }; });
+      if (n.lay.invPos) n.lay.invPos = sh(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = sh(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = sh(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = sh(n.lay.dbPos); n.map = { ...(n.map || {}), on: 1 }; });
     setV(o => ({ ...o, cx: 0, cy: 0 })); setVmsg('📍 الموقع صار ' + la.toFixed(5) + ', ' + lo.toFixed(5) + ' — الرسمة ضلت على نفس المكان.'); setMode('pan'); };
   const findPlace = async () => { const q = (locQ || '').trim(); if (!q) return; const g3 = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/), gat = q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/), mm = g3 || gat || q.match(/(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)/); // coordinates, a Google Maps link, or a place name
     try { let la, lo; if (mm) { la = +mm[1]; lo = +mm[2]; } else { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=jo&q=' + encodeURIComponent(q)).then(x => x.json()); if (!r || !r[0]) return setVmsg('ما لقيت "' + q + '". جرّب اسم منطقة أو احداثيات lat, lon.'); la = +r[0].lat; lo = +r[0].lon; }
@@ -183,6 +186,8 @@ export default function Roof({ ctl, part }) {
     if (mode === 'roof' || mode === 'bld' || mode === 'nbr') { if (draft.length >= 3 && Math.hypot(p[0] - draft[0][0], p[1] - draft[0][1]) * v.s < 12) return finish(); setDraft(draft.concat([p])); }
     else if (mode === 'tree') { commit(n => { const inR = n.pts.length > 2 && RF.inside(n.pts, p[0], p[1]); n.trees.push({ x: p[0], y: p[1], r: 2, h: 5, tr: 20, ref: inR ? 'roof' : 'ground', hg: inR ? '' : (+n.hb || 0) + 5 }); fixH(n); }); setVmsg('🌳 انضافت شجرة. عدّل ارتفاعها ونصف قطرها بجدول الأجسام والارتفاعات تحت.'); }
     else if (mode === 'inv') commit(n => { n.lay.invPos = p; });
+    else if (mode === 'load') { setLoadAt(p); }
+    else if (mode === 'eroom') { commit(n => { n.lay.roomPos = p; }); setVmsg('⚡ انحطت غرفة الكهرباء مكان ما ضغطت. «غرفة الكهرباء تلقائي» من القائمة بترجّعها لأقرب مكان للأحمال.'); }
     else if (mode === 'loc') setLocAt(p);
     else if (mode === 'scale') { const vt = nearVert(p, 12), q = vt ? (vt.kind === 'roof' ? R.pts[vt.j] : vt.kind === 'bld' ? R.bld[vt.i].pts[vt.j] : p) : p;
       if (!vt && sc.length !== 1) { const e = nearEdge(p); if (e) { setSc([e.a, e.b]); return; } }
@@ -213,6 +218,8 @@ export default function Roof({ ctl, part }) {
     const bi = R.bld.findIndex(b => RF.inside(b.pts, p[0], p[1])); if (bi >= 0) return commit(n => { n.bld.splice(bi, 1); });
     if (L.invPos && Math.hypot(L.invPos[0] - p[0], L.invPos[1] - p[1]) < 2 * t) return commit(n => { delete n.lay.invPos; });
     if (L.dbPos && Math.hypot(L.dbPos[0] - p[0], L.dbPos[1] - p[1]) < 2 * t) return commit(n => { delete n.lay.dbPos; });
+    if (L.loadPos && Math.hypot(L.loadPos[0] - p[0], L.loadPos[1] - p[1]) < 2 * t) return commit(n => { delete n.lay.loadPos; delete n.lay.roomPos; });
+    if (L.roomPos && Math.hypot(L.roomPos[0] - p[0], L.roomPos[1] - p[1]) < 3 * t) return commit(n => { delete n.lay.roomPos; });
     setVmsg('اضغط على نقطة زاوية، أو جوّا جسم أو شجرة لحذفها.'); };
   /* add a vertex on the nearest edge (roof or object) when clicking on it in "move" mode */
   const insertAt = p => { const t = 10 / v.s, segD = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; let u = L2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0; u = Math.max(0, Math.min(1, u)); return Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy); };
@@ -323,7 +330,7 @@ export default function Roof({ ctl, part }) {
     const onMap = !I && R.map && R.map.on, c = onMap && R.pts.length > 2 ? R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]) : onMap ? [(sc[0][0] + sc[1][0]) / 2, (sc[0][1] + sc[1][1]) / 2] : [0, 0];
     const k = dReal / dm, S = q => [Math.round((c[0] + (q[0] - c[0]) * k) * 1000) / 1000, Math.round((c[1] + (q[1] - c[1]) * k) * 1000) / 1000];
     commit(n => { if (n.img) n.img.mpp = n.img.mpp * k; n.pts = n.pts.map(S); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(S) })); n.trees = n.trees.map(t => { const q = S([t.x, t.y]); return { ...t, x: q[0], y: q[1], r: t.r * k }; });
-      if (n.lay.invPos) n.lay.invPos = S(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = S(n.lay.dbPos); n.cal = { len: dReal, a: S(sc[0]), b: S(sc[1]) }; });
+      if (n.lay.invPos) n.lay.invPos = S(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = S(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = S(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = S(n.lay.dbPos); n.cal = { len: dReal, a: S(sc[0]), b: S(sc[1]) }; });
     if (!onMap) setV(o => ({ cx: o.cx * k, cy: o.cy * k, s: o.s / k })); setSc([]); setScD(''); setMode(I && R.pts.length < 3 ? 'roof' : 'pan');
     setVmsg('✓ المقياس اتطبّق على كل الرسمة (×' + fmt(k, 3) + '): الخط اللي حددته صار ' + fmt(dReal, 2) + ' m، وكل الأطوال والمساحات انحسبت على نفس النسبة' + (I ? ' (' + fmt(I.mpp * k * 100, 2) + ' cm للبكسل)' : '') + (onMap ? '. الرسمة اتكبّرت/اتصغّرت حول نصّها وظلّت على نفس السطح بصورة القمر الصناعي.' : '.')); };
   const calc = () => { setBusy(true); setTimeout(() => { const t = ctl.roofShade(); setShd(t ? { T: t, hor: RF.horizon(R, Y) } : null); setBusy(false); }, 30); };
@@ -381,7 +388,7 @@ export default function Roof({ ctl, part }) {
       <div className="mute">الارتفاعات من نوع كل جسم (تقديرية). بعد الاعتماد بتقدر تعدّل أي جسم: مكانه وأبعاده وارتفاعه واسمه، وتشوفه بالـ 3D، وتنزّله لـ SketchUp كملف Ruby.</div>
     </div>; })();
   /* modules + steel structure: tilt, front/rear heights, rows, orientation → layout, 3D, shading and losses all follow */
-  const T3 = [['select', '👆 اختيار وسحب'], ['sys', '✥ حرّك المنظومة'], ['rect', '▭ سطح PV مستطيل'], ['poly', '⬠ سطح PV مضلع'], ['nrect', '🏙 مبنى مجاور'], ['push', '⬆ دفع/سحب الارتفاع'], ['rotate', '⟳ تدوير المبنى'], ['delmod', '🗑➕ حذف/إضافة لوح']];
+  const T3 = [['select', '👆 اختيار وسحب'], ['load', '📍 مكان الأحمال'], ['eroom', '⚡ غرفة الكهرباء'], ['sys', '✥ حرّك المنظومة'], ['rect', '▭ سطح PV مستطيل'], ['poly', '⬠ سطح PV مضلع'], ['nrect', '🏙 مبنى مجاور'], ['push', '⬆ دفع/سحب الارتفاع'], ['rotate', '⟳ تدوير المبنى'], ['delmod', '🗑➕ حذف/إضافة لوح']];
   useEffect(() => { if (sel && (sel[0] === 'bld' || sel[0] === 'tree')) setSecS('objs'); }, [sel && sel[0], sel && sel[1]]); // picking an object opens its panel
   /* option sections under the drawing: one open at a time instead of everything scattered on the page */
   const sec = secS || (R.pts.length > 2 ? 'mods' : 'img'), setSec = setSecS;
@@ -394,10 +401,14 @@ export default function Roof({ ctl, part }) {
       <button className={'sm' + (L.azMode === 'edge' ? ' on' : '')} onClick={() => commit(n => { n.lay.azMode = 'edge'; delete n.lay.az0; })}>مع المبنى</button>
       <button className={'sm' + (L.azMode === 'south' ? ' on' : '')} onClick={() => commit(n => { if (n.lay.azMode === 'edge' || n.lay.az0 == null) n.lay.az0 = tAz; n.lay.azMode = 'south'; })}>جنوب تماماً</button></span>
     <span className="rf-big2">الألواح: Az {fmt(tAz, 1)}° ({dirTxt(tAz)})</span></div>;
-  const H3 = { sys: 'امسك أي لوح واسحبه: كل الألواح والهيكل بيتحركوا مع بعض كبلوك واحد. اللوح اللي بيطلع برّا السطح أو فوق جسم بيختفي لحد ما ترجّعها. لف الكاميرا بالسحب على أي مكان فاضي.', nrect: 'اضغط واسحب على الأرض جنب مبناك لترسم مبنى مجاور كمستطيل (للظل). بينحط بارتفاع طابقين، وبتعدّله من لوحة الجسم.', select: 'اضغط على جسم لتختاره واسحبه لمكانه (بيلتصق على شبكة 25 cm). لف بالماوس وكبّر بالعجلة.', rect: 'اضغط واسحب على الأرض لترسم حدود المبنى كمستطيل (بيلتصق كل 25 cm).', poly: 'اضغط زوايا المبنى وحدة وحدة، وارجع اضغط على أول نقطة (أو دبل كليك) لتسكّره.',
+  const H3 = { load: 'اضغط مكان الأحمال (اللوحة الرئيسية) على السطح فوقها أو على الأرض. غرفة الكهرباء بتنرسم لحالها أقرب ما يكون إلها، ومعها خطوط الـ DC والـ AC وأطوالها.', eroom: 'اضغط وين بدك غرفة الكهرباء إذا بدك غير المكان التلقائي. «غرفة الكهرباء تلقائي» من قائمة الكليك اليمين بترجّعها.', sys: 'امسك أي لوح واسحبه: كل الألواح والهيكل بيتحركوا مع بعض كبلوك واحد. اللوح اللي بيطلع برّا السطح أو فوق جسم بيختفي لحد ما ترجّعها. لف الكاميرا بالسحب على أي مكان فاضي.', nrect: 'اضغط واسحب على الأرض جنب مبناك لترسم مبنى مجاور كمستطيل (للظل). بينحط بارتفاع طابقين، وبتعدّله من لوحة الجسم.', select: 'اضغط على جسم لتختاره واسحبه لمكانه (بيلتصق على شبكة 25 cm). لف بالماوس وكبّر بالعجلة.', rect: 'اضغط واسحب على الأرض لترسم حدود المبنى كمستطيل (بيلتصق كل 25 cm).', poly: 'اضغط زوايا المبنى وحدة وحدة، وارجع اضغط على أول نقطة (أو دبل كليك) لتسكّره.',
     push: 'اسحب لفوق أو لتحت على المبنى لتغيّر ارتفاعه، أو على أي جسم لتغيّر ارتفاعه.', rotate: 'اسحب يمين أو يسار لتدوير المبنى وكل اللي عليه حوالين نصّه، لحتى يطابق اتجاهه الحقيقي.', delmod: 'اضغط على أي لوح لتحذفه، وبيضل مكانه أخضر شفاف. اضغط على المكان الأخضر ليرجع اللوح.' };
+  /* the electrical room, the loads and the cable runs for the 3D view (from the electrical design) */
+  const el3 = (() => { const E = E2, G = E && E.geo; if (!G) return null; const ac = E.cab.find(x => x.id === 'ac'), dc = E.cab.find(x => x.id === 'dc'), bc = E.cab.find(x => x.id === 'bat'), sec = x => x ? x.spec.match(/(\d+×)?[\d.]+ mm²/) && x.spec.match(/(\d+×)?[\d.]+ mm²/)[0] : '';
+    return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length,
+      dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5 }; })();
   const tools3 = <div className="rf-3dbar"><div className="rf-row">{T3.map(([k, l]) => <button key={k} className={'sm' + (tool3 === k ? ' on' : '')} onClick={() => setTool3(k)}>{l}</button>)}
-      {img3toggle()}</div>
+      {el3 && <button className="sm" onClick={() => setFoc3(x => x + 1)}>🔎 قرّب على غرفة الكهرباء</button>}{img3toggle()}</div>
     <div className="rf-row">{num('عدد الطوابق', R.floors, x => commit(n => { n.floors = x; if (+x > 0) n.hb = Math.round(+x * 3.2 * 10) / 10; fixH(n); }), 1, 100)}{num('ارتفاع المبنى m', R.hb, x => commit(n => { n.hb = x; fixH(n); }), 0.1, 120)}
       <span className="rf-rot"><b>⟳</b>{[-15, -1, 1, 15].map(d => <button key={d} className="sm" onClick={() => rotAll(d)}>{d > 0 ? '+' : ''}{d}°</button>)}
         <button className="sm" title="تدوير ليصير الضلع الأخضر مواجه للجنوب تماماً" onClick={() => rotAll(-RF.layAz(R))}>واجهة للجنوب</button></span>
@@ -542,6 +553,10 @@ export default function Roof({ ctl, part }) {
       <div className="rf-cmh">{cm.k === 'roof' ? '🏠 السطح · ' + fmt(Math.abs(RF.area(R.pts)), 1) + ' m²' : '➕ هون'}</div>
       {cm.k === 'roof' && <div className="rf-cmr">{num('ارتفاع المبنى m', R.hb, x => commit(n => { n.hb = x; n.bld.forEach(b => { if (b.ref === 'ground' && b.hAuto !== false) b.hg = Math.round(((+x || 0) + (+b.h || 0)) * 100) / 100; }); fixH(n); }), 0.1)}{num('التصوينة m', R.hp, x => commit(n => { n.hp = x; }), 0.05)}</div>}
       {cm.p && <div className="rf-cmr rf-cmn"><span className="mute">أضف هون:</span>{(cm.k === 'roof' ? ['tank', 'stair', 'heater', 'ac', 'tankStand', 'room'] : ['neighbour']).map(k => { const pr = presetOf(k); return pr ? <button key={k} className="sm" onClick={() => addAt(k, cm.p)}>{pr.name}</button> : null; })}</div>}
+      {cm.p && it('📍 الأحمال (اللوحة الرئيسية) هون', () => setLoadAt(cm.p))}
+      {cm.p && L.loadPos && it('⚡ غرفة الكهرباء هون', () => commit(n => { n.lay.roomPos = cm.p; }))}
+      {L.roomPos && it('↺ غرفة الكهرباء تلقائي (أقرب للأحمال)', () => commit(n => { delete n.lay.roomPos; }))}
+      {cm.p && it('⬇ نزول الكوابل من هون', () => commit(n => { n.lay.dbPos = cm.p; }))}
       {cm.k === 'roof' && it('⟳ دوّر المبنى ليواجه الجنوب', () => rotAll(-RF.layAz(R)))}
       {cm.k === 'roof' && it('📐 اختار حافة الاتجاه', () => { setView3(false); setMode('edge'); setDraft([]); })}
       {it('🏙 ارسم مبنى مجاور', () => { if (view3) setTool3('nrect'); else { setMode('nbr'); setDraft([]); } })}</>;
@@ -613,7 +628,7 @@ export default function Roof({ ctl, part }) {
       {!lat && <b className="bad"> · حدد إحداثيات الموقع بتبويب 1 عشان تظهر صورة القمر الصناعي.</b>}</div>
     {AZ && I && <div className="rf-steps">{[['1', 'المقياس', !!R.cal || I.mpp !== 0.05, 'scale'], ['2', 'حدود السطح بالخطوط', R.pts.length > 2, 'roof'], ['3', 'الأجسام والمباني المجاورة', R.bld.length + R.trees.length > 0, 'bld'], ['4', 'الارتفاعات (تحت)', R.bld.length + R.trees.length > 0 && (!R.bld.concat(R.trees).some(o => o.ref === 'ground') || +R.hb > 0), null]].map(([k, l, ok, m]) =>
       <button key={k} className={'rf-step' + (ok ? ' ok' : '')} onClick={() => { if (m) { setMode(m); setDraft([]); } setSecS(m === 'scale' ? 'img' : m === 'bld' ? 'objs' : 'roof'); }}><b>{ok ? '✓' : k}</b> {l}</button>)}</div>}
-    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} /></Safe3D></> :
+    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} el={el3} focus={foc3} onPoint={(k, p) => { if (k === 'load') setLoadAt(p); else commit(n => { n.lay.roomPos = p; }); }} /></Safe3D></> :
     <svg ref={svg} viewBox={'0 0 ' + Wpx + ' ' + Hpx} className="rf-svg" dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onDoubleClick={finish} onContextMenu={e => { e.preventDefault(); drag.current = null; if (draft.length) return; const p = toW(e), h = hitAt(p); openCm(e.clientX, e.clientY, h[0], h[1], p); }} style={{ cursor: mode === 'pan' ? 'grab' : mode === 'wand' ? 'cell' : 'crosshair' }}>
       <rect width={Wpx} height={Hpx} fill="#e2e8f0" />
       {T.map(t => <image key={t.k} href={t.url} x={SX(t.x)} y={SY(t.y)} width={t.w * v.s + 0.5} height={t.h * v.s + 0.5} preserveAspectRatio="none" />)}
@@ -635,6 +650,8 @@ export default function Roof({ ctl, part }) {
       {mods}
       {!AZ && L.dbPos && <g transform={'translate(' + SX(L.dbPos[0]) + ',' + SY(L.dbPos[1]) + ')'}><circle r="11" fill="#ecfdf5" stroke="#059669" strokeWidth="2" /><text y="4" textAnchor="middle" className="rf-dim">⬇</text></g>}
       {(() => { const target = 120 / v.s, p10 = Math.pow(10, Math.floor(Math.log10(target))), st = [1, 2, 5, 10].map(k => k * p10).filter(x => x <= target).pop() || p10; return <g transform={'translate(' + (Wpx - 20 - st * v.s) + ',' + (Hpx - 22) + ')'}><rect width={st * v.s} height="5" fill="#0f172a" /><rect width={st * v.s / 2} height="5" fill="#fff" stroke="#0f172a" /><text y="-4" className="rf-dim">{st >= 1 ? st + ' m' : st * 100 + ' cm'}</text></g>; })()}
+      {!AZ && L.loadPos && <g transform={'translate(' + SX(L.loadPos[0]) + ',' + SY(L.loadPos[1]) + ')'}><rect x="-22" y="-13" width="44" height="26" rx="5" fill="#fff7ed" stroke="#ea580c" strokeWidth="2" /><text y="4" textAnchor="middle" className="rf-dim">📍 أحمال</text></g>}
+      {!AZ && E2 && E2.geo && <g><polygon points={pp(E2.geo.room.corners)} fill="#fde68a" fillOpacity=".55" stroke="#b45309" strokeWidth="2" strokeDasharray={E2.geo.room.auto ? '6 3' : ''} /><text x={SX(E2.geo.room.c[0])} y={SY(E2.geo.room.c[1]) + 4} textAnchor="middle" className="rf-dim" style={{ fontWeight: 700 }}>⚡ غرفة الكهرباء</text></g>}
       {!AZ && L.invPos && <g transform={'translate(' + SX(L.invPos[0]) + ',' + SY(L.invPos[1]) + ')'}><rect x="-20" y="-12" width="40" height="24" rx="5" fill="#eef2ff" stroke="#4f46e5" strokeWidth="2" /><text y="4" textAnchor="middle" className="rf-dim">INV</text></g>}
       {brect && <polygon points={pp(rectPts(brect))} fill="#f59e0b" fillOpacity=".35" stroke="#b45309" strokeWidth="2" strokeDasharray="5 3" />}
       {draft.length > 0 && <polyline points={pp(hover ? draft.concat([hover]) : draft)} fill="none" stroke="#ea580c" strokeWidth="2" strokeDasharray="6 4" />}
@@ -763,7 +780,10 @@ export function FullDesign({ ctl }) {
     <div className="card"><h2>الكوابل والحمايات <small>Cables & protections — DC / AC</small></h2>
       <div className="rf-row"><label className="rf-f"><span>مكان الانفيرتر</span><select value={ctl.f.eInvAt || 'auto'} onChange={e => ctl.input('eInvAt', e.target.value)}><option value="auto">اقترح الأفضل</option><option value="roof">على السطح عند نزول الكوابل</option><option value="best">بأرخص نقطة بين الـ strings ونزول الكوابل</option><option value="room">بغرفة الكهرباء</option><option value="manual">المكان اللي حطيته (🔌)</option></select></label>
         {fd('eFloors', 'عدد الطوابق من السطح لغرفة الكهرباء', 1)}{fd('eRoomH', 'المسافة الأفقية من نزول الكوابل للغرفة m', 1)}{fd('eRoomAC', 'كابل AC إذا الانفيرتر بالغرفة m', 1)}{fd('eIk', 'تيار القصر المتوقع باللوحة kA (فاضي = تلقائي)', 1)}</div>
-      <div className="mute">الأحمال ولوحة التوزيع: حدد بتبويب الخسائر نقطة نزول الكوابل من السطح (⬇)، وهون عدد الطوابق لغرفة الكهرباء والمسافة. الأداة بتقارن الانفيرتر على السطح مقابل بغرفة الكهرباء بتكلفة الكوابل وخسائرها.</div>
+      {E && E.geo ? <div className="mute" style={{ color: "#166534" }}>📍 مكان الأحمال محدد على الرسمة: غرفة الكهرباء {E.geo.room.auto ? 'انحطت تلقائياً ' + (E.geo.gr ? 'جنب الأحمال من جهة الألواح' : 'جوّا المبنى بالطابق الأرضي أقرب ما يكون للأحمال') : 'بالمكان اللي اخترته'}. الأطوال من الرسمة: نزول {fmt(E.geo.vert, 1)} m، من نزول الكوابل للغرفة {fmt(E.geo.hor, 1)} m، ومن الغرفة للوحة الأحمال {fmt(E.geo.roomLoad, 1)} m. (عدد الطوابق والمسافات اليدوية هون ما بتنستعمل.)</div>
+        : <div className="mute">📍 حدد مكان الأحمال (اللوحة الرئيسية) على الرسمة بتبويب الخسائر أو بالـ 3D (كليك يمين ← «الأحمال هون»): غرفة الكهرباء بتنرسم لحالها أقرب ما يكون للأحمال، وأطوال الكوابل بتطلع من الرسمة. لحد ما تحددها، الأطوال من عدد الطوابق والمسافة اللي هون.</div>}
+      <div className="rf-row">{[['eSecDC', 'مقطع كابل الـ Strings (DC)', 'dc', 'dc'], ['eSecAC', 'مقطع كابل الـ AC', 'ac', 'ac'], ctl.hasBat() ? ['eSecBat', 'مقطع كابل البطارية', 'bat', 'bat'] : null].filter(Boolean).map(([k, l, t, id]) => { const cb = E && E.cab.find(x => x.id === id);
+        return <label key={k} className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}><option value="">تلقائي{cb && !cb.man ? ' (' + (cb.spec.match(/[\d.]+ mm²/) || [''])[0] + ')' : ''}</option>{EL.SEC[t].map(A => <option key={A} value={A}>{A} mm²</option>)}</select>{cb && cb.warn ? <small className="bad">⚠ {cb.warn}</small> : null}</label>; })}</div>
       <div className="rf-row">{fd('eLDC', 'طول كابل String يدوي m (فاضي = من الرسمة)', 1)}{fd('eDrop', 'نزول الكابل من السطح m', 0.5)}{fd('eLAC', 'طول كابل AC m', 1)}{ctl.hasBat() && fd('eLBat', 'طول كابل البطارية m', 0.5)}</div>
       <div className="rf-row">{fd('eDvDC', 'أقصى هبوط جهد DC %', 0.1)}{fd('eDvAC', 'أقصى هبوط جهد AC %', 0.1)}{fd('eFuse', 'أقصى فيوز للوح (Max series fuse) A', 1)}
         <label className="rf-ck"><input type="checkbox" checked={ctl.f.eAuto !== '0'} onChange={e => ctl.input('eAuto', e.target.checked ? '1' : '0')} /> خسائر الكوابل بالمحاكاة من هالحساب</label></div>
