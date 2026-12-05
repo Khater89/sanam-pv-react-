@@ -113,7 +113,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (fAz != null) { const d = Math.round(fAz * 10) / 10, l = label(Math.abs(d) < 0.5 ? 'المبنى مواجه للجنوب' : 'المبنى منحرف ' + Math.abs(d) + '° ' + (d > 0 ? 'للغرب' : 'للشرق')); l.scale.multiplyScalar(R0 / 2.2); l.position.set(0, 0.8, R0 * 1.95); grp.add(l); }
       grp.position.set(x0, y0, z0); root.add(grp); }
     // building body + roof slab
-    const body = extr(R.pts, hb, -hb, el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#e7e1d6' })); // see-through when the electrical room is inside body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
+    // see-through when the electrical room is inside
+    const body = extr(R.pts, hb, -hb, el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#e7e1d6' })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
     // 1 m grid on the roof (clipped to the outline) to place objects; drags snap to 25 cm
     { const segs = [], X = [R.pts.map(p => p[0]), R.pts.map(p => p[1])], cut = (ax, v) => { const xs = []; R.pts.forEach((p, i) => { const q = R.pts[(i + 1) % R.pts.length], a = ax ? p[1] : p[0], c = ax ? q[1] : q[0];
         if ((a > v) !== (c > v)) { const t = (v - a) / (c - a); xs.push(ax ? p[0] + t * (q[0] - p[0]) : p[1] + t * (q[1] - p[1])); } }); return xs.sort((m, n) => m - n); };

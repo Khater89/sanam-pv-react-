@@ -123,7 +123,7 @@ export default function Roof({ ctl, part }) {
     if (o.ref === 'ground') { o.hg = Math.round((h + (+n.hb || 0)) * 10) / 10; o.h = h; } else o.h = h; o.hAuto = false; });
   const rotAll = deg => commit(n => { if (n.pts.length < 3) return; const c = cen(n.pts), a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), r = q => { const dx = q[0] - c[0], dy = q[1] - c[1]; return [Math.round((c[0] + dx * ca + dy * sa) * 1000) / 1000, Math.round((c[1] - dx * sa + dy * ca) * 1000) / 1000]; };
     n.pts = n.pts.map(r); n.bld.forEach(b => { if (b.rect) { const q = r([b.rect.cx, b.rect.cy]); b.rect.cx = q[0]; b.rect.cy = q[1]; b.rect.rot = Math.round(((+b.rect.rot || 0) + deg) * 10) / 10; b.pts = rectPts(b.rect); } else b.pts = b.pts.map(r); });
-    n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
+    n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = r(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = r(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
   const sys3 = useRef(null);
   const onShift = (ph, dx, dy) => { if (ph === 'start') { sys3.current = { R0: JSON.parse(JSON.stringify(R)), s0: ((R.lay && R.lay.shift) || [0, 0]).slice() }; return; } const d = sys3.current; if (!d) return;
     const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.s0[0] + dx) / st) * st, Math.round((d.s0[1] + dy) / st) * st].map(x => Math.round(x * 100) / 100); delete n.lay.nUse; ctl.roofSet(n); setShd(null); if (ph === 'end') sys3.current = null; };
@@ -156,7 +156,7 @@ export default function Roof({ ctl, part }) {
     ctl.input('city', String(mi)); ctl.input('lat', la.toFixed(6)); ctl.input('lon', lo.toFixed(6));
     const sh = q => [Math.round((q[0] - p[0]) * 100) / 100, Math.round((q[1] - p[1]) * 100) / 100];
     commit(n => { n.pts = n.pts.map(sh); n.bld.forEach(b => { b.pts = (b.pts || []).map(sh); if (b.rect) { b.rect.cx -= p[0]; b.rect.cy -= p[1]; } }); n.trees.forEach(t => { const q = sh([t.x, t.y]); t.x = q[0]; t.y = q[1]; });
-      if (n.lay.invPos) n.lay.invPos = sh(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = sh(n.lay.dbPos); n.map = { ...(n.map || {}), on: 1 }; });
+      if (n.lay.invPos) n.lay.invPos = sh(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = sh(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = sh(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = sh(n.lay.dbPos); n.map = { ...(n.map || {}), on: 1 }; });
     setV(o => ({ ...o, cx: 0, cy: 0 })); setVmsg('📍 الموقع صار ' + la.toFixed(5) + ', ' + lo.toFixed(5) + ' — الرسمة ضلت على نفس المكان.'); setMode('pan'); };
   const findPlace = async () => { const q = (locQ || '').trim(); if (!q) return; const g3 = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/), gat = q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/), mm = g3 || gat || q.match(/(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)/); // coordinates, a Google Maps link, or a place name
     try { let la, lo; if (mm) { la = +mm[1]; lo = +mm[2]; } else { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=jo&q=' + encodeURIComponent(q)).then(x => x.json()); if (!r || !r[0]) return setVmsg('ما لقيت "' + q + '". جرّب اسم منطقة أو احداثيات lat, lon.'); la = +r[0].lat; lo = +r[0].lon; }
@@ -330,7 +330,7 @@ export default function Roof({ ctl, part }) {
     const onMap = !I && R.map && R.map.on, c = onMap && R.pts.length > 2 ? R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]) : onMap ? [(sc[0][0] + sc[1][0]) / 2, (sc[0][1] + sc[1][1]) / 2] : [0, 0];
     const k = dReal / dm, S = q => [Math.round((c[0] + (q[0] - c[0]) * k) * 1000) / 1000, Math.round((c[1] + (q[1] - c[1]) * k) * 1000) / 1000];
     commit(n => { if (n.img) n.img.mpp = n.img.mpp * k; n.pts = n.pts.map(S); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(S) })); n.trees = n.trees.map(t => { const q = S([t.x, t.y]); return { ...t, x: q[0], y: q[1], r: t.r * k }; });
-      if (n.lay.invPos) n.lay.invPos = S(n.lay.invPos); if (n.lay.dbPos) n.lay.dbPos = S(n.lay.dbPos); n.cal = { len: dReal, a: S(sc[0]), b: S(sc[1]) }; });
+      if (n.lay.invPos) n.lay.invPos = S(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = S(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = S(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = S(n.lay.dbPos); n.cal = { len: dReal, a: S(sc[0]), b: S(sc[1]) }; });
     if (!onMap) setV(o => ({ cx: o.cx * k, cy: o.cy * k, s: o.s / k })); setSc([]); setScD(''); setMode(I && R.pts.length < 3 ? 'roof' : 'pan');
     setVmsg('✓ المقياس اتطبّق على كل الرسمة (×' + fmt(k, 3) + '): الخط اللي حددته صار ' + fmt(dReal, 2) + ' m، وكل الأطوال والمساحات انحسبت على نفس النسبة' + (I ? ' (' + fmt(I.mpp * k * 100, 2) + ' cm للبكسل)' : '') + (onMap ? '. الرسمة اتكبّرت/اتصغّرت حول نصّها وظلّت على نفس السطح بصورة القمر الصناعي.' : '.')); };
   const calc = () => { setBusy(true); setTimeout(() => { const t = ctl.roofShade(); setShd(t ? { T: t, hor: RF.horizon(R, Y) } : null); setBusy(false); }, 30); };
