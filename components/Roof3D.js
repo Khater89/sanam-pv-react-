@@ -19,7 +19,7 @@ const label = (t0) => { const txt = tr(t0); const c = document.createElement('ca
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.75, 1); s.renderOrder = 10; return s; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, groundImg = true, height = 520 }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -43,7 +43,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (T === 'sys') { const o = pick(e, (S.mods || []).filter(m => !m.userData.ghost)); if (!o) return; const y = S.modY || 0, p0 = planeHit(e, y); if (!p0) return;
         S.drag = { t: 'sys', p0, y, last: 0, dx: 0, dy: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); S.cb.onShift && S.cb.onShift('start'); return; }
       if (T === 'rect' || T === 'nrect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p, n: T === 'nrect' }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
-      if (T === 'poly') { S.click = { x: e.clientX, y: e.clientY }; return; }
+      if (T === 'poly' || T === 'load' || T === 'eroom') { S.click = { x: e.clientX, y: e.clientY }; return; }
       if (T === 'push') { const o = pick(e, S.objs.concat(S.body ? [S.body] : [])); if (!o) return; const k = o.userData.kind, i = o.userData.idx, h0 = k === 'building' ? S.hb : (k === 'tree' ? +(((S.R || {}).trees || [])[i] || {}).h : +(((S.R || {}).bld || [])[i] || {}).h) || 0;
         S.drag = { t: 'push', k, i, h0, y0: e.clientY, last: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
       if (T === 'rotate') { S.drag = { t: 'rot', x0: e.clientX, applied: 0, last: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
@@ -64,6 +64,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (d && d.t === 'rect') { drawLine([]); if (d.p1 && Math.abs(d.p1[0] - d.p0[0]) > 0.3 && Math.abs(d.p1[1] - d.p0[1]) > 0.3) { const [a, c] = [d.p0, d.p1], q = [a, [c[0], a[1]], c, [a[0], c[1]]], f = d.n ? S.cb.onDrawN : S.cb.onDraw; f && f(q); } return; }
       if (d && d.t === 'push') { if (d.h != null) S.cb.onPush && S.cb.onPush(d.k, d.i, d.h); return; }
       if (d && d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (ang !== d.applied) S.cb.onRotate && S.cb.onRotate(ang - d.applied); return; }
+      if (T === 'load' || T === 'eroom') { const c = S.click; S.click = null; if (!c || Math.hypot(e.clientX - c.x, e.clientY - c.y) > 4) return; S.ray.setFromCamera(ptr(e), cam); // the point on whatever was clicked (roof, ground), seen from above
+        const h = S.ray.intersectObjects(S.root.children, true).find(x => x.object.isMesh && !x.object.userData.noPick), q = h ? [Math.round(h.point.x * 100) / 100, Math.round(-h.point.z * 100) / 100] : hitW(e); if (q) S.cb.onPoint && S.cb.onPoint(T, q); return; }
       if (T === 'poly') { if (!S.click || Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) > 4) { S.click = null; return; } S.click = null; const p = hitW(e); if (!p) return; S.poly = S.poly || [];
         if (S.poly.length >= 3 && Math.hypot(p[0] - S.poly[0][0], p[1] - S.poly[0][1]) < Math.max(0.4, (S.centre ? S.centre[2] : 20) / 60)) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; }
         S.poly.push(p); drawLine(S.poly); return; }
@@ -79,10 +81,10 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     let raf; const loop = () => { raf = requestAnimationFrame(loop); ctr.update(); renderer.render(scene, cam); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); ctr.dispose(); renderer.dispose(); el.removeChild(el2); st.current = null; };
   }, []); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
+  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg]);
+  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -111,7 +113,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (fAz != null) { const d = Math.round(fAz * 10) / 10, l = label(Math.abs(d) < 0.5 ? 'المبنى مواجه للجنوب' : 'المبنى منحرف ' + Math.abs(d) + '° ' + (d > 0 ? 'للغرب' : 'للشرق')); l.scale.multiplyScalar(R0 / 2.2); l.position.set(0, 0.8, R0 * 1.95); grp.add(l); }
       grp.position.set(x0, y0, z0); root.add(grp); }
     // building body + roof slab
-    const body = extr(R.pts, hb, -hb, new THREE.MeshStandardMaterial({ color: '#e7e1d6' })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
+    const body = extr(R.pts, hb, -hb, el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#e7e1d6' })); // see-through when the electrical room is inside body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
     // 1 m grid on the roof (clipped to the outline) to place objects; drags snap to 25 cm
     { const segs = [], X = [R.pts.map(p => p[0]), R.pts.map(p => p[1])], cut = (ax, v) => { const xs = []; R.pts.forEach((p, i) => { const q = R.pts[(i + 1) % R.pts.length], a = ax ? p[1] : p[0], c = ax ? q[1] : q[0];
         if ((a > v) !== (c > v)) { const t = (v - a) / (c - a); xs.push(ax ? p[0] + t * (q[0] - p[0]) : p[1] + t * (q[1] - p[1])); } }); return xs.sort((m, n) => m - n); };
@@ -180,11 +182,14 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         const rows = Math.max(1, Y.nr); for (let j = 0; j < rows; j++) { const row = t.mods.filter(m => m.j === j).sort((a, b) => a.u0 - b.u0); if (!row.length) continue; // rails only along the modules of the row, split at gaps
           const runs = []; row.forEach(m => { const r = runs[runs.length - 1]; if (r && m.u0 - r[1] < Y.mU * 0.5 + 0.1) r[1] = m.u1; else runs.push([m.u0, m.u1]); });
           runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } }); }
+    if (el && el.G) elecRoom(root, el, hb);
     // camera target and shadow box
     S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
     S.centre = [cx, cy, span]; if (!S.framed) { S.cam.position.set(cx - span * 0.9, span * 1.1, -cy + span * 1.3); S.framed = true; }
     placeSun(S, sun);
   }, [key]); // eslint-disable-line
+  useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; const c = el.G.room.c, hb = +R.hb > 0 ? +R.hb : 3, y = -hb + 1.2; // look at the electrical room from the outside, a bit above
+    S.ctr.target.set(c[0], y, -c[1]); S.cam.position.set(c[0] - 6, y + 5, -c[1] + 8); S.ctr.update(); }, [focus]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
   return <div ref={box} className="rf-3d" style={{ height }} />;
 }
@@ -193,3 +198,47 @@ function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.cent
   // towards the sun: South = −y (three: +z), West = −x; azimuth from South, West +
   S.sunL.position.set(cx - Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, -cy + Math.cos(az) * Math.cos(el) * d); S.sunL.target.position.set(cx, 0, -cy);
   S.sunL.intensity = sun && sun.el > 0 ? 2.2 : 0.2; }
+
+/* ⚡ the electrical room with its equipment, the loads' main board and the cable runs (DC red, AC blue, battery orange, earth green) with their lengths */
+function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Math.cos(a), Math.sin(a)], V = [-Math.sin(a), Math.cos(a)], yb = -hb, r2 = x => Math.round(x * 10) / 10;
+  const at = (p, du, dv) => [p[0] + du * U[0] + dv * V[0], p[1] + du * U[1] + dv * V[1]], v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]);
+  const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
+  const box = (p, y, w, h, d, col, rot) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof col === 'string' ? M(col) : col); m.position.copy(v3(p, y + h / 2)); m.rotation.y = rot == null ? a : rot; m.castShadow = true; m.userData.noPick = 1; root.add(m); return m; };
+  const tag = (t, p, y, k) => { const l = label(t); l.scale.multiplyScalar((k || 0.7) * 1.5); l.position.copy(v3(p, y)); root.add(l); };
+  const wire = (pts, col, r) => { const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25 }); for (let i = 0; i + 1 < pts.length; i++) { const A = pts[i], B = pts[i + 1], L = A.distanceTo(B); if (L < 0.01) continue;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), mat); m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); m.userData.noPick = 1; root.add(m); } };
+  const path = (p, q) => { const du = (q[0] - p[0]) * U[0] + (q[1] - p[1]) * U[1]; return [p, [p[0] + du * U[0], p[1] + du * U[1]], q]; }; // along the walls: first along the building, then across
+  const mid = pts => { let best = pts[0], L = 0; for (let i = 0; i + 1 < pts.length; i++) { const d = pts[i].distanceTo(pts[i + 1]); if (d > L) { L = d; best = pts[i].clone().add(pts[i + 1]).multiplyScalar(0.5); } } return best; };
+  // the room: floor, see-through walls, edges
+  const h = rm.h, c = rm.c, wall = new THREE.MeshStandardMaterial({ color: '#fde68a', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  box(c, yb, rm.w, 0.06, rm.l, '#a8a29e'); const wb = box(c, yb, rm.w, h, rm.l, wall); const eg = new THREE.LineSegments(new THREE.EdgesGeometry(wb.geometry), new THREE.LineBasicMaterial({ color: '#b45309' })); eg.position.copy(wb.position); eg.rotation.y = a; root.add(eg);
+  tag('⚡ غرفة الكهرباء ' + rm.w + '×' + rm.l + ' m', c, G.gr ? yb + h + 1.7 : 1.6, 0.9);
+  // equipment: inverters on the back wall, DC and AC boards on the side wall, batteries on the floor by the front wall, earth bar
+  const inRoom = el.mode === 'room', nI = Math.min(4, el.nInv), invP = [];
+  if (inRoom) for (let k = 0; k < nI; k++) { const p = at(c, -rm.w / 2 + 0.55 + k * Math.min(0.8, (rm.w - 1.1) / Math.max(1, nI - 1) || 0), rm.l / 2 - 0.2); invP.push(p); box(p, yb + 0.9, 0.5, 0.7, 0.22, '#f8fafc'); box(p, yb + 1.35, 0.3, 0.08, 0.23, '#0ea5e9'); }
+  if (inRoom) tag('انفيرتر × ' + el.nInv, at(c, -rm.w / 4, rm.l / 2 - 0.2), yb + 2.05, 0.45);
+  const dcB = at(c, rm.w / 2 - 0.15, 0.45), acB = at(c, rm.w / 2 - 0.15, -0.45), ebar = at(c, rm.w / 2 - 0.12, -1.0);
+  box(dcB, yb + 1.0, 0.18, 0.55, 0.45, '#d1d5db'); box(acB, yb + 1.0, 0.18, 0.6, 0.5, '#9ca3af'); box(ebar, yb + 0.4, 0.08, 0.06, 0.35, '#16a34a');
+  tag('لوحات الحماية DC و AC', at(c, rm.w / 2 - 0.15, 0), yb + 1.9, 0.45);
+  if (el.nBat > 0) { const nB = Math.min(8, el.nBat); for (let k = 0; k < nB; k++) box(at(c, -rm.w / 2 + 0.4 + k * Math.min(0.62, (rm.w - 1.4) / Math.max(1, nB - 1) || 0), -rm.l / 2 + 0.35), yb + 0.05, 0.55, 1.0, 0.45, '#334155');
+    tag('بطاريات × ' + el.nBat, at(c, -rm.w / 4, -rm.l / 2 + 0.35), yb + 1.35, 0.45);
+    if (invP.length && el.bat) { const p0 = at(c, -rm.w / 2 + 0.4, -rm.l / 2 + 0.35); wire([v3(p0, yb + 1.05), v3(p0, yb + 2.3), v3(invP[0], yb + 2.3), v3(invP[0], yb + 1.6)], '#f97316', 0.025); } }
+  // earth rod outside the room, next to its side wall
+  const rod = at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yb - 0.6)); root.add(m); const pit = box(rod, yb - 0.02, 0.4, 0.06, 0.4, '#57534e'); pit.userData.noPick = 1; }
+  wire([v3(ebar, yb + 0.43), v3(rod, yb + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yb + 0.6, 0.4);
+  // loads: the main distribution board
+  const Lp = G.loads; box(Lp, yb + 0.9, 0.6, 0.9, 0.22, '#f97316', a); box(Lp, yb, 0.08, 0.9, 0.08, '#78716c', a); tag('📍 الأحمال · اللوحة الرئيسية', Lp, yb + Math.max(3.2, (G.gr ? 2.6 : Math.min(3, hb)) + 0.6), 0.7);
+  // DC: strings → cable drop (on the roof) → down the wall → room; with the inverter on the roof the DC stays up there and the AC comes down instead
+  const yR = G.gr ? 0.06 : 0.12, yC = yb + Math.min(2.4, h - 0.2), D = G.drop, src = inRoom ? D : (el.inv || D), dcCol = '#dc2626', acCol = '#2563eb';
+  (el.routes || []).slice(0, 40).forEach(p => wire(path(p, src).map(q => v3(q, yR)), dcCol, 0.018));
+  if (!inRoom && el.inv) { box(el.inv, yR, 0.5, 0.7, 0.22, '#f8fafc'); tag('انفيرتر (على السطح)', el.inv, yR + 1.3, 0.55); }
+  const toRoom = path(D, at(c, rm.w / 2 - 0.15, 0)), yT = G.gr ? yR : yC, dcT = [v3(D, yR)].concat(G.gr ? [] : [v3(D, yC)]).concat(toRoom.slice(1).map(q => v3(q, yT))).concat([v3(dcB, yT), v3(dcB, yb + 1.3)]); // ground: in a trench to the room, then up the wall
+  if (inRoom) { wire(dcT, dcCol, 0.045); tag('DC ' + el.dc.sec + ' · ' + el.nStr * 2 + ' خط · أطول خط ' + r2(el.dc.L) + ' m', mid(dcT), mid(dcT).y + 0.6, 0.6); }
+  // AC: room → main board (or inverter on the roof → drop → down → main board)
+  const acPts = inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yb + 1.8)])
+    : [v3(src, yR + 0.4), v3(D, yR + 0.4)].concat(G.gr ? [] : [v3(D, yC)]).concat(path(D, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yb + 1.8)]);
+  wire(acPts, acCol, 0.04); tag('AC ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6);
+  // earth from the array down to the rod
+  const eP = [v3(D, yR + 0.05)].concat(G.gr ? [] : [v3(at(D, 0.15, 0), yR + 0.05), v3(at(D, 0.15, 0), yb + 0.05)]).concat(path(at(D, 0.15, 0), rod).slice(1).map(q => v3(q, yb + 0.05)));
+  wire(eP, '#16a34a', 0.02);
+  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6); }
