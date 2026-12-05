@@ -342,3 +342,19 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 .rf-cmh{font-weight:800;font-size:13.5px;padding:2px 6px 6px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .rf-cmi{text-align:right;background:none;border:0;border-radius:8px;padding:7px 9px;font:13.5px inherit;cursor:pointer}.rf-cmi:hover{background:#eef5ff;color:var(--acc2)}.rf-cmi.bad{color:var(--bad)}.rf-cmi.bad:hover{background:#fef2f2}
 .rf-cmr{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;padding:2px 4px}.rf-cmr .rf-f{flex:1;min-width:76px}.rf-cmr .rf-f input{width:100%}.rf-cmn{align-items:center}
+
+/* 🧾 client quotation */
+.quote-doc{padding:28px 32px}
+.q-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:3px solid #f59e0b;padding-bottom:12px;margin-bottom:12px}
+.q-co{font-size:22px;font-weight:800;color:#0f172a}.q-meta{text-align:left;font-size:13px}.q-meta h1{margin:0 0 4px;font-size:22px;color:#b45309}
+.q-to{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#f8fafc;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+.quote-doc h3{margin:16px 0 6px;font-size:15px;color:#0f172a}
+.q-sum td:first-child{width:200px;color:#475569}
+.q-tbl{width:100%}.q-tbl td,.q-tbl th{padding:6px 8px;vertical-align:top}.q-tbl .q-sec td{background:#fff7ed;font-weight:800;color:#9a3412}
+.q-tbl .q-st td{font-weight:700;border-top:1px solid #e2e8f0;background:#f8fafc}.q-tbl .q-tot th{font-size:16px;background:#0f172a;color:#fff}
+.q-terms{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px}.q-terms p{margin:0;font-size:12.5px;line-height:1.7;color:#334155}
+.q-sign{display:flex;justify-content:space-between;margin-top:28px;font-size:13px}
+@media (max-width:700px){.q-terms{grid-template-columns:1fr}.q-head{flex-direction:column}.q-meta{text-align:right}.quote-doc{padding:14px}}
+@layer components{@media print{body.print-quote .page{display:none!important}body.print-quote #p9{display:block!important;padding:0!important}body.print-quote .wo>*:not(.page){display:none!important}
+ body.print-quote .quote-doc{border:0!important;padding:0!important}body.print-quote .q-tbl tr{break-inside:avoid}
+ .q-sec td,.q-tot th,.q-st td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}
