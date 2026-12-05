@@ -223,19 +223,24 @@ export function PumpSketch({ r, well }) {
 /* 💧 well pump: the hydraulics (TDH) → the pump → the load table, and the drive (VFD) and its string from the chosen module */
 function PumpCard({ ctl }) {
   const r = ctl.pump(), f2 = (x, d) => fmt(x, d == null ? 2 : d), row = (k, v, why) => <tr key={k}><td>{k}</td><td className="n" dir="ltr" style={{ whiteSpace: 'nowrap' }}>{v}</td><td className="mute">{why}</td></tr>;
-  const well = +ctl.f.pWell || 0, S2 = r.str, applied = ctl.loads.some(l => /^مضخة غاطسة/.test(l.n || ''));
+  const kw = ctl.f.pMode === 'kw', well = +ctl.f.pWell || 0, S2 = r.str, applied = ctl.loads.some(l => /^مضخة غاطسة/.test(l.n || ''));
   return <div className="card"><h2>💧 حساب مضخة البير <small>Solar water pumping</small></h2>
+    <div className="tabs"><button className={kw ? '' : 'on'} onClick={() => ctl.input('pMode', 'well')}>أحسبها من أرقام البير</button><button className={kw ? 'on' : ''} onClick={() => ctl.input('pMode', 'kw')}>عندي قدرة المضخة</button></div>
+    {kw ? <>
+      <div className="mute">المضخة موجودة أو مختارة: قدرتها من لوحة الموتور بتكفي لتصميم الألواح والـ VFD. (لو بدك تتأكد إنها بتعطي كمية المي، احسبها من أرقام البير.)</div>
+      <div className="r2"><Fd ctl={ctl} id="pKW" step="0.1" label={'قدرة الموتور kW (من لوحة المضخة)' + (+ctl.f.pKW > 0 ? ' = ' + fmt(+ctl.f.pKW / 0.746, 1) + ' HP' : '')} /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div>
+    </> : <>
     <div className="mute">عمق البير لحاله نص القصة: المضخة بترفع المي من <b>مستوى المي وقت الضخ</b>، مش من قاع البير. عبّي أرقام الموقع، والبرنامج بيحسب الرفع الكلي وقدرة المضخة، وبعدها بيصمم الألواح عليها.</div>
     <div className="r2"><Fd ctl={ctl} id="pQ" step="1" label="كمية المي المطلوبة باليوم (m³/يوم)" /><Fd ctl={ctl} id="pWell" step="1" label="عمق البير الكلي m (للتأكد بس)" /></div>
     <div className="r2"><Fd ctl={ctl} id="pSWL" step="1" label="مستوى المي الثابت: من راس البير لسطح المي m" /><Fd ctl={ctl} id="pDD" step="1" label="الهبوط وقت الضخ (Drawdown) m" /></div>
     <div className="r2"><Fd ctl={ctl} id="pSub" step="1" label="المضخة تحت مستوى المي وقت الضخ m" /><Fd ctl={ctl} id="pTank" step="0.5" label="ارتفاع الخزان/البركة فوق راس البير m" /></div>
     <div className="r2"><Fd ctl={ctl} id="pLh" step="1" label="طول الماسورة من راس البير للخزان m" /><Fd ctl={ctl} id="pD" step="1" label="القطر الداخلي للماسورة mm (2 إنش ≈ 52)" /></div>
     <div className="r2"><Sel ctl={ctl} id="pC" label="مادة الماسورة" options={PIPE_C} /><Fd ctl={ctl} id="pFit" step="1" label="فقد الأكواع والمحابس والفلتر % (من فقد الماسورة)" /></div>
-    <div className="r2"><Fd ctl={ctl} id="pEtaP" step="1" label="كفاءة المضخة % (الغاطسة 55–70)" /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div>
+    <div className="r2"><Fd ctl={ctl} id="pEtaP" step="1" label="كفاءة المضخة % (الغاطسة 55–70)" /><Fd ctl={ctl} id="pEtaM" step="1" label="كفاءة الموتور % (75–85)" /></div></>}
     <Fd ctl={ctl} id="pNightH" step="1" label="ساعات ضخ بالليل (0 = بالنهار بس، بدون بطاريات)" />
     {r.miss.length ? <div className="warn">عبّي: {r.miss.join('، ')}.</div> : <>
-      <PumpSketch r={r} well={well} />
-      <table className="loadtbl" style={{ marginTop: 10 }}><thead><tr><th>البند</th><th>القيمة</th><th>من وين إجا</th></tr></thead><tbody>
+      {!kw && <PumpSketch r={r} well={well} />}
+      <table className="loadtbl" style={{ marginTop: 10 }}><thead><tr><th>البند</th><th>القيمة</th><th>من وين إجا</th></tr></thead><tbody>{!kw && <>
         {row('مستوى المي وقت الضخ', f2(r.dyn, 1) + ' m', 'المستوى الثابت ' + f2(r.p.swl, 1) + ' + الهبوط ' + f2(r.p.dd, 1) + '. هاد اللي فعلياً بترفع منه المضخة.')}
         {row('عمق تركيب المضخة', f2(r.depth, 1) + ' m', 'مستوى المي وقت الضخ + ' + f2(r.p.sub, 1) + ' m عشان المضخة تضل مغمورة وما تسحب هوا.')}
         {row('ساعات الضخ المكافئة', r.hrs + ' ساعة', SUN_EQ_H + ' ساعات شمس مكافئة (الانفيرتر بيبطّئ المضخة الصبح والعصر)' + (r.p.nightH ? ' + ' + r.p.nightH + ' ساعات بالليل من البطاريات' : '') + '.')}
@@ -245,11 +250,11 @@ function PumpCard({ ctl }) {
         {row('فقد الاحتكاك', f2(r.hf, 2) + ' m', 'هيزن-وليامز للماسورة ' + f2(r.hfP, 2) + ' m + ' + r.p.fit + '٪ للأكواع والمحابس. بيزيد كل ما طالت الماسورة أو ضاقت.')}
         {row('الرفع الكلي (TDH)', f2(r.TDH, 1) + ' m', 'مستوى المي وقت الضخ ' + f2(r.dyn, 1) + ' + الخزان ' + f2(r.p.tank, 1) + ' + الفقد ' + f2(r.hf, 1) + '. هاد الرقم اللي بتختار عليه المضخة من منحنى الشركة.')}
         {row('القدرة الهيدروليكية', f2(r.Ph, 2) + ' kW', 'ρ × g × Q × H = 1000 × 9.81 × ' + f2(r.Qs * 1000, 2) + ' L/s × ' + f2(r.TDH, 1) + ' m.')}
-        {row('قدرة عمود المضخة', f2(r.P2, 2) + ' kW', 'الهيدروليكية ÷ كفاءة المضخة ' + r.p.etaP + '٪.')}
-        {row('الموتور القياسي', r.motor + ' kW (' + f2(r.motor / 0.746, 1) + ' HP)', 'أول مقاس قياسي أكبر من قدرة العمود. ' + (r.ph === '3ph' ? '3 فاز 380 V' : 'سنغل فيز 220 V') + '.')}
+        {row('قدرة عمود المضخة', f2(r.P2, 2) + ' kW', 'الهيدروليكية ÷ كفاءة المضخة ' + r.p.etaP + '٪.')}</>}
+        {row(kw ? 'الموتور' : 'الموتور القياسي', r.motor + ' kW (' + f2(r.motor / 0.746, 1) + ' HP)', (kw ? 'من لوحة المضخة. ' : 'أول مقاس قياسي أكبر من قدرة العمود. ') + (r.ph === '3ph' ? '3 فاز 380 V' : 'سنغل فيز 220 V') + '.')}
         {row('الكهربا اللي بتسحبها', f2(r.P1, 2) + ' kW', 'قدرة العمود ÷ كفاءة الموتور ' + r.p.etaM + '٪. هاي اللي بتنحط بجدول الأحمال.')}
-        {row('الطاقة باليوم', f2(r.Eday + r.Enight, 1) + ' kWh', 'بالنهار ' + f2(r.Eday, 1) + (r.p.nightH ? ' + بالليل ' + f2(r.Enight, 1) : '') + '. (الطاقة اللي بتوصل للمي ' + f2(r.Ehyd, 1) + ' kWh، والباقي فواقد المضخة والموتور.)')}
-        {row('الألواح (تقدير أولي)', f2(r.kwpRule, 1) + ' kWp', '1.4 × قدرة الموتور، القاعدة المعتمدة للمضخات. التصميم بتبويب 4 بيحسبها ساعة بساعة على أسوأ شهر.')}
+        {row('الطاقة باليوم', f2(r.Eday + r.Enight, 1) + ' kWh', 'بالنهار ' + f2(r.Eday, 1) + (r.p.nightH ? ' + بالليل ' + f2(r.Enight, 1) : '') + (kw ? ' = القدرة × ' + SUN_EQ_H + ' ساعات شمس مكافئة' + (r.p.nightH ? ' + ' + r.p.nightH + ' ساعات ليل' : '') + '.' : '. (الطاقة اللي بتوصل للمي ' + f2(r.Ehyd, 1) + ' kWh، والباقي فواقد المضخة والموتور.)'))}
+        {row('الألواح (تقدير أولي)', f2(r.kwpRule, 1) + ' kWp', '1.4 × قدرة الموتور، القاعدة المعتمدة للمضخات' + (r.p.nightH ? '، وزدناها لشحن بطاريات الليل' : '') + '. التصميم بتبويب 4 بيحسبها ساعة بساعة على أسوأ شهر.')}
         {row('انفيرتر المضخة (VFD)', r.vfd + ' kW ' + (r.ph === '3ph' ? '3ph 380 V' : '1ph 220 V'), 'انفيرتر مضخات شمسي فيه MPPT، بنفس قدرة الموتور أو مقاس أكبر. بيشغّل المضخة بسرعة متغيرة حسب الشمس.')}
       </tbody></table>
       {r.v > 1.5 && <div className="warn">سرعة المي عالية ({f2(r.v, 2)} m/s): الفقد بيكبر. الأنسب قطر داخلي ≈ {f2(r.dGood, 0)} mm.</div>}
