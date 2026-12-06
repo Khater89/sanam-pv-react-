@@ -27,7 +27,7 @@ const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; 
   g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, floorSel = null, groundImg = true, height = 520 }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -78,7 +78,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (d && d.t === 'push') { if (d.h != null) S.cb.onPush && S.cb.onPush(d.k, d.i, d.h); return; }
       if (d && d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (ang !== d.applied) S.cb.onRotate && S.cb.onRotate(ang - d.applied); return; }
       if (T === 'load' || T === 'eroom') { const c = S.click; S.click = null; if (!c || Math.hypot(e.clientX - c.x, e.clientY - c.y) > 4) return; S.ray.setFromCamera(ptr(e), cam); // the point on whatever was clicked (roof, ground), seen from above
-        const h = S.ray.intersectObjects(S.root.children, true).find(x => x.object.isMesh && !x.object.userData.noPick), q = h ? [Math.round(h.point.x * 100) / 100, Math.round(-h.point.z * 100) / 100] : hitW(e); if (q) S.cb.onPoint && S.cb.onPoint(T, q); return; }
+        const h = S.flY != null ? null : S.ray.intersectObjects(S.root.children, true).find(x => x.object.isMesh && !x.object.userData.noPick), fp = S.flY != null ? planeHit(e, S.flY) : null, q = fp ? [Math.round(fp.x * 100) / 100, Math.round(-fp.z * 100) / 100] : h ? [Math.round(h.point.x * 100) / 100, Math.round(-h.point.z * 100) / 100] : hitW(e); if (q) S.cb.onPoint && S.cb.onPoint(T, q); return; }
       if (T === 'poly') { if (!S.click || Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) > 4) { S.click = null; return; } S.click = null; const p = hitW(e); if (!p) return; S.poly = S.poly || [];
         if (S.poly.length >= 3 && Math.hypot(p[0] - S.poly[0][0], p[1] - S.poly[0][1]) < Math.max(0.4, (S.centre ? S.centre[2] : 20) / 60)) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; }
         S.poly.push(p); drawLine(S.poly); return; }
@@ -97,7 +97,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray]);
+  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -129,11 +129,17 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       grp.position.set(x0, y0, z0); root.add(grp); }
     // building body + roof slab
     // see-through when the electrical room is inside
-    const body = extr(R.pts, hb, -hb, xray && el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.92, map: noiseTex('#efe6d6', 14, 128, 1) })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
+    const isGr = (el && el.G && el.G.gr) || hb < 0.1, fl = Math.max(1, Math.round(+R.floors > 0 ? +R.floors : hb / 3.2)), fh = hb / fl, fs = floorSel == null || isGr ? null : Math.max(0, Math.min(fl - 1, Math.round(+floorSel || 0)));
+    const xr = !isGr && ((xray && el && el.G) || fs != null); S.flY = xr && fs != null ? -hb + fs * fh : null; // the building turns see-through while the loads / room tool is on, with the chosen floor in light blue
+    const body = extr(R.pts, hb, -hb, xr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.92, map: noiseTex('#efe6d6', 14, 128, 1) })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
     // facades: windows on every floor (and a door on the first wall), so the building reads as a building
-    if (xray && el && el.G && !el.G.gr && el.G.fl > 1) for (let k = 1; k < el.G.fl; k++) { const yk = -hb + k * el.G.fh, ln = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(R.pts.map(p => new THREE.Vector3(p[0], yk, -p[1]))), new THREE.LineBasicMaterial({ color: '#78716c' })); root.add(ln);
+    if (xr && fl > 1) for (let k = 1; k < fl; k++) { const yk = -hb + k * fh, ln = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(R.pts.map(p => new THREE.Vector3(p[0], yk, -p[1]))), new THREE.LineBasicMaterial({ color: '#78716c' })); root.add(ln);
       const sl = extr(R.pts, 0.04, yk - 0.04, new THREE.MeshStandardMaterial({ color: '#a8a29e', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })); sl.userData.noPick = 1; sl.castShadow = false; root.add(sl); } // the floors, so the room and the loads read on theirs
-    if (!(xray && el && el.G && !el.G.gr) && hb > 2.2) { const glass = new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.08, metalness: 0.6 }), frameM = new THREE.MeshStandardMaterial({ color: '#d9d4ca', roughness: 0.6 }), sill = new THREE.MeshStandardMaterial({ color: '#cfc6b6', roughness: 0.8 });
+    if (xr && fs != null) { const y0 = -hb + fs * fh, vol = extr(R.pts, Math.min(fh, hb) - 0.05, y0 + 0.02, new THREE.MeshStandardMaterial({ color: '#38bdf8', transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide })); vol.userData.noPick = 1; vol.castShadow = false; root.add(vol); // the chosen floor: a light-blue see-through volume with its slab
+      const fl0 = extr(R.pts, 0.03, y0, new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })); fl0.userData.noPick = 1; fl0.castShadow = false; fl0.receiveShadow = false; root.add(fl0);
+      [y0 + 0.04, y0 + Math.min(fh, hb) - 0.03].forEach(yy => root.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(R.pts.map(p => new THREE.Vector3(p[0], yy, -p[1]))), new THREE.LineBasicMaterial({ color: '#0284c7' }))));
+      const cc = R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]), lb = label(fs > 0 ? 'الطابق ' + fs : 'الطابق الأرضي'); lb.scale.multiplyScalar(1.2); const e0 = R.pts.reduce((m, p) => p[1] < m[1] ? p : m, R.pts[0]); lb.position.set(cc[0], y0 + Math.min(fh, hb) * 0.6, -(e0[1] - 1.5)); root.add(lb); }
+    if (!xr && hb > 2.2) { const glass = new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.08, metalness: 0.6 }), frameM = new THREE.MeshStandardMaterial({ color: '#d9d4ca', roughness: 0.6 }), sill = new THREE.MeshStandardMaterial({ color: '#cfc6b6', roughness: 0.8 });
       const nF = Math.max(1, Math.round(hb / 3.2)), fh = hb / nF, sgn = RF.area(R.pts) > 0 ? 1 : -1;
       R.pts.forEach((a, i) => { const c = R.pts[(i + 1) % R.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.5) return; const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, nx = uy * sgn, ny = -ux * sgn, nW = Math.floor((L - 1) / 3), rot = Math.atan2(c[1] - a[1], c[0] - a[0]);
         for (let f = 0; f < nF; f++) for (let k = 0; k < nW; k++) { const t = (L - nW * 3) / 2 + 1.5 + k * 3; if (i === 0 && f === 0 && k === Math.floor(nW / 2)) { // the entrance
@@ -156,6 +162,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     if (img && R.img) { const I = R.img, pos = tg.attributes.position, uv = new Float32Array(pos.count * 2);
       for (let i = 0; i < pos.count; i++) { const q = wToImg(I, pos.getX(i), -pos.getZ(i)); uv[2 * i] = q[0] / I.w; uv[2 * i + 1] = 1 - q[1] / I.h; }
       tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tmat = new THREE.MeshStandardMaterial({ map: texOf() }); }
+    if (xr) { tmat.transparent = true; tmat.opacity = 0.45; tmat.depthWrite = false; } // see the floors under the roof while placing the loads / the room
     const top = new THREE.Mesh(tg, tmat); top.receiveShadow = true; root.add(top);
     // parapet
     if (hp > 0) R.pts.forEach((a, i) => { const c = R.pts[(i + 1) % R.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) return;
