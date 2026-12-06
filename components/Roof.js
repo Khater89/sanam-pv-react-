@@ -254,7 +254,7 @@ export default function Roof({ ctl, part }) {
     const la = +m[1], lo = +m[2]; if (!lat) { ctl.input('lat', la); ctl.input('lon', lo); }
     if (m[4] === 'm') { setMode('scale'); return setVmsg('هالرابط من عرض القمر الصناعي (فيه m بدل z) وما بيعطي مقياس دقيق. أخذت الإحداثيات بس. حدّد المقياس بنقطتين: اضغط على حافة معروفة واكتب طولها الحقيقي.'); }
     const z = +m[3]; setGz(z.toFixed(2)); applyGoogle(z, la); };
-  /* AI scan (OpenAI vision via the server route) */
+  /* AI scan (Claude vision via the server route) */
   const [aiBusy, setAiBusy] = useState(false);
   /* 🔬 analysis option: (1) the whole image → building roof outline, parapet, scale estimate, neighbours; (2) a crop of that roof → every object
      with its type; then the roof is redrawn clean with its dimensions and area, objects as editable boxes with heights from their type */
@@ -699,7 +699,7 @@ export default function Roof({ ctl, part }) {
         <button className="sm" onClick={() => { ctl.set('roofImg', ''); commit(n => { delete n.img; }); }}>حذف الصورة</button></>}
       {I && <button className="b pri" onClick={analyze} disabled={!!anaBusy}>{anaBusy || '🔬 تحليل الصورة وإعادة الرسم'}</button>}
       {lat != null && lon != null && <button className="b" onClick={mapSnap} disabled={!!anaBusy} title="بياخد صورة القمر الصناعي حوالين الموقع بمقياس دقيق، وبيحلّلها بالذكاء الاصطناعي: السطح والأجسام والعمارات المجاورة">🛰 حلّل الخريطة والعمارات المجاورة</button>}
-      {I && <button className="b" onClick={aiScan} disabled={aiBusy}>{aiBusy ? '🤖 جاري المسح…' : '🤖 مسح بالذكاء الاصطناعي (OpenAI)'}</button>}
+      {I && <button className="b" onClick={aiScan} disabled={aiBusy}>{aiBusy ? '🤖 جاري المسح…' : '🤖 مسح بالذكاء الاصطناعي (Claude)'}</button>}
       {num('تسامح الألوان للكشف', tol, x => setTol(+x || 32), 2, 120)}
       <button className="sm" onClick={restart}>↺ ابدأ من جديد (امسح الصورة والرسمة)</button>
     </div>}

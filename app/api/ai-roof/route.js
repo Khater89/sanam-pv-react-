@@ -1,6 +1,13 @@
-// AI roof scan: sends the site image to OpenAI (Responses API, vision) and returns the roof outline and the objects on it.
-// Needs OPENAI_API_KEY on the server (Railway → Variables). Optional OPENAI_MODEL (default gpt-5.5).
+// AI roof scan: sends the site image to Claude (Messages API, vision, JSON schema output) and returns the roof outline and the objects on it.
+// Needs ANTHROPIC_API_KEY on the server (Railway → Variables). Optional ANTHROPIC_MODEL (default claude-opus-5-5).
+import { ask, imageBlock, textOf, refusal, errMsg, NOKEY } from '@/lib/claude';
 export const runtime = 'nodejs';
+export const maxDuration = 120;
+
+const PT = { type: 'array', items: { type: 'number' }, description: '[x, y]' }, POLY = { type: 'array', items: PT };
+const SCHEMA = { type: 'object', additionalProperties: false, required: ['roof', 'objects', 'parapet_m', 'notes'], properties: {
+  roof: POLY, parapet_m: { type: 'number' }, notes: { type: 'string' },
+  objects: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'poly', 'height_m'], properties: { type: { type: 'string' }, poly: POLY, height_m: { type: 'number' } } } } } };
 
 const PROMPT = (w, h, mpp) => `You are analysing a top-down image of a building roof (satellite screenshot, drone photo or plan) for a rooftop solar PV layout.
 Image size: ${w} x ${h} pixels${mpp ? `, about ${mpp.toFixed(3)} metres per pixel` : ''}.
@@ -12,20 +19,17 @@ Return ONLY a JSON object with:
 Be precise with coordinates; do not include neighbouring roofs.`;
 
 export async function POST(req) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return Response.json({ error: 'ما في مفتاح OpenAI على السيرفر: ضيف OPENAI_API_KEY بإعدادات Railway (Variables) وأعد النشر.' }, { status: 200 });
+  if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: NOKEY }, { status: 200 });
   let b; try { b = await req.json(); } catch (e) { return Response.json({ error: 'طلب غير صالح' }, { status: 400 }); }
-  if (!b.image || !/^data:image\//.test(b.image) || b.image.length > 6e6) return Response.json({ error: 'الصورة ناقصة أو كبيرة كثير' }, { status: 400 });
+  const img = imageBlock(b.image);
+  if (!img || b.image.length > 6e6) return Response.json({ error: 'الصورة ناقصة أو كبيرة كثير' }, { status: 400 });
   try {
-    const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-5.5', input: [{ role: 'user', content: [{ type: 'input_text', text: PROMPT(b.w, b.h, b.mpp) }, { type: 'input_image', image_url: b.image, detail: 'high' }] }],
-        text: { format: { type: 'json_object' } } }) });
-    const j = await r.json();
-    if (!r.ok) return Response.json({ error: 'OpenAI ' + r.status + ': ' + ((j.error && j.error.message) || '').slice(0, 200) });
-    const txt = j.output_text || (j.output || []).flatMap(o => o.content || []).filter(c => c.type === 'output_text' || c.text).map(c => c.text).join('');
-    let out; try { out = JSON.parse(txt); } catch (e) { return Response.json({ error: 'رد غير مفهوم من الذكاء الاصطناعي' }); }
+    const r = await ask({ messages: [{ role: 'user', content: [img, { type: 'text', text: PROMPT(b.w, b.h, b.mpp) }] }],
+      output_config: { effort: process.env.ANTHROPIC_EFFORT || 'low', format: { type: 'json_schema', schema: SCHEMA } } });
+    if (refusal(r)) return Response.json({ error: refusal(r) });
+    let out; try { out = JSON.parse(textOf(r)); } catch (e) { return Response.json({ error: 'رد غير مفهوم من الذكاء الاصطناعي' }); }
     const clamp = a => Array.isArray(a) ? a.filter(p => Array.isArray(p) && p.length >= 2).map(p => [Math.max(0, Math.min(1, +p[0])), Math.max(0, Math.min(1, +p[1]))]) : [];
     return Response.json({ roof: clamp(out.roof), objects: (out.objects || []).map(o => ({ type: String(o.type || 'جسم').slice(0, 30), poly: clamp(o.poly), height_m: Math.max(0, Math.min(30, +o.height_m || 1.5)) })),
       parapet_m: Math.max(0, Math.min(3, +out.parapet_m || 0)), notes: String(out.notes || '').slice(0, 200) });
-  } catch (e) { return Response.json({ error: 'ما قدرت أوصل لـ OpenAI: ' + e.message }); }
+  } catch (e) { return Response.json({ error: errMsg(e) }); }
 }

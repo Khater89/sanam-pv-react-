@@ -1,6 +1,8 @@
-// Design assistant: relays the chat to OpenAI (Responses API with function tools). The tools themselves run in the browser on the open
-// project (lib/assistant.js); this route only passes the user's words, the tool results and the model's tool calls back and forth.
-// Needs OPENAI_API_KEY (Railway → Variables). Optional OPENAI_ASSIST_MODEL (else OPENAI_MODEL, default gpt-5.5) and OPENAI_ASSIST_EFFORT (default low).
+// Design assistant: relays the chat to Claude (Messages API with tool use). The tools themselves run in the browser on the open
+// project (lib/assistant.js); this route only passes the conversation (kept by the browser: the API keeps no chat state), the tool
+// results and Claude's tool calls back and forth.
+// Needs ANTHROPIC_API_KEY (Railway → Variables). Optional ANTHROPIC_ASSIST_MODEL (else ANTHROPIC_MODEL, default claude-opus-5-5) and ANTHROPIC_ASSIST_EFFORT.
+import { ask, textOf, refusal, errMsg, NOKEY, MODEL } from '@/lib/claude';
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 
@@ -18,22 +20,19 @@ You act on the OPEN project through tools that run in the user's browser. Rules:
 - Never claim you changed something unless a tool result shows it.`;
 
 export async function POST(req) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return Response.json({ error: 'ما في مفتاح OpenAI على السيرفر: ضيف OPENAI_API_KEY بإعدادات Railway (Variables) وأعد النشر.' });
+  if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: NOKEY });
   let b; try { b = await req.json(); } catch (e) { return Response.json({ error: 'طلب غير صالح' }, { status: 400 }); }
-  if (!Array.isArray(b.input) || !b.input.length || JSON.stringify(b.input).length > 400000) return Response.json({ error: 'طلب غير صالح' }, { status: 400 });
-  const tools = Array.isArray(b.tools) ? b.tools.slice(0, 40) : [];
-  const body = { model: process.env.OPENAI_ASSIST_MODEL || process.env.OPENAI_MODEL || 'gpt-5.5', instructions: INSTR, input: b.input, tools, parallel_tool_calls: false,
-    reasoning: { effort: process.env.OPENAI_ASSIST_EFFORT || 'low' } };
-  if (b.prev && /^resp_[\w-]+$/.test(b.prev)) body.previous_response_id = b.prev;
+  const msgs = b.messages;
+  if (!Array.isArray(msgs) || !msgs.length || msgs[0].role !== 'user' || JSON.stringify(msgs).length > 2e6) return Response.json({ error: 'طلب غير صالح' }, { status: 400 });
+  const tools = (Array.isArray(b.tools) ? b.tools.slice(0, 40) : []).filter(t => t && t.name).map(t => ({ name: String(t.name), description: String(t.description || ''), input_schema: t.parameters || t.input_schema || { type: 'object', properties: {} } }));
+  const p = { model: process.env.ANTHROPIC_ASSIST_MODEL || MODEL(), system: INSTR, messages: msgs, tools, tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+    cache_control: { type: 'ephemeral' } };
+  if (process.env.ANTHROPIC_ASSIST_EFFORT) p.output_config = { effort: process.env.ANTHROPIC_ASSIST_EFFORT };
   try {
-    const call = bd => fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(bd) });
-    let r = await call(body), j = await r.json();
-    if (!r.ok && /reasoning/i.test((j.error && j.error.message) || '')) { delete body.reasoning; r = await call(body); j = await r.json(); } // a model without reasoning effort
-    if (!r.ok) return Response.json({ error: 'OpenAI ' + r.status + ': ' + ((j.error && j.error.message) || '').slice(0, 240) });
-    const out = j.output || [];
-    const calls = out.filter(o => o.type === 'function_call').map(o => ({ call_id: o.call_id, name: o.name, args: o.arguments || '{}' }));
-    const text = j.output_text || out.filter(o => o.type === 'message').flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
-    return Response.json({ id: j.id, text: text || '', calls });
-  } catch (e) { return Response.json({ error: 'ما قدرت أوصل لـ OpenAI: ' + e.message }); }
+    const r = await ask(p);
+    if (refusal(r)) return Response.json({ error: refusal(r) });
+    const content = r.content || [], calls = content.filter(c => c.type === 'tool_use').map(c => ({ call_id: c.id, name: c.name, args: JSON.stringify(c.input || {}) }));
+    if (r.stop_reason === 'max_tokens' && calls.length) return Response.json({ error: 'رد المساعد طال كثير وانقطع: جرّب طلب أقصر' });
+    return Response.json({ content, text: textOf(r), calls });
+  } catch (e) { return Response.json({ error: errMsg(e) }); }
 }
