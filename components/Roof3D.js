@@ -48,10 +48,12 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], S.drawY + 0.03, -p[1]))); helper.add(new THREE.Line(g, lineMat)); };
     const snap = v => S.snap ? Math.round(v / S.snap) * S.snap : Math.round(v * 100) / 100, hitW = e => { const p = planeHit(e, S.drawY || 0); return p ? [snap(p.x), snap(-p.z)] : null; };
     const pick = (e, list) => { S.ray.setFromCamera(ptr(e), cam); const h = S.ray.intersectObjects(list, true)[0]; if (!h) return null; let o = h.object; while (o && o.userData.kind == null && o.userData.mod == null) o = o.parent; return o; };
-    const down = e => { const T = S.tool || 'select'; if (e.button === 2) return;
+    const down = e => { const T = S.tool || 'select';  if (e.button === 2) return;
       if (T === 'sys') { const o = pick(e, (S.mods || []).filter(m => !m.userData.ghost)); if (!o) return; const y = S.modY || 0, p0 = planeHit(e, y); if (!p0) return;
         S.drag = { t: 'sys', p0, y, last: 0, dx: 0, dy: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); S.cb.onShift && S.cb.onShift('start'); return; }
       if (T === 'rect' || T === 'nrect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p, n: T === 'nrect' }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
+      if ((T === 'load' || T === 'eroom') && S.drg) { const k = T === 'load' ? 'load' : 'room', m = S.drg[k]; S.ray.setFromCamera(ptr(e), cam); // grab the room / the loads board and slide it on its floor
+        if (m && S.ray.intersectObject(m, false).length) { const y = S.drg[k + 'Y'], p0 = planeHit(e, y); if (p0) { S.drag = { t: 'drg', k, T, p0, y, ms: [m, k === 'room' ? S.drg.roomEdge : null].filter(Boolean).map(o => [o, o.position.clone()]), c0: S.drg[k + 'C'] }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; } } }
       if (T === 'poly' || T === 'load' || T === 'eroom') { S.click = { x: e.clientX, y: e.clientY }; return; }
       if (T === 'push') { const o = pick(e, S.objs.concat(S.body ? [S.body] : [])); if (!o) return; const k = o.userData.kind, i = o.userData.idx, h0 = k === 'building' ? S.hb : (k === 'tree' ? +(((S.R || {}).trees || [])[i] || {}).h : +(((S.R || {}).bld || [])[i] || {}).h) || 0;
         S.drag = { t: 'push', k, i, h0, y0: e.clientY, last: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
@@ -63,12 +65,14 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const move = e => { const d = S.drag, T = S.tool || 'select';
       if (T === 'poly' && S.poly && S.poly.length) { const p = hitW(e); if (p) drawLine(S.poly.concat([p])); }
       if (!d) return; const now = performance.now();
+      if (d.t === 'drg') { const p = planeHit(e, d.y); if (!p) return; d.dx = p.x - d.p0.x; d.dz = p.z - d.p0.z; d.ms.forEach(([o, s0]) => o.position.set(s0.x + d.dx, s0.y, s0.z + d.dz)); return; }
       if (d.t === 'sys') { const p = planeHit(e, d.y); if (!p) return; d.dx = p.x - d.p0.x; d.dy = -(p.z - d.p0.z); if (now - d.last > 90) { d.last = now; S.cb.onShift && S.cb.onShift('move', d.dx, d.dy); } return; }
       if (d.t === 'rect') { const p = hitW(e); if (!p) return; d.p1 = p; const [a, c] = [d.p0, p]; drawLine([a, [c[0], a[1]], c, [a[0], c[1]], a]); return; }
       if (d.t === 'push') { const dh = (d.y0 - e.clientY) * (S.centre ? S.centre[2] : 20) / 450, h = Math.max(0.1, Math.round((d.h0 + dh) * 10) / 10); d.h = h; if (now - d.last > 90) { d.last = now; S.cb.onPush && S.cb.onPush(d.k, d.i, h); } return; }
       if (d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (now - d.last > 90 && ang !== d.applied) { d.last = now; S.cb.onRotate && S.cb.onRotate(ang - d.applied); d.applied = ang; } return; }
       const p = planeHit(e, 0); if (!p) return; const dx = p.x - d.p0.x, dz = p.z - d.p0.z; if (Math.hypot(dx, dz) > 0.02) d.moved = true; d.o.position.set(d.start.x + dx, d.start.y, d.start.z + dz); };
     const up = e => { const d = S.drag, T = S.tool || 'select'; S.drag = null; ctr.enabled = true;
+      if (d && d.t === 'drg') { if (d.dx != null && Math.hypot(d.dx, d.dz) > 0.05) S.cb.onPoint && S.cb.onPoint(d.T, [Math.round((d.c0[0] + d.dx) * 100) / 100, Math.round((d.c0[1] - d.dz) * 100) / 100]); return; }
       if (d && d.t === 'sys') { S.cb.onShift && S.cb.onShift('end', d.dx, d.dy); return; }
       if (d && d.t === 'rect') { drawLine([]); if (d.p1 && Math.abs(d.p1[0] - d.p0[0]) > 0.3 && Math.abs(d.p1[1] - d.p0[1]) > 0.3) { const [a, c] = [d.p0, d.p1], q = [a, [c[0], a[1]], c, [a[0], c[1]]], f = d.n ? S.cb.onDrawN : S.cb.onDraw; f && f(q); } return; }
       if (d && d.t === 'push') { if (d.h != null) S.cb.onPush && S.cb.onPush(d.k, d.i, d.h); return; }
@@ -127,6 +131,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     // see-through when the electrical room is inside
     const body = extr(R.pts, hb, -hb, xray && el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.92, map: noiseTex('#efe6d6', 14, 128, 1) })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
     // facades: windows on every floor (and a door on the first wall), so the building reads as a building
+    if (xray && el && el.G && !el.G.gr && el.G.fl > 1) for (let k = 1; k < el.G.fl; k++) { const yk = -hb + k * el.G.fh, ln = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(R.pts.map(p => new THREE.Vector3(p[0], yk, -p[1]))), new THREE.LineBasicMaterial({ color: '#78716c' })); root.add(ln);
+      const sl = extr(R.pts, 0.04, yk - 0.04, new THREE.MeshStandardMaterial({ color: '#a8a29e', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })); sl.userData.noPick = 1; sl.castShadow = false; root.add(sl); } // the floors, so the room and the loads read on theirs
     if (!(xray && el && el.G && !el.G.gr) && hb > 2.2) { const glass = new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.08, metalness: 0.6 }), frameM = new THREE.MeshStandardMaterial({ color: '#d9d4ca', roughness: 0.6 }), sill = new THREE.MeshStandardMaterial({ color: '#cfc6b6', roughness: 0.8 });
       const nF = Math.max(1, Math.round(hb / 3.2)), fh = hb / nF, sgn = RF.area(R.pts) > 0 ? 1 : -1;
       R.pts.forEach((a, i) => { const c = R.pts[(i + 1) % R.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.5) return; const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, nx = uy * sgn, ny = -ux * sgn, nW = Math.floor((L - 1) / 3), rot = Math.atan2(c[1] - a[1], c[0] - a[0]);
@@ -213,14 +219,16 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         const rows = Math.max(1, Y.nr); for (let j = 0; j < rows; j++) { const row = t.mods.filter(m => m.j === j).sort((a, b) => a.u0 - b.u0); if (!row.length) continue; // rails only along the modules of the row, split at gaps
           const runs = []; row.forEach(m => { const r = runs[runs.length - 1]; if (r && m.u0 - r[1] < Y.mU * 0.5 + 0.1) r[1] = m.u1; else runs.push([m.u0, m.u1]); });
           runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } }); }
-    if (el && el.G) elecRoom(root, el, hb);
+    S.drg = el && el.G ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
     S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
     S.centre = [cx, cy, span]; if (!S.framed) { S.cam.position.set(cx - span * 0.9, span * 1.1, -cy + span * 1.3); S.framed = true; }
     placeSun(S, sun);
   }, [key]); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; const c = el.G.room.c, hb = +R.hb > 0 ? +R.hb : 3, y = -hb + 1.2; // look at the electrical room from the outside, a bit above
-    S.ctr.target.set(c[0], y, -c[1]); S.cam.position.set(c[0] - 6, y + 5, -c[1] + 8); S.ctr.update(); }, [focus]); // eslint-disable-line
+  useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; const G = el.G, c = G.room.c, hb = G.gr ? 0 : +R.hb > 0 ? +R.hb : 3, y = -hb + (G.ry || 0) + 1.2; // look at the electrical room from outside the building, a bit above its floor
+    const P = R.pts || [], cen = P.length ? P.reduce((q, p) => [q[0] + p[0] / P.length, q[1] + p[1] / P.length], [0, 0]) : c, rad = P.reduce((m, p) => Math.max(m, Math.hypot(p[0] - cen[0], p[1] - cen[1])), 0);
+    let dx = c[0] - cen[0], dy = c[1] - cen[1], d = Math.hypot(dx, dy); if (d < 0.5) { dx = 0; dy = -1; d = 1; } const k = G.gr ? 9 : rad - d + 7, cp = [c[0] + dx / d * k, c[1] + dy / d * k];
+    S.ctr.target.set(c[0], y, -c[1]); S.cam.position.set(cp[0], y + 4, -cp[1]); S.ctr.update(); }, [focus]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
   return <div ref={box} className="rf-3d" style={{ height }} />;
 }
@@ -231,7 +239,7 @@ function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.cent
   S.sunL.intensity = sun && sun.el > 0 ? 2.2 : 0.2; }
 
 /* ⚡ the electrical room with its equipment, the loads' main board and the cable runs (DC red, AC blue, battery orange, earth green) with their lengths */
-function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Math.cos(a), Math.sin(a)], V = [-Math.sin(a), Math.cos(a)], yb = -hb, r2 = x => Math.round(x * 10) / 10;
+function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Math.cos(a), Math.sin(a)], V = [-Math.sin(a), Math.cos(a)], yg = -hb, yb = yg + (G.gr ? 0 : G.ry || 0), yl = yg + (G.gr ? 0 : G.ly || 0), r2 = x => Math.round(x * 10) / 10, FL = k => k > 0 ? 'الطابق ' + k : 'الأرضي';
   const at = (p, du, dv) => [p[0] + du * U[0] + dv * V[0], p[1] + du * U[1] + dv * V[1]], v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]);
   const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
   const box = (p, y, w, h, d, col, rot) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof col === 'string' ? M(col) : col); m.position.copy(v3(p, y + h / 2)); m.rotation.y = rot == null ? a : rot; m.castShadow = true; m.userData.noPick = 1; root.add(m); return m; };
@@ -243,7 +251,8 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   // the room: floor, see-through walls, edges
   const h = rm.h, c = rm.c, wall = new THREE.MeshStandardMaterial({ color: '#fde68a', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   box(c, yb, rm.w, 0.06, rm.l, '#a8a29e'); const wb = box(c, yb, rm.w, h, rm.l, wall); const eg = new THREE.LineSegments(new THREE.EdgesGeometry(wb.geometry), new THREE.LineBasicMaterial({ color: '#b45309' })); eg.position.copy(wb.position); eg.rotation.y = a; root.add(eg);
-  tag('⚡ غرفة الكهرباء ' + rm.w + '×' + rm.l + ' m', c, G.gr ? yb + h + 1.7 : 1.6, 0.9);
+  wb.userData.drag = 'eroom'; const out = { room: wb, roomEdge: eg, roomC: c, roomY: yb };
+  tag('⚡ غرفة الكهرباء ' + rm.w + '×' + rm.l + ' m' + (G.gr ? '' : ' · ' + FL(G.rF)), c, G.gr ? yb + h + 1.7 : 1.6, 0.9);
   // equipment: inverters on the back wall, DC and AC boards on the side wall, batteries on the floor by the front wall, earth bar
   const inRoom = el.mode === 'room', nI = Math.min(4, el.nInv), invP = [];
   if (inRoom) for (let k = 0; k < nI; k++) { const p = at(c, -rm.w / 2 + 0.55 + k * Math.min(0.8, (rm.w - 1.1) / Math.max(1, nI - 1) || 0), rm.l / 2 - 0.2); invP.push(p); box(p, yb + 0.9, 0.5, 0.7, 0.22, '#f8fafc'); box(p, yb + 1.35, 0.3, 0.08, 0.23, '#0ea5e9'); }
@@ -255,21 +264,23 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
     tag('بطاريات × ' + el.nBat, at(c, -rm.w / 4, -rm.l / 2 + 0.35), yb + 1.35, 0.45);
     if (invP.length && el.bat) { const p0 = at(c, -rm.w / 2 + 0.4, -rm.l / 2 + 0.35); wire([v3(p0, yb + 1.05), v3(p0, yb + 2.3), v3(invP[0], yb + 2.3), v3(invP[0], yb + 1.6)], '#f97316', 0.025); } }
   // earth rod outside the room, next to its side wall
-  const rod = at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yb - 0.6)); root.add(m); const pit = box(rod, yb - 0.02, 0.4, 0.06, 0.4, '#57534e'); pit.userData.noPick = 1; }
-  wire([v3(ebar, yb + 0.43), v3(rod, yb + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yb + 0.6, 0.4);
+  const rod = at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yg - 0.6)); root.add(m); const pit = box(rod, yg - 0.02, 0.4, 0.06, 0.4, '#57534e'); pit.userData.noPick = 1; }
+  const ew = at(c, rm.w / 2 + 0.05, -1.0); wire([v3(ebar, yb + 0.43), v3(ew, yb + 0.43), v3(ew, yg + 0.05), v3(rod, yg + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yg + 0.6, 0.4);
   // loads: the main distribution board
-  const Lp = G.loads; box(Lp, yb + 0.9, 0.6, 0.9, 0.22, '#f97316', a); box(Lp, yb, 0.08, 0.9, 0.08, '#78716c', a); tag('📍 الأحمال · اللوحة الرئيسية', Lp, yb + Math.max(3.2, (G.gr ? 2.6 : Math.min(3, hb)) + 0.6), 0.7);
+  const Lp = G.loads, lb = box(Lp, yl + 0.9, 0.6, 0.9, 0.22, '#f97316', a); lb.userData.drag = 'load'; out.load = lb; out.loadC = Lp; out.loadY = yl; box(Lp, yl, 0.08, 0.9, 0.08, '#78716c', a);
+  if (!G.gr && G.lF > 0) box(Lp, yl - 0.03, 1.6, 0.04, 1.2, '#d6d3d1', a); // a patch of that floor's slab under the board
+  tag('📍 الأحمال · اللوحة الرئيسية · ' + FL(G.lF), Lp, G.gr ? yl + 3.2 : Math.max(yl + 2.6, 1.6 + (G.lF === G.rF ? 1.4 : 0)), 0.7);
   // DC: strings → cable drop (on the roof) → down the wall → room; with the inverter on the roof the DC stays up there and the AC comes down instead
-  const yR = G.gr ? 0.06 : 0.12, yC = yb + Math.min(2.4, h - 0.2), D = G.drop, src = inRoom ? D : (el.inv || D), dcCol = '#dc2626', acCol = '#2563eb';
+  const yR = G.gr ? 0.06 : 0.12, yC = yb + Math.min(2.4, h - 0.2), yCL = yl + Math.min(2.4, h - 0.2), D = G.drop, src = inRoom ? D : (el.inv || D), dcCol = '#dc2626', acCol = '#2563eb';
   (el.routes || []).slice(0, 40).forEach(p => wire(path(p, src).map(q => v3(q, yR)), dcCol, 0.018));
   if (!inRoom && el.inv) { box(el.inv, yR, 0.5, 0.7, 0.22, '#f8fafc'); tag('انفيرتر (على السطح)', el.inv, yR + 1.3, 0.55); }
   const toRoom = path(D, at(c, rm.w / 2 - 0.15, 0)), yT = G.gr ? yR : yC, dcT = [v3(D, yR)].concat(G.gr ? [] : [v3(D, yC)]).concat(toRoom.slice(1).map(q => v3(q, yT))).concat([v3(dcB, yT), v3(dcB, yb + 1.3)]); // ground: in a trench to the room, then up the wall
   if (inRoom) { wire(dcT, dcCol, 0.045); tag('DC ' + el.dc.sec + ' · ' + el.nStr * 2 + ' خط · أطول خط ' + r2(el.dc.L) + ' m', mid(dcT), mid(dcT).y + 0.6, 0.6); }
   // AC: room → main board (or inverter on the roof → drop → down → main board)
-  const acPts = inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yb + 1.8)])
-    : [v3(src, yR + 0.4), v3(D, yR + 0.4)].concat(G.gr ? [] : [v3(D, yC)]).concat(path(D, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yb + 1.8)]);
+  const acPts = inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yl + 1.8)])
+    : [v3(src, yR + 0.4), v3(D, yR + 0.4)].concat(G.gr ? [] : [v3(D, yCL)]).concat(path(D, Lp).slice(1).map(q => v3(q, yCL))).concat([v3(Lp, yl + 1.8)]);
   wire(acPts, acCol, 0.04); tag('AC ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6);
   // earth from the array down to the rod
-  const eP = [v3(D, yR + 0.05)].concat(G.gr ? [] : [v3(at(D, 0.15, 0), yR + 0.05), v3(at(D, 0.15, 0), yb + 0.05)]).concat(path(at(D, 0.15, 0), rod).slice(1).map(q => v3(q, yb + 0.05)));
+  const eP = [v3(D, yR + 0.05)].concat(G.gr ? [] : [v3(at(D, 0.15, 0), yR + 0.05), v3(at(D, 0.15, 0), yg + 0.05)]).concat(path(at(D, 0.15, 0), rod).slice(1).map(q => v3(q, yg + 0.05)));
   wire(eP, '#16a34a', 0.02);
-  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6); }
+  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6); return out; }

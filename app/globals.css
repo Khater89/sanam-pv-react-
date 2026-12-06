@@ -360,3 +360,5 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
  .q-sec td,.q-tot th,.q-st td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}
 .ai-hd .sm.ai-eng-on{background:#16a34a}
 .ai-key{display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#eef4ff;border-bottom:1px solid var(--line);font-size:13px}.ai-key input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:13px monospace}.ai-key .ai-q{margin-top:2px}
+
+.rf-fl{display:inline-flex;gap:6px;align-items:center;font-size:13px;margin-inline-end:10px}.rf-fl select{width:auto;padding:3px 6px}
