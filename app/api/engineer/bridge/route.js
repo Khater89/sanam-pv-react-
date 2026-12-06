@@ -10,8 +10,8 @@ const tabOf = u => { const t = u.searchParams.get('tab') || ''; return /^[\w-]{6
 
 export async function GET(req) { if (!tokenOk(req)) return deny(); const u = new URL(req.url), tab = tabOf(u);
   if (!tab) return Response.json({ error: 'tab' }, { status: 400 });
-  if (u.searchParams.get('claim') === '1') claim(tab);
-  return Response.json(await poll(tab, 25000), { headers: { 'Cache-Control': 'no-store' } }); }
+  const first = u.searchParams.get('claim') === '1'; if (first) claim(tab);
+  return Response.json(await poll(tab, first ? 0 : 25000), { headers: { 'Cache-Control': 'no-store' } }); }
 
 export async function POST(req) { if (!tokenOk(req)) return deny(); const tab = tabOf(new URL(req.url));
   let b; try { b = await req.json(); } catch (e) { return Response.json({ error: 'bad json' }, { status: 400 }); }
