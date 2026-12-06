@@ -243,7 +243,7 @@ export default function Roof({ ctl, part }) {
   /* 🔬 analysis option: (1) the whole image → building roof outline, parapet, scale estimate, neighbours; (2) a crop of that roof → every object
      with its type; then the roof is redrawn clean with its dimensions and area, objects as editable boxes with heights from their type */
   const [ana, setAna] = useState(null), [anaBusy, setAnaBusy] = useState('');
-  const analyze = async () => { if (!I) return setVmsg('ارفع صورة الموقع أول.');
+  const analyze = async () => { if (!I) { setVmsg('ارفع صورة الموقع أول.'); return { error: 'no site image' }; }
     try { const im = await loadImg(ctl.f.roofImg), cal = !!(R.cal || I.calOK), toCanvas = (x0, y0, bw, bh, max) => { const k = Math.min(1, max / Math.max(bw, bh)), c = document.createElement('canvas'); c.width = Math.round(bw * k); c.height = Math.round(bh * k);
         const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, x0, y0, bw, bh, 0, 0, c.width, c.height); return { c, k }; };
       const post = body => fetch('/api/roof-analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
@@ -267,15 +267,15 @@ export default function Roof({ ctl, part }) {
       const nbs = (r1.neighbours || []).map((nb, i) => { const pts = orthogonalize(nb.poly.map(([x, y]) => [x * I.w, y * I.h]), 12).P.map(([x, y]) => W(x, y)), hg = nb.floors > 0 ? Math.round(nb.floors * 3.2 * 10) / 10 : (+hb || 0) + 3;
         return { name: 'عمارة مجاورة ' + (i + 1) + (nb.floors ? ' (' + nb.floors + ' طوابق)' : ''), kind: 'neighbour', pts, ref: 'ground', hg, h: Math.max(0, Math.round((hg - (+hb || 0)) * 100) / 100), hAuto: true, ai: 1 }; });
       const wid = Math.max(...roofW.map(p => p[0])) - Math.min(...roofW.map(p => p[0])), dep = Math.max(...roofW.map(p => p[1])) - Math.min(...roofW.map(p => p[1])), odd = wid > 120 || dep > 120 || wid < 4 || dep < 4;
-      setAna({ roof: roofW, objs, nbs, hp: r1.parapet_m, hb, mpp, cal, odd, size: [wid, dep], mppAI: mAI, basis, floors: r1.floors, notes: [r1.notes, r2.notes].filter(Boolean).join(' · ') }); setAnaBusy('');
-    } catch (e) { setAnaBusy(''); setVmsg('🔬 ' + e.message); } };
+      const out = { roof: roofW, objs, nbs, hp: r1.parapet_m, hb, mpp, cal, odd, size: [wid, dep], mppAI: mAI, basis, floors: r1.floors, notes: [r1.notes, r2.notes].filter(Boolean).join(' · ') }; setAna(out); setAnaBusy(''); return out;
+    } catch (e) { setAnaBusy(''); setVmsg('🔬 ' + e.message); return { error: e.message }; } };
   /* 🛰 the satellite map at the project location → one image with an exact scale (from the map tiles), then the same AI analysis finds the roof, its objects
      and the neighbouring buildings; "neighbours only" keeps the user's drawing and just adds the buildings around, then the table goes to the least-shade spot */
   const [pendAna, setPendAna] = useState(null);
   useEffect(() => { if (pendAna && I && ctl.f.roofImg === pendAna) { setPendAna(null); analyze(); } }, [pendAna, I]); // eslint-disable-line
-  const mapSnap = async () => { if (lat == null || lon == null) return setVmsg('حدد موقع المشروع أول (📍 أو البحث).'); setAnaBusy('🛰 بجمّع صورة القمر الصناعي حوالين الموقع…');
-    try { const c0 = R.pts.length > 2 ? R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]) : [0, 0], A = 70, PX = 1400, mpp = 2 * A / PX, z = 19;
-      const view = [c0[0] - A, c0[1] - A, c0[0] + A, c0[1] + A], T = tiles(lat, lon, view, z); if (!T.length) throw new Error('ما قدرت أجيب صور الخريطة لهالمنطقة.');
+  const mapSnap = async auto => { auto = auto === true; if (lat == null || lon == null) { setVmsg('حدد موقع المشروع أول (📍 أو البحث).'); return { error: 'no location' }; } setAnaBusy('🛰 بجمّع صورة القمر الصناعي حوالين الموقع…');
+    try { const c0 = R.pts.length > 2 ? R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]) : [0, 0], A = 70, PX = 1400, mpp = 2 * A / PX, z = gOn ? 20 : 19; // Google satellite when its key is set, else Esri
+      const view = [c0[0] - A, c0[1] - A, c0[0] + A, c0[1] + A], T = tiles(lat, lon, view, z, gOn); if (!T.length) throw new Error('ما قدرت أجيب صور الخريطة لهالمنطقة.');
       const cv = document.createElement('canvas'); cv.width = PX; cv.height = PX; const g = cv.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, PX, PX);
       await Promise.all(T.map(t => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { g.drawImage(im, (t.x - view[0]) / mpp, (view[3] - t.y) / mpp, t.w / mpp, t.h / mpp); res(); }; im.onerror = () => res(); im.src = t.url; })));
       let src; try { src = cv.toDataURL('image/jpeg', 0.9); } catch (e) { throw new Error('المتصفح منع قراءة صور الخريطة (CORS). ارفع صورة للموقع بدالها.'); }
@@ -284,14 +284,16 @@ export default function Roof({ ctl, part }) {
         if (c0[0] || c0[1]) { n.pts = n.pts.map(sh); n.bld.forEach(b => { b.pts = (b.pts || []).map(sh); if (b.rect) { b.rect.cx -= c0[0]; b.rect.cy -= c0[1]; } }); n.trees.forEach(t => { const q = sh([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.pos) n.lay.pos = sh(n.lay.pos); }
         n.img = { w: PX, h: PX, mpp, rot: 0, k0: 1, calOK: 1 }; n.map = { ...(n.map || {}), on: 0 }; n.cal = 1; });
       if (c0[0] || c0[1]) { ctl.input('lat', (lat + c0[1] / M_LAT).toFixed(6)); ctl.input('lon', (lon + c0[0] / mLon(lat)).toFixed(6)); }
-      setAnaBusy(''); setPendAna(src); } catch (e) { setAnaBusy(''); setVmsg('🛰 ' + e.message); } };
+      setAnaBusy(''); if (!auto) setPendAna(src); return { src, google: !!gOn }; } catch (e) { setAnaBusy(''); setVmsg('🛰 ' + e.message); return { error: e.message }; } };
   const addNbs = () => { const a = ana; if (!a) return; commit(n => { n.bld = (n.bld || []).filter(b => !(b.ai && b.kind === 'neighbour')).concat(a.nbs); fixH(n); }); setAna(null);
     setVmsg('✓ انضافت ' + a.nbs.length + ' عمارة مجاورة، والرسمة تبعتك ضلت زي ما هي. هلأ بحط الطاولة بأقل ظل…'); setTimeout(() => goBest(), 400); };
-  const applyAna = () => { const a = ana; if (!a) return; commit(n => { if (n.img) { n.img.mpp = a.mpp; if (!a.cal) n.img.calOK = 0; } n.pts = a.roof; n.bld = a.objs.concat(a.nbs).map(({ conf, ...o }) => o); n.trees = n.trees || [];
-      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; let bi = 0, ba = 1e9; a.roof.forEach((_, i) => { const z = Math.abs(RF.edgeAz(a.roof, i)); if (z < ba) { ba = z; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; delete n.cal; fixH(n); });
+  const applyAna = a0 => { const a = a0 && a0.roof ? a0 : ana; if (!a) return; commit(n => { if (n.img) { n.img.mpp = a.mpp; if (!a.cal) n.img.calOK = 0; } n.pts = a.roof; n.bld = a.objs.concat(a.nbs).map(({ conf, ...o }) => o); n.trees = n.trees || [];
+      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; if (a.floors > 0 && !(+n.floors > 0)) n.floors = a.floors; let bi = 0, ba = 1e9; a.roof.forEach((_, i) => { const z = Math.abs(RF.edgeAz(a.roof, i)); if (z < ba) { ba = z; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; delete n.cal; fixH(n); });
     const b = a.roof.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
     setV({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(Wpx / (b[2] - b[0] + 8), Hpx / (b[3] - b[1] + 8)) }); setAna(null); setMode('pan'); if (ctl.lastC) setTimeout(() => goBest(), 600);
     setVmsg('✓ انرسم السطح من جديد مع ' + a.objs.length + ' جسم و' + a.nbs.length + ' عمارة مجاورة. راجع الأجسام بالـ 3D واسحب أي جسم لمكانه أو عدّل ارتفاعه.' + (a.cal ? '' : ' المقياس تقديري من الذكاء الاصطناعي: تأكد منه بـ "📏 مقياس الرسم" على ضلع معروف.')); };
+  /* the assistant drives the site analysis through this (it runs here, where the map image and the AI analysis live); refreshed every render */
+  if (AZ) ctl.roofApi = { lat, lon, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a) };
   const dlRuby = () => { const Yr = Y || (ctl.lastC ? ctl.roofLayout(R) : null), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toRuby(R, Yr && Yr.n ? Yr : null)], { type: 'text/plain' }));
     a.download = 'sanam-roof-' + ((ctl.f.pname || 'project').replace(/[^\w\u0600-\u06FF-]+/g, '_')) + '.rb'; a.click(); };
   const aiScan = async () => { if (!I) return setVmsg('ارفع صورة الموقع أول.'); setAiBusy(true); setVmsg('🤖 جاري المسح بالذكاء الاصطناعي…');
@@ -634,7 +636,7 @@ export default function Roof({ ctl, part }) {
       {!lat && <b className="bad"> · حدد إحداثيات الموقع بتبويب 1 عشان تظهر صورة القمر الصناعي.</b>}</div>
     {AZ && I && <div className="rf-steps">{[['1', 'المقياس', !!R.cal || I.mpp !== 0.05, 'scale'], ['2', 'حدود السطح بالخطوط', R.pts.length > 2, 'roof'], ['3', 'الأجسام والمباني المجاورة', R.bld.length + R.trees.length > 0, 'bld'], ['4', 'الارتفاعات (تحت)', R.bld.length + R.trees.length > 0 && (!R.bld.concat(R.trees).some(o => o.ref === 'ground') || +R.hb > 0), null]].map(([k, l, ok, m]) =>
       <button key={k} className={'rf-step' + (ok ? ' ok' : '')} onClick={() => { if (m) { setMode(m); setDraft([]); } setSecS(m === 'scale' ? 'img' : m === 'bld' ? 'objs' : 'roof'); }}><b>{ok ? '✓' : k}</b> {l}</button>)}</div>}
-    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} el={el3} focus={foc3} xray={xr3} onPoint={(k, p) => { if (k === 'load') setLoadAt(p); else setRoomAt(p); }} /></Safe3D></> :
+    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} el={el3} focus={foc3} xray={xr3} floorSel={ctl.f.mount === 'ground' ? null : tool3 === 'load' ? +L.loadFl || 0 : tool3 === 'eroom' ? +L.roomFl || 0 : null} onPoint={(k, p) => { if (k === 'load') setLoadAt(p); else setRoomAt(p); }} /></Safe3D></> :
     <svg ref={svg} viewBox={'0 0 ' + Wpx + ' ' + Hpx} className="rf-svg" dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onDoubleClick={finish} onContextMenu={e => { e.preventDefault(); drag.current = null; if (draft.length) return; const p = toW(e), h = hitAt(p); openCm(e.clientX, e.clientY, h[0], h[1], p); }} style={{ cursor: mode === 'pan' ? 'grab' : mode === 'wand' ? 'cell' : 'crosshair' }}>
       <rect width={Wpx} height={Hpx} fill="#e2e8f0" />
       {T.map(t => <image key={t.k} href={t.url} x={SX(t.x)} y={SY(t.y)} width={t.w * v.s + 0.5} height={t.h * v.s + 0.5} preserveAspectRatio="none" />)}
