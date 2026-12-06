@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as RF from '@/lib/engine/roof';
 import { presetOf } from '@/lib/engine/objects';
 import { tr } from '@/lib/i18n';
@@ -17,19 +18,27 @@ const label = (t0) => { const txt = tr(t0); const c = document.createElement('ca
   x.fillStyle = 'rgba(15,23,42,.78)'; const w = Math.min(500, x.measureText(txt).width + 36); x.beginPath(); x.roundRect((512 - w) / 2, 8, w, 80, 18); x.fill();
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = /[\u0600-\u06FF]/.test(txt) ? 'rtl' : 'ltr'; x.fillText(txt, 256, 50);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.75, 1); s.renderOrder = 10; return s; };
+/* procedural textures (no downloads): noise over a base colour, repeated over metres */
+const noiseTex = (base, spread, size, rep, dots) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, size, size);
+  const im = x.getImageData(0, 0, size, size), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * spread; d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9; } x.putImageData(im, 0, 0);
+  (dots || []).forEach(([col, n, r]) => { x.fillStyle = col; for (let k = 0; k < n; k++) { x.beginPath(); x.arc(Math.random() * size, Math.random() * size, Math.random() * r + 0.5, 0, 7); x.fill(); } });
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(rep, rep); t.anisotropy = 8; return t; };
+const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, groundImg = true, height = 520 }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(W, height);
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; el.appendChild(renderer.domElement);
-    const scene = new THREE.Scene(); scene.background = new THREE.Color('#dbe4ee');
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = skyTex(); // daylight sky, and a soft reflection environment for the glass and the steel
+    { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); }
     const cam = new THREE.PerspectiveCamera(45, W / height, 0.1, 2000); cam.position.set(-25, 30, 35);
     const ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.49;
-    scene.add(new THREE.HemisphereLight('#ffffff', '#94a3b8', 0.75));
-    const sunL = new THREE.DirectionalLight('#fff7e6', 2.2); sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); sunL.shadow.bias = -0.0004; scene.add(sunL); scene.add(sunL.target);
+    scene.add(new THREE.HemisphereLight('#cfe3ff', '#8a7a62', 0.85));
+    const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; sunL.shadow.mapSize.set(4096, 4096); sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
     const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S;
     const ptr = e => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
@@ -84,7 +93,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el]);
+  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -98,7 +107,9 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const hb = +R.hb > 0 ? +R.hb : 3, hp = +R.hp || 0, b = R.pts.reduce((a, p) => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
     const span = Math.max(b[2] - b[0], b[3] - b[1], 10), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
     // ground
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#cfd8c4' })); gr.rotation.x = -Math.PI / 2; gr.position.set(cx, -hb - 0.01, -cy); gr.receiveShadow = true; root.add(gr);
+    const gSz = span * 14, soil = noiseTex('#b9a382', 38, 256, gSz / 6, [['rgba(120,100,72,.35)', 900, 1.6], ['rgba(235,225,205,.35)', 700, 1.2]]); soil.userData.keep = 0;
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(gSz, gSz), new THREE.MeshStandardMaterial({ map: soil, roughness: 1 })); gr.rotation.x = -Math.PI / 2; gr.position.set(cx, -hb - 0.01, -cy); gr.receiveShadow = true; root.add(gr);
+    S.scene.fog = new THREE.Fog('#e6eef6', span * 4, gSz * 0.55); // the far ground fades into the haze
     // compass on the ground next to the building: N/S/E/W, true south arrow (red) and the facade direction (green) with its deviation from south
     { const R0 = Math.max(3, span * 0.22), x0 = b[2] + R0 * 1.6, z0 = -b[1] + R0 * 1.6, y0 = -hb + 0.03, grp = new THREE.Group();
       const ring = new THREE.Mesh(new THREE.RingGeometry(R0 * 0.96, R0, 64), new THREE.MeshBasicMaterial({ color: '#334155', side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; grp.add(ring);
@@ -114,25 +125,37 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       grp.position.set(x0, y0, z0); root.add(grp); }
     // building body + roof slab
     // see-through when the electrical room is inside
-    const body = extr(R.pts, hb, -hb, el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#e7e1d6' })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
+    const body = extr(R.pts, hb, -hb, xray && el && el.G && !el.G.gr ? new THREE.MeshStandardMaterial({ color: '#e7e1d6', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.92, map: noiseTex('#efe6d6', 14, 128, 1) })); body.userData = { kind: 'building', idx: 0 }; S.body = body; root.add(body); underlay(-hb + 0.005);
+    // facades: windows on every floor (and a door on the first wall), so the building reads as a building
+    if (!(xray && el && el.G && !el.G.gr) && hb > 2.2) { const glass = new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.08, metalness: 0.6 }), frameM = new THREE.MeshStandardMaterial({ color: '#d9d4ca', roughness: 0.6 }), sill = new THREE.MeshStandardMaterial({ color: '#cfc6b6', roughness: 0.8 });
+      const nF = Math.max(1, Math.round(hb / 3.2)), fh = hb / nF, sgn = RF.area(R.pts) > 0 ? 1 : -1;
+      R.pts.forEach((a, i) => { const c = R.pts[(i + 1) % R.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 2.5) return; const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, nx = uy * sgn, ny = -ux * sgn, nW = Math.floor((L - 1) / 3), rot = Math.atan2(c[1] - a[1], c[0] - a[0]);
+        for (let f = 0; f < nF; f++) for (let k = 0; k < nW; k++) { const t = (L - nW * 3) / 2 + 1.5 + k * 3; if (i === 0 && f === 0 && k === Math.floor(nW / 2)) { // the entrance
+              const p = [a[0] + ux * t + nx * 0.03, a[1] + uy * t + ny * 0.03], dm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.06), new THREE.MeshStandardMaterial({ color: '#6b4f3a', roughness: 0.7 })); dm.position.set(p[0], -hb + 1.1, -p[1]); dm.rotation.y = rot; root.add(dm); continue; }
+            const p = [a[0] + ux * t + nx * 0.04, a[1] + uy * t + ny * 0.04], y = -hb + f * fh + fh * 0.55;
+            const fr = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 0.06), frameM); fr.position.set(p[0], y, -p[1]); fr.rotation.y = rot; root.add(fr);
+            const gl = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.16, 0.07), glass); gl.position.copy(fr.position); gl.rotation.y = rot; root.add(gl);
+            const sl = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.18), sill); sl.position.set(p[0] + nx * 0.06, y - 0.68, -(p[1] + ny * 0.06)); sl.rotation.y = rot; root.add(sl); } }); }
     // 1 m grid on the roof (clipped to the outline) to place objects; drags snap to 25 cm
     { const segs = [], X = [R.pts.map(p => p[0]), R.pts.map(p => p[1])], cut = (ax, v) => { const xs = []; R.pts.forEach((p, i) => { const q = R.pts[(i + 1) % R.pts.length], a = ax ? p[1] : p[0], c = ax ? q[1] : q[0];
         if ((a > v) !== (c > v)) { const t = (v - a) / (c - a); xs.push(ax ? p[0] + t * (q[0] - p[0]) : p[1] + t * (q[1] - p[1])); } }); return xs.sort((m, n) => m - n); };
       for (let ax = 0; ax < 2; ax++) { const lo = Math.ceil(Math.min(...X[ax])), hi = Math.floor(Math.max(...X[ax])); for (let v = lo; v <= hi; v++) { const xs = cut(ax === 1, v + 1e-6);
         for (let k = 0; k + 1 < xs.length; k += 2) segs.push(ax === 0 ? [v, xs[k], v, xs[k + 1]] : [xs[k], v, xs[k + 1], v]); } }
       const g = new THREE.BufferGeometry().setFromPoints(segs.flatMap(([x1, y1, x2, y2]) => [new THREE.Vector3(x1, 0.012, -y1), new THREE.Vector3(x2, 0.012, -y2)]));
-      root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.35 }))); }
+      root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.12 }))); }
     // roof top: the site image cut to the roof outline (UV from the image placement), else plain
     const tg = new THREE.ShapeGeometry(shapeOf(R.pts)); tg.rotateX(-Math.PI / 2); tg.translate(0, 0.005, 0);
-    let tmat = new THREE.MeshStandardMaterial({ color: '#f1ede4' });
+    let tmat = hb < 0.1 ? new THREE.MeshStandardMaterial({ color: '#cfc3ad', roughness: 1, map: noiseTex('#cfc3ad', 34, 256, 0.3, [['rgba(110,95,75,.35)', 1400, 1.4], ['rgba(245,240,230,.4)', 900, 1.1]]) }) // ground mount: compacted gravel site
+      : new THREE.MeshStandardMaterial({ color: '#d8d4cc', roughness: 0.95, map: noiseTex('#d8d4cc', 26, 256, 0.25, [['rgba(90,90,90,.18)', 500, 1.2]]) }); // concrete roof slab
     if (img && R.img) { const I = R.img, pos = tg.attributes.position, uv = new Float32Array(pos.count * 2);
       for (let i = 0; i < pos.count; i++) { const q = wToImg(I, pos.getX(i), -pos.getZ(i)); uv[2 * i] = q[0] / I.w; uv[2 * i + 1] = 1 - q[1] / I.h; }
       tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tmat = new THREE.MeshStandardMaterial({ map: texOf() }); }
     const top = new THREE.Mesh(tg, tmat); top.receiveShadow = true; root.add(top);
     // parapet
     if (hp > 0) R.pts.forEach((a, i) => { const c = R.pts[(i + 1) % R.pts.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(L, hp, 0.2), new THREE.MeshStandardMaterial({ color: '#d6cfc2' })); m.position.set((a[0] + c[0]) / 2, hp / 2, -(a[1] + c[1]) / 2);
-      m.rotation.y = Math.atan2(c[1] - a[1], c[0] - a[0]); m.castShadow = m.receiveShadow = true; root.add(m); });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L, hp, 0.2), new THREE.MeshStandardMaterial({ color: '#e9dfcd', roughness: 0.9 })); m.position.set((a[0] + c[0]) / 2, hp / 2, -(a[1] + c[1]) / 2);
+      m.rotation.y = Math.atan2(c[1] - a[1], c[0] - a[0]); m.castShadow = m.receiveShadow = true; root.add(m);
+      const cp = new THREE.Mesh(new THREE.BoxGeometry(L + 0.1, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#cfc4b0', roughness: 0.7 })); cp.position.set(m.position.x, hp + 0.03, m.position.z); cp.rotation.y = m.rotation.y; cp.castShadow = true; root.add(cp); }); // coping stone
     // objects
     (R.bld || []).forEach((B, i) => { if (!B.pts || B.pts.length < 3) return; const g = new THREE.Group(), pr = presetOf(B.kind), on = sel && sel[0] === 'bld' && sel[1] === i;
       const ground = B.ref === 'ground', base = ground ? -hb : 0, H = Math.max(0.05, (+B.h || 0) + (ground ? hb : 0)), col = on ? '#f59e0b' : (pr && pr.color) || (ground ? '#64748b' : '#9ca3af');
@@ -145,23 +168,30 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     // trees
     (R.trees || []).forEach((t, i) => { const g = new THREE.Group(), ground = t.ref === 'ground', base = ground ? -hb : 0, top = (+t.h || 0) + (ground ? hb : 0), r = +t.r || 1, on = sel && sel[0] === 'tree' && sel[1] === i;
       if (top <= 0.1) return; const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, top * 0.35, 8), new THREE.MeshStandardMaterial({ color: '#7c5a3a' })); tr.position.set(+t.x, base + top * 0.175, -t.y); tr.castShadow = true; g.add(tr);
-      const cr = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ color: on ? '#f59e0b' : '#3f8f4a', transparent: true, opacity: 0.95 })); cr.scale.set(r, Math.max(0.5, top * 0.33), r); cr.position.set(+t.x, base + top * 0.67, -t.y); cr.castShadow = true; g.add(cr);
+      const lm = new THREE.MeshStandardMaterial({ color: on ? '#f59e0b' : '#4a7c3a', roughness: 0.9, flatShading: true }), lm2 = new THREE.MeshStandardMaterial({ color: on ? '#fbbf24' : '#5f9346', roughness: 0.9, flatShading: true }), ry = Math.max(0.5, top * 0.33);
+      [[0, 0, 0, 1], [0.45, 0.15, 0.2, 0.7], [-0.4, 0.1, -0.25, 0.72], [0.1, 0.45, -0.35, 0.6], [-0.15, -0.2, 0.4, 0.65]].forEach(([dx, dy, dz, k], q) => { // a crown of leaf clumps
+        const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), q % 2 ? lm2 : lm); cr.scale.set(r * k, ry * k, r * k); cr.position.set(+t.x + dx * r, base + top * 0.67 + dy * ry, -t.y + dz * r); cr.castShadow = true; g.add(cr); });
       const lb = label('شجرة · ' + (Math.round((+t.h || 0) * 10) / 10) + ' m'); lb.position.set(+t.x, base + top + 0.8, -t.y); g.add(lb);
       g.userData = { kind: 'tree', idx: i }; root.add(g); S.objs.push(g); });
     // module tables with real module dimensions + a simple steel structure: columns, inclined rafters, horizontal purlins, modules on top
     S.modY = Y && Y.n ? (+Y.h1 || 0) + 0.3 : 0;
     if (Y && Y.n) { const F = Y.F, b = Y.b, cb = Math.cos(b), sb = Math.sin(b), gp = (Y.S - Y.nr * Y.mS) / Math.max(1, Y.nr - 1), ST = RF.structure(Y, R.lay || {});
       const W3 = (u, v, z) => { const w = RF.toW(F, u, v); return new THREE.Vector3(w[0], z, -w[1]); }, P3 = (t, u, s, dz) => W3(u, t.vF - s * cb, Y.h1 + s * sb + (dz || 0));
-      const steel = new THREE.MeshStandardMaterial({ color: '#9aa4b2', metalness: 0.6, roughness: 0.45 }), railM = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.35 });
+      const steel = new THREE.MeshStandardMaterial({ color: '#b9c0c8', metalness: 0.85, roughness: 0.38 }), railM = new THREE.MeshStandardMaterial({ color: '#d5dae0', metalness: 0.85, roughness: 0.3 }); // hot-dip galvanised
       const bar = (p1, p2, th, mat) => { const L = p1.distanceTo(p2); if (L < 0.01) return; const m = new THREE.Mesh(new THREE.BoxGeometry(th, th, L), mat); m.position.copy(p1).add(p2).multiplyScalar(0.5); m.lookAt(p2); m.castShadow = m.receiveShadow = true; root.add(m); };
-      // module texture: cells grid (portrait 6 × 12 half-cut look)
-      const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'), port = Y.mS >= Y.mU; cv.width = port ? 192 : 384; cv.height = port ? 384 : 192; cx2.fillStyle = '#0b1f4d'; cx2.fillRect(0, 0, cv.width, cv.height);
-      const nc = port ? 6 : 12, nr2 = port ? 12 : 6, cw = (cv.width - 8) / nc, ch = (cv.height - 8) / nr2; cx2.fillStyle = '#1d3b8b';
-      for (let i = 0; i < nc; i++) for (let j = 0; j < nr2; j++) cx2.fillRect(4 + i * cw + 1, 4 + j * ch + 1, cw - 2, ch - 2); cx2.strokeStyle = '#cbd5e1'; cx2.lineWidth = 6; cx2.strokeRect(3, 3, cv.width - 6, cv.height - 6);
-      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const modM = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.25, roughness: 0.35 }), sideM = new THREE.MeshStandardMaterial({ color: '#cbd5e1' });
+      // module texture: monocrystalline half-cut cells (dark, rounded corners, thin silver busbars), white gaps and the aluminium frame
+      const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'), port = Y.mS >= Y.mU, K = 3; cv.width = (port ? 192 : 384) * K; cv.height = (port ? 384 : 192) * K; cx2.fillStyle = '#3a4456'; cx2.fillRect(0, 0, cv.width, cv.height);
+      const nc = port ? 6 : 24, nr2 = port ? 24 : 6, fw = 7 * K, cw = (cv.width - 2 * fw) / nc, ch = (cv.height - 2 * fw) / nr2;
+      for (let i = 0; i < nc; i++) for (let j = 0; j < nr2; j++) { const x0 = fw + i * cw + K, y0 = fw + j * ch + K, w = cw - 2 * K, h = ch - 2 * K, g = cx2.createLinearGradient(x0, y0, x0 + w, y0 + h);
+        g.addColorStop(0, '#1a2746'); g.addColorStop(1, '#0a1124'); cx2.fillStyle = g; cx2.beginPath(); cx2.roundRect(x0, y0, w, h, 2 * K); cx2.fill();
+        cx2.fillStyle = 'rgba(150,165,190,.28)'; for (let b = 1; b <= 4; b++) { const bx = port ? x0 + w * b / 5 : x0, by = port ? y0 : y0 + h * b / 5; cx2.fillRect(bx, by, port ? K * 0.7 : w, port ? h : K * 0.7); } }
+      cx2.fillStyle = '#3a4456'; if (port) cx2.fillRect(fw, cv.height / 2 - K, cv.width - 2 * fw, 2 * K); else cx2.fillRect(cv.width / 2 - K, fw, 2 * K, cv.height - 2 * fw); // half-cut split
+      cx2.strokeStyle = '#c3c9d0'; cx2.lineWidth = 2 * fw; cx2.strokeRect(0, 0, cv.width, cv.height);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const modM = new THREE.MeshPhysicalMaterial({ map: tex, metalness: 0.15, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.55 }), sideM = new THREE.MeshStandardMaterial({ color: '#c3c9d0', metalness: 0.8, roughness: 0.3 }), backM = new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.8 });
       Y.tables.forEach((t, ti) => { const T = ST && ST.tables[ti];
         t.mods.forEach(m => { const a = m.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(t, (m.u0 + m.u1) / 2, a + Y.mS / 2, 0.03), g = new THREE.BoxGeometry(m.u1 - m.u0, 0.035, Y.mS);
-          const mesh = new THREE.Mesh(g, [sideM, sideM, modM, sideM, sideM, sideM]); mesh.position.copy(c0);
+          const mesh = new THREE.Mesh(g, [sideM, sideM, modM, backM, sideM, sideM]); mesh.position.copy(c0);
           const up = P3(t, (m.u0 + m.u1) / 2, a + Y.mS, 0.03).sub(P3(t, (m.u0 + m.u1) / 2, a, 0.03)).normalize(), ax = W3(1, 0, 0).sub(W3(0, 0, 0)).normalize(), nrm = new THREE.Vector3().crossVectors(up, ax).normalize();
           if (nrm.y < 0) nrm.negate(); const zAx = up.clone().negate(), xAx = new THREE.Vector3().crossVectors(nrm, zAx).normalize(); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAx, nrm, zAx));
           mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { mod: m.key }; S.mods.push(mesh); root.add(mesh); });
