@@ -53,7 +53,7 @@ export default function Assistant({ ctl }) {
         await fetch(U, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, result: s }) }).catch(() => { }); } } };
   /* the key is typed in the panel itself (no browser prompt: some in-app browsers block it); the saved key is shown so it can be changed */
   const [engAsk, setEngAsk] = useState(null); // null = closed, else the key being typed
-  const normKey = v => { v = String(v || '').trim(); const m = v.match(/[?&]key=([^&\s]+)/); return m ? decodeURIComponent(m[1]) : v.replace(/^Bearer\s+/i, ''); };
+  const normKey = v => { v = String(v || '').trim(); const m = v.match(/[?&]key=([^&\s]+)/); if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } } return v.replace(/^Bearer\s+/i, ''); };
   const engStart = k => { k = normKey(k); if (!k) return; try { localStorage.setItem('sanam:engKey', k); localStorage.setItem('sanam:engOn', '1'); } catch (e) { } setEngAsk(null); setEng({ on: true, st: 'بحاول أوصل…' }); engLoop(k); };
   const engToggle = () => { if (eng.on) { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; setEng({ on: false, st: '' }); try { localStorage.removeItem('sanam:engOn'); } catch (e) { } add({ r: 't', t: '🔌 فصلت المهندس عن هالتاب' }); return; }
     let k = ''; try { k = localStorage.getItem('sanam:engKey') || ''; } catch (e) { } setEngAsk(engAsk == null ? k : null); };
