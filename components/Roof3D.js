@@ -239,7 +239,7 @@ function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.cent
   S.sunL.intensity = sun && sun.el > 0 ? 2.2 : 0.2; }
 
 /* ⚡ the electrical room with its equipment, the loads' main board and the cable runs (DC red, AC blue, battery orange, earth green) with their lengths */
-function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Math.cos(a), Math.sin(a)], V = [-Math.sin(a), Math.cos(a)], yg = -hb, yb = yg + (G.gr ? 0 : G.ry || 0), yl = yg + (G.gr ? 0 : G.ly || 0), r2 = x => Math.round(x * 10) / 10, FL = k => k > 0 ? 'الطابق ' + k : 'الأرضي';
+function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Math.cos(a), Math.sin(a)], V = [-Math.sin(a), Math.cos(a)], yg = -hb, yb = yg + (G.gr ? 0 : G.ry || 0), yl = yg + (G.ly || 0), r2 = x => Math.round(x * 10) / 10, FL = k => k > 0 ? 'الطابق ' + k : 'الأرضي';
   const at = (p, du, dv) => [p[0] + du * U[0] + dv * V[0], p[1] + du * U[1] + dv * V[1]], v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]);
   const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
   const box = (p, y, w, h, d, col, rot) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof col === 'string' ? M(col) : col); m.position.copy(v3(p, y + h / 2)); m.rotation.y = rot == null ? a : rot; m.castShadow = true; m.userData.noPick = 1; root.add(m); return m; };
@@ -268,7 +268,7 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   const ew = at(c, rm.w / 2 + 0.05, -1.0); wire([v3(ebar, yb + 0.43), v3(ew, yb + 0.43), v3(ew, yg + 0.05), v3(rod, yg + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yg + 0.6, 0.4);
   // loads: the main distribution board
   const Lp = G.loads, lb = box(Lp, yl + 0.9, 0.6, 0.9, 0.22, '#f97316', a); lb.userData.drag = 'load'; out.load = lb; out.loadC = Lp; out.loadY = yl; box(Lp, yl, 0.08, 0.9, 0.08, '#78716c', a);
-  if (!G.gr && G.lF > 0) box(Lp, yl - 0.03, 1.6, 0.04, 1.2, '#d6d3d1', a); // a patch of that floor's slab under the board
+  if (G.lF > 0) box(Lp, yl - 0.03, 1.6, 0.04, 1.2, '#d6d3d1', a); if (G.gr && G.lF > 0) { const col = box(Lp, yg, 0.25, yl - yg - 0.03, 0.25, '#a8a29e', a); col.userData.noPick = 1; } // ground mount: the loads' building is not drawn, a post marks the floor height // a patch of that floor's slab under the board
   tag('📍 الأحمال · اللوحة الرئيسية · ' + FL(G.lF), Lp, G.gr ? yl + 3.2 : Math.max(yl + 2.6, 1.6 + (G.lF === G.rF ? 1.4 : 0)), 0.7);
   // DC: strings → cable drop (on the roof) → down the wall → room; with the inverter on the roof the DC stays up there and the AC comes down instead
   const yR = G.gr ? 0.06 : 0.12, yC = yb + Math.min(2.4, h - 0.2), yCL = yl + Math.min(2.4, h - 0.2), D = G.drop, src = inRoom ? D : (el.inv || D), dcCol = '#dc2626', acCol = '#2563eb';
