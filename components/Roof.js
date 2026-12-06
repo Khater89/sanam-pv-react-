@@ -46,6 +46,22 @@ function tiles(lat0, lon0, view, z, g) { // satellite tiles covering the view (w
   return out; }
 
 
+/* several AI passes on the same image → one answer: the roof outline most passes agree on (highest mean overlap), objects seen by most passes (averaged) */
+const polyIoU = (A, B) => { const xs = A.concat(B).map(p => p[0]), ys = A.concat(B).map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), N = 40; let i = 0, u = 0;
+  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const x = x0 + (a + 0.5) * (x1 - x0) / N, y = y0 + (b + 0.5) * (y1 - y0) / N, p = RF.inside(A, x, y), q = RF.inside(B, x, y); if (p && q) i++; if (p || q) u++; } return u ? i / u : 0; };
+const pickRoof = (rs, centre) => { let ok = rs.filter(r => r && r.found && r.roof && r.roof.length >= 3); if (centre) { const c = ok.filter(r => RF.inside(r.roof, 0.5, 0.5)); if (c.length) ok = c; } if (!ok.length) return rs.find(r => r && !r.error) || rs[0];
+  const sc = ok.map(r => ok.reduce((a, q) => a + (q === r ? 0 : polyIoU(r.roof, q.roof)), 0)), k = sc.indexOf(Math.max(...sc)), med = a => { const v = a.filter(x => x > 0).sort((p, q) => p - q); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+  return Object.assign({}, ok[k], { mpp: med(ok.map(r => r.mpp)) || ok[k].mpp, agree: ok.length > 1 ? Math.round(sc[k] / (ok.length - 1) * 100) : 100, passes: ok.length }); };
+const mergeObjs = rs0 => { const rs = rs0.filter(r => r && !r.error && r.objects); if (!rs.length) return rs0.find(r => r && r.error) || { error: 'ما رجع ولا تحليل للأجسام' }; if (rs.length < 2) return rs[0]; /* every pass failed → an error, never an empty roof */ const all = [];
+  rs.forEach((r, ri) => r.objects.forEach(o => all.push(Object.assign({ ri }, o)))); const used = new Set(), out = [];
+  all.forEach((o, i) => { if (used.has(i)) return; const grp = [o]; used.add(i);
+    all.forEach((q, j) => { if (used.has(j) || q.ri === o.ri || grp.some(g => g.ri === q.ri)) return; const d = Math.hypot(q.cx - o.cx, q.cy - o.cy), rr = Math.max(o.w, o.l, q.w, q.l) * 0.6; if (d <= rr) { grp.push(q); used.add(j); } });
+    if (grp.length < Math.ceil(rs.length / 2) && !(grp.length === 1 && o.conf >= 0.75)) return; // seen by most passes (or one sure pass)
+    const av = k => grp.reduce((a, g) => a + (+g[k] || 0), 0) / grp.length, kinds = {}; grp.forEach(g => { kinds[g.kind] = (kinds[g.kind] || 0) + 1; }); const kind = Object.keys(kinds).sort((a, b) => kinds[b] - kinds[a])[0];
+    out.push({ kind, name: (grp.find(g => g.kind === kind) || o).name, cx: av('cx'), cy: av('cy'), w: av('w'), l: av('l'), angle: Math.atan2(grp.reduce((a, g) => a + Math.sin((+g.angle || 0) * Math.PI / 90), 0), grp.reduce((a, g) => a + Math.cos((+g.angle || 0) * Math.PI / 90), 0)) * 90 / Math.PI, /* a box repeats every 180°: 1°, 179° and 0° average to ~0° */ h: av('h'), conf: Math.min(1, av('conf') * grp.length / rs.length + 0.1) }); });
+  const tk = rs.map(r => +r.tank_px || 0).filter(x => x > 0).sort((a, b) => a - b);
+  return { objects: out, tank_px: tk.length ? tk[Math.floor(tk.length / 2)] : 0, notes: rs.map(r => r.notes).filter(Boolean)[0] || '', passes: rs.length }; };
+
 /* image placement: centre at world (0,0), I = { w, h, mpp, rot (image "up" azimuth, ° clockwise from North) } */
 const imgToW = (I, px, py) => { const r = (I.rot || 0) * Math.PI / 180, dx = (px - I.w / 2) * I.mpp, dy = -(py - I.h / 2) * I.mpp; return [dx * Math.cos(r) + dy * Math.sin(r), -dx * Math.sin(r) + dy * Math.cos(r)]; };
 const wToImg = (I, x, y) => { const r = (I.rot || 0) * Math.PI / 180, dx = x * Math.cos(r) - y * Math.sin(r), dy = x * Math.sin(r) + y * Math.cos(r); return [dx / I.mpp + I.w / 2, -dy / I.mpp + I.h / 2]; };
@@ -243,19 +259,20 @@ export default function Roof({ ctl, part }) {
   /* 🔬 analysis option: (1) the whole image → building roof outline, parapet, scale estimate, neighbours; (2) a crop of that roof → every object
      with its type; then the roof is redrawn clean with its dimensions and area, objects as editable boxes with heights from their type */
   const [ana, setAna] = useState(null), [anaBusy, setAnaBusy] = useState('');
-  const analyze = async () => { if (!I) { setVmsg('ارفع صورة الموقع أول.'); return { error: 'no site image' }; }
+  const analyze = async opts => { opts = opts && opts.passes ? opts : {}; const NP = Math.max(1, Math.min(4, +opts.passes || 1)), many = f => Promise.all(Array.from({ length: NP }, f)); // the assistant asks for several passes, merged
+    if (!I) { setVmsg('ارفع صورة الموقع أول.'); return { error: 'no site image' }; }
     try { const im = await loadImg(ctl.f.roofImg), cal = !!(R.cal || I.calOK), toCanvas = (x0, y0, bw, bh, max) => { const k = Math.min(1, max / Math.max(bw, bh)), c = document.createElement('canvas'); c.width = Math.round(bw * k); c.height = Math.round(bh * k);
         const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, x0, y0, bw, bh, 0, 0, c.width, c.height); return { c, k }; };
       const post = body => fetch('/api/roof-analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
-      setAnaBusy('1/2 بحدد المبنى وسطحه…'); const A = toCanvas(0, 0, I.w, I.h, 1280);
-      const r1 = await post({ step: 'roof', image: A.c.toDataURL('image/jpeg', 0.9), w: A.c.width, h: A.c.height, mpp: cal ? I.mpp / A.k : 0 }); if (r1.error) throw new Error(r1.error);
+      setAnaBusy('1/2 بحدد المبنى وسطحه' + (NP > 1 ? ' (' + NP + ' مرات)' : '') + '…'); const A = toCanvas(0, 0, I.w, I.h, 1280), imA = A.c.toDataURL('image/jpeg', 0.9);
+      const rr1 = await many(() => post({ step: 'roof', image: imA, w: A.c.width, h: A.c.height, mpp: cal ? I.mpp / A.k : 0, centre: !!opts.centre }).catch(e => ({ error: e.message }))), r1 = pickRoof(rr1, !!opts.centre); if (r1.error) throw new Error(r1.error);
       if (!r1.found || r1.roof.length < 3) throw new Error('ما قدرت أميّز سطح مبنى واضح بالصورة.' + (r1.notes ? ' ' + r1.notes : ''));
       let rp = r1.roof.map(([x, y]) => [x * I.w, y * I.h]); rp = orthogonalize(rp, 12).P;
       // crop of the roof only, enlarged, for the objects
       const bx = rp.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])], [1e9, 1e9, -1e9, -1e9]), pad = 0.06 * Math.max(bx[2] - bx[0], bx[3] - bx[1]);
       const x0 = Math.max(0, bx[0] - pad), y0 = Math.max(0, bx[1] - pad), bw = Math.min(I.w, bx[2] + pad) - x0, bh = Math.min(I.h, bx[3] + pad) - y0;
-      setAnaBusy('2/2 بحلل الأجسام على السطح…'); const B = toCanvas(x0, y0, bw, bh, 1024); const up = Math.max(1, 1024 / Math.max(bw, bh)); if (up > 1) { const c2 = document.createElement('canvas'); c2.width = Math.round(bw * up); c2.height = Math.round(bh * up); const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(im, x0, y0, bw, bh, 0, 0, c2.width, c2.height); B.c = c2; }
-      const r2 = await post({ step: 'objects', image: B.c.toDataURL('image/jpeg', 0.92), w: B.c.width, h: B.c.height }); if (r2.error) throw new Error(r2.error);
+      setAnaBusy('2/2 بحلل الأجسام على السطح' + (NP > 1 ? ' (' + NP + ' مرات)' : '') + '…'); const B = toCanvas(x0, y0, bw, bh, 1024); const up = Math.max(1, 1024 / Math.max(bw, bh)); if (up > 1) { const c2 = document.createElement('canvas'); c2.width = Math.round(bw * up); c2.height = Math.round(bh * up); const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(im, x0, y0, bw, bh, 0, 0, c2.width, c2.height); B.c = c2; }
+      const imB = B.c.toDataURL('image/jpeg', 0.92), rr2 = await many(() => post({ step: 'objects', image: imB, w: B.c.width, h: B.c.height }).catch(e => ({ error: e.message }))), r2 = NP > 1 ? mergeObjs(rr2) : rr2[0]; if (r2.error) throw new Error(r2.error);
       // scale: the user's calibration, else the water tanks (one tank ≈ 1.25 m across — most reliable on Jordanian roofs), else the AI's estimate
       const tankPx = r2.tank_px > 0 ? r2.tank_px * bw / B.c.width : 0, mTank = tankPx >= 3 ? 1.25 / tankPx : 0, mAI = r1.mpp > 0 ? r1.mpp * A.k : 0;
       const mpp = cal ? I.mpp : mTank || mAI || I.mpp, basis = cal ? 'معاير' : mTank ? 'من قطر الخزان (' + fmt(tankPx, 1) + ' px = 1.25 m)' : r1.mpp_basis;
@@ -267,7 +284,7 @@ export default function Roof({ ctl, part }) {
       const nbs = (r1.neighbours || []).map((nb, i) => { const pts = orthogonalize(nb.poly.map(([x, y]) => [x * I.w, y * I.h]), 12).P.map(([x, y]) => W(x, y)), hg = nb.floors > 0 ? Math.round(nb.floors * 3.2 * 10) / 10 : (+hb || 0) + 3;
         return { name: 'عمارة مجاورة ' + (i + 1) + (nb.floors ? ' (' + nb.floors + ' طوابق)' : ''), kind: 'neighbour', pts, ref: 'ground', hg, h: Math.max(0, Math.round((hg - (+hb || 0)) * 100) / 100), hAuto: true, ai: 1 }; });
       const wid = Math.max(...roofW.map(p => p[0])) - Math.min(...roofW.map(p => p[0])), dep = Math.max(...roofW.map(p => p[1])) - Math.min(...roofW.map(p => p[1])), odd = wid > 120 || dep > 120 || wid < 4 || dep < 4;
-      const out = { roof: roofW, objs, nbs, hp: r1.parapet_m, hb, mpp, cal, odd, size: [wid, dep], mppAI: mAI, basis, floors: r1.floors, notes: [r1.notes, r2.notes].filter(Boolean).join(' · ') }; setAna(out); setAnaBusy(''); return out;
+      const out = { roof: roofW, objs, nbs, hp: r1.parapet_m, hb, mpp, cal, odd, size: [wid, dep], mppAI: mAI, basis, floors: r1.floors, passes: NP, agree: r1.agree, notes: [r1.notes, r2.notes].filter(Boolean).join(' · ') }; setAna(out); setAnaBusy(''); return out;
     } catch (e) { setAnaBusy(''); setVmsg('🔬 ' + e.message); return { error: e.message }; } };
   /* 🛰 the satellite map at the project location → one image with an exact scale (from the map tiles), then the same AI analysis finds the roof, its objects
      and the neighbouring buildings; "neighbours only" keeps the user's drawing and just adds the buildings around, then the table goes to the least-shade spot */
@@ -293,7 +310,7 @@ export default function Roof({ ctl, part }) {
     setV({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(Wpx / (b[2] - b[0] + 8), Hpx / (b[3] - b[1] + 8)) }); setAna(null); setMode('pan'); if (ctl.lastC) setTimeout(() => goBest(), 600);
     setVmsg('✓ انرسم السطح من جديد مع ' + a.objs.length + ' جسم و' + a.nbs.length + ' عمارة مجاورة. راجع الأجسام بالـ 3D واسحب أي جسم لمكانه أو عدّل ارتفاعه.' + (a.cal ? '' : ' المقياس تقديري من الذكاء الاصطناعي: تأكد منه بـ "📏 مقياس الرسم" على ضلع معروف.')); };
   /* the assistant drives the site analysis through this (it runs here, where the map image and the AI analysis live); refreshed every render */
-  if (AZ) ctl.roofApi = { lat, lon, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a) };
+  if (AZ) ctl.roofApi = { lat, lon, npts: R.pts.length, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a), clear: () => commit(n => { n.pts = []; n.bld = []; n.trees = []; delete n.lay.shift; delete n.lay.pos; delete n.lay.loadPos; delete n.lay.roomPos; delete n.lay.dbPos; delete n.lay.invPos; n.lay.off = []; }) };
   const dlRuby = () => { const Yr = Y || (ctl.lastC ? ctl.roofLayout(R) : null), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toRuby(R, Yr && Yr.n ? Yr : null)], { type: 'text/plain' }));
     a.download = 'sanam-roof-' + ((ctl.f.pname || 'project').replace(/[^\w\u0600-\u06FF-]+/g, '_')) + '.rb'; a.click(); };
   const aiScan = async () => { if (!I) return setVmsg('ارفع صورة الموقع أول.'); setAiBusy(true); setVmsg('🤖 جاري المسح بالذكاء الاصطناعي…');

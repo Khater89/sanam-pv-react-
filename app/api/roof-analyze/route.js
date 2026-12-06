@@ -23,8 +23,9 @@ const SCHEMA = {
       height_m: { type: 'number' }, confidence: { type: 'number' } } } },
     notes: { type: 'string' } } } };
 
-const P_ROOF = (w, h, mpp) => `You are a careful photogrammetry assistant preparing a rooftop solar PV design in Jordan.
-The image (${w} x ${h} px) is a top-down view (Google Maps satellite screenshot, drone photo or plan). It may be blurry.
+const P_ROOF = (w, h, mpp, centre) => `You are a careful photogrammetry assistant preparing a rooftop solar PV design in Jordan.
+The image (${w} x ${h} px) is a top-down view (Google Maps satellite screenshot, drone photo or plan). It may be blurry.${centre ? `
+The site coordinates are at the EXACT CENTRE of this image (pixel ${Math.round(w / 2)}, ${Math.round(h / 2)}). The subject is the building whose roof contains that centre point, even if a bigger building is nearby.` : ''}
 1) Decide which building is the subject: normally the one in the middle of the image. Trace the OUTER edge of its flat roof (the parapet line) as a polygon in normalised image coordinates (0..1, origin top-left, x right, y down), clockwise, 4-12 vertices. Most Jordanian roofs are rectangles or L/U shapes with right angles: keep edges straight and corners square. Do not include balconies' shadows, the street or neighbouring roofs. Google views are often slightly oblique: a side wall (facade with rows of windows) may be visible next to the roof — it is NOT roof, exclude it. Ignore map pins, labels and logos drawn over the image.
 2) parapet_m: parapet height if you can judge it from its shadow or thickness, typically 0.8-1.2 m; 1.0 if unsure.
 3) mpp_estimate: metres per pixel of this image, from reference objects (cars ≈ 4.5 m, plastic water tanks ≈ 1.2 m diameter, street lanes ≈ 3.5 m, doors ≈ 0.9 m)${mpp ? `. The user calibrated about ${mpp.toFixed(4)} m/px; repeat it` : ''}. mpp_basis: which reference you used.
@@ -45,7 +46,7 @@ export async function POST(req) {
   if (!b.image || !/^data:image\//.test(b.image) || b.image.length > 6e6) return Response.json({ error: 'الصورة ناقصة أو كبيرة كثير' }, { status: 400 });
   try {
     const body = { model: process.env.OPENAI_MODEL || 'gpt-5.5',
-      input: [{ role: 'user', content: [{ type: 'input_text', text: step === 'roof' ? P_ROOF(b.w, b.h, b.mpp) : P_OBJ(b.w, b.h) }, { type: 'input_image', image_url: b.image, detail: 'high' }] }],
+      input: [{ role: 'user', content: [{ type: 'input_text', text: step === 'roof' ? P_ROOF(b.w, b.h, b.mpp, !!b.centre) : P_OBJ(b.w, b.h) }, { type: 'input_image', image_url: b.image, detail: 'high' }] }],
       text: { format: { type: 'json_schema', name: 'roof_' + step, strict: true, schema: SCHEMA[step] } }, reasoning: { effort: process.env.OPENAI_EFFORT || 'low' } };
     const call = bd => fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(bd) });
     let r = await call(body), j = await r.json();
