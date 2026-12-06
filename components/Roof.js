@@ -52,13 +52,13 @@ const polyIoU = (A, B) => { const xs = A.concat(B).map(p => p[0]), ys = A.concat
 const pickRoof = (rs, centre) => { let ok = rs.filter(r => r && r.found && r.roof && r.roof.length >= 3); if (centre) { const c = ok.filter(r => RF.inside(r.roof, 0.5, 0.5)); if (c.length) ok = c; } if (!ok.length) return rs.find(r => r && !r.error) || rs[0];
   const sc = ok.map(r => ok.reduce((a, q) => a + (q === r ? 0 : polyIoU(r.roof, q.roof)), 0)), k = sc.indexOf(Math.max(...sc)), med = a => { const v = a.filter(x => x > 0).sort((p, q) => p - q); return v.length ? v[Math.floor(v.length / 2)] : 0; };
   return Object.assign({}, ok[k], { mpp: med(ok.map(r => r.mpp)) || ok[k].mpp, agree: ok.length > 1 ? Math.round(sc[k] / (ok.length - 1) * 100) : 100, passes: ok.length }); };
-const mergeObjs = rs => { rs = rs.filter(r => r && !r.error && r.objects); if (rs.length < 2) return rs[0] || { objects: [], tank_px: 0, notes: '' }; const all = [];
+const mergeObjs = rs0 => { const rs = rs0.filter(r => r && !r.error && r.objects); if (!rs.length) return rs0.find(r => r && r.error) || { error: 'ما رجع ولا تحليل للأجسام' }; if (rs.length < 2) return rs[0]; /* every pass failed → an error, never an empty roof */ const all = [];
   rs.forEach((r, ri) => r.objects.forEach(o => all.push(Object.assign({ ri }, o)))); const used = new Set(), out = [];
   all.forEach((o, i) => { if (used.has(i)) return; const grp = [o]; used.add(i);
     all.forEach((q, j) => { if (used.has(j) || q.ri === o.ri || grp.some(g => g.ri === q.ri)) return; const d = Math.hypot(q.cx - o.cx, q.cy - o.cy), rr = Math.max(o.w, o.l, q.w, q.l) * 0.6; if (d <= rr) { grp.push(q); used.add(j); } });
     if (grp.length < Math.ceil(rs.length / 2) && !(grp.length === 1 && o.conf >= 0.75)) return; // seen by most passes (or one sure pass)
     const av = k => grp.reduce((a, g) => a + (+g[k] || 0), 0) / grp.length, kinds = {}; grp.forEach(g => { kinds[g.kind] = (kinds[g.kind] || 0) + 1; }); const kind = Object.keys(kinds).sort((a, b) => kinds[b] - kinds[a])[0];
-    out.push({ kind, name: (grp.find(g => g.kind === kind) || o).name, cx: av('cx'), cy: av('cy'), w: av('w'), l: av('l'), angle: av('angle'), h: av('h'), conf: Math.min(1, av('conf') * grp.length / rs.length + 0.1) }); });
+    out.push({ kind, name: (grp.find(g => g.kind === kind) || o).name, cx: av('cx'), cy: av('cy'), w: av('w'), l: av('l'), angle: Math.atan2(grp.reduce((a, g) => a + Math.sin((+g.angle || 0) * Math.PI / 90), 0), grp.reduce((a, g) => a + Math.cos((+g.angle || 0) * Math.PI / 90), 0)) * 90 / Math.PI, /* a box repeats every 180°: 1°, 179° and 0° average to ~0° */ h: av('h'), conf: Math.min(1, av('conf') * grp.length / rs.length + 0.1) }); });
   const tk = rs.map(r => +r.tank_px || 0).filter(x => x > 0).sort((a, b) => a - b);
   return { objects: out, tank_px: tk.length ? tk[Math.floor(tk.length / 2)] : 0, notes: rs.map(r => r.notes).filter(Boolean)[0] || '', passes: rs.length }; };
 
@@ -310,7 +310,7 @@ export default function Roof({ ctl, part }) {
     setV({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(Wpx / (b[2] - b[0] + 8), Hpx / (b[3] - b[1] + 8)) }); setAna(null); setMode('pan'); if (ctl.lastC) setTimeout(() => goBest(), 600);
     setVmsg('✓ انرسم السطح من جديد مع ' + a.objs.length + ' جسم و' + a.nbs.length + ' عمارة مجاورة. راجع الأجسام بالـ 3D واسحب أي جسم لمكانه أو عدّل ارتفاعه.' + (a.cal ? '' : ' المقياس تقديري من الذكاء الاصطناعي: تأكد منه بـ "📏 مقياس الرسم" على ضلع معروف.')); };
   /* the assistant drives the site analysis through this (it runs here, where the map image and the AI analysis live); refreshed every render */
-  if (AZ) ctl.roofApi = { lat, lon, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a), clear: () => commit(n => { n.pts = []; n.bld = []; n.trees = []; delete n.lay.shift; delete n.lay.pos; delete n.lay.loadPos; delete n.lay.roomPos; delete n.lay.dbPos; delete n.lay.invPos; n.lay.off = []; }) };
+  if (AZ) ctl.roofApi = { lat, lon, npts: R.pts.length, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a), clear: () => commit(n => { n.pts = []; n.bld = []; n.trees = []; delete n.lay.shift; delete n.lay.pos; delete n.lay.loadPos; delete n.lay.roomPos; delete n.lay.dbPos; delete n.lay.invPos; n.lay.off = []; }) };
   const dlRuby = () => { const Yr = Y || (ctl.lastC ? ctl.roofLayout(R) : null), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toRuby(R, Yr && Yr.n ? Yr : null)], { type: 'text/plain' }));
     a.download = 'sanam-roof-' + ((ctl.f.pname || 'project').replace(/[^\w\u0600-\u06FF-]+/g, '_')) + '.rb'; a.click(); };
   const aiScan = async () => { if (!I) return setVmsg('ارفع صورة الموقع أول.'); setAiBusy(true); setVmsg('🤖 جاري المسح بالذكاء الاصطناعي…');
