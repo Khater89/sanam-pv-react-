@@ -1,12 +1,13 @@
-// Two-pass roof analysis with OpenAI vision (Responses API, strict JSON schema):
+// Two-pass roof analysis with Claude vision (Messages API, JSON schema output):
 //   step "roof":    the whole site image → the main building's roof outline, parapet, an estimate of metres per pixel, neighbouring buildings
 //   step "objects": a crop of that roof only (enlarged) → every object on the roof as an oriented box with a type from a fixed list
-// Needs OPENAI_API_KEY (Railway → Variables). Optional OPENAI_MODEL (default gpt-5.5).
+// Needs ANTHROPIC_API_KEY (Railway → Variables). Optional ANTHROPIC_MODEL (default claude-opus-5-5) and ANTHROPIC_EFFORT (default low).
+import { ask, imageBlock, textOf, refusal, errMsg, NOKEY } from '@/lib/claude';
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 
 const KINDS = ['stair', 'stairTank', 'roomTank', 'tank', 'tankStand', 'heater', 'ac', 'room', 'laundry', 'dish', 'wall', 'vent', 'elev', 'opening', 'panels', 'other'];
-const pt = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 };
+const pt = { type: 'array', items: { type: 'number' }, description: '[x, y]' };
 const SCHEMA = {
   roof: { type: 'object', additionalProperties: false, required: ['found', 'roof', 'parapet_m', 'mpp_estimate', 'mpp_basis', 'floors_estimate', 'neighbours', 'notes'], properties: {
     found: { type: 'boolean' },
@@ -39,27 +40,21 @@ name_ar: short Arabic name (e.g. بيت درج، خزان مي، سخان شمس
 notes: one short Arabic sentence about anything uncertain.`;
 
 export async function POST(req) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return Response.json({ error: 'ما في مفتاح OpenAI على السيرفر: ضيف OPENAI_API_KEY بإعدادات Railway (Variables) وأعد النشر.' });
+  if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: NOKEY });
   let b; try { b = await req.json(); } catch (e) { return Response.json({ error: 'طلب غير صالح' }, { status: 400 }); }
-  const step = b.step === 'objects' ? 'objects' : 'roof';
-  if (!b.image || !/^data:image\//.test(b.image) || b.image.length > 6e6) return Response.json({ error: 'الصورة ناقصة أو كبيرة كثير' }, { status: 400 });
+  const step = b.step === 'objects' ? 'objects' : 'roof', img = imageBlock(b.image);
+  if (!img || b.image.length > 6e6) return Response.json({ error: 'الصورة ناقصة أو كبيرة كثير' }, { status: 400 });
   try {
-    const body = { model: process.env.OPENAI_MODEL || 'gpt-5.5',
-      input: [{ role: 'user', content: [{ type: 'input_text', text: step === 'roof' ? P_ROOF(b.w, b.h, b.mpp, !!b.centre) : P_OBJ(b.w, b.h) }, { type: 'input_image', image_url: b.image, detail: 'high' }] }],
-      text: { format: { type: 'json_schema', name: 'roof_' + step, strict: true, schema: SCHEMA[step] } }, reasoning: { effort: process.env.OPENAI_EFFORT || 'low' } };
-    const call = bd => fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(bd) });
-    let r = await call(body), j = await r.json();
-    if (!r.ok && /reasoning/i.test((j.error && j.error.message) || '')) { delete body.reasoning; r = await call(body); j = await r.json(); } // model without reasoning effort
-    if (!r.ok) return Response.json({ error: 'OpenAI ' + r.status + ': ' + ((j.error && j.error.message) || '').slice(0, 200) });
-    const txt = j.output_text || (j.output || []).flatMap(o => o.content || []).filter(c => c.type === 'output_text' || c.text).map(c => c.text).join('');
-    let out; try { out = JSON.parse(txt); } catch (e) { return Response.json({ error: 'رد غير مفهوم من الذكاء الاصطناعي' }); }
-    const c01 = v => Math.max(0, Math.min(1, +v || 0)), poly = a => (a || []).filter(p => Array.isArray(p)).map(p => [c01(p[0]), c01(p[1])]);
+    const r = await ask({ messages: [{ role: 'user', content: [img, { type: 'text', text: step === 'roof' ? P_ROOF(b.w, b.h, b.mpp, !!b.centre) : P_OBJ(b.w, b.h) }] }],
+      output_config: { effort: process.env.ANTHROPIC_EFFORT || 'low', format: { type: 'json_schema', schema: SCHEMA[step] } } });
+    if (refusal(r)) return Response.json({ error: refusal(r) });
+    let out; try { out = JSON.parse(textOf(r)); } catch (e) { return Response.json({ error: 'رد غير مفهوم من الذكاء الاصطناعي' }); }
+    const c01 = v => Math.max(0, Math.min(1, +v || 0)), poly = a => (a || []).filter(p => Array.isArray(p) && p.length >= 2).map(p => [c01(p[0]), c01(p[1])]);
     if (step === 'roof') return Response.json({ found: !!out.found, roof: poly(out.roof), parapet_m: Math.max(0, Math.min(3, +out.parapet_m || 0)), mpp: Math.max(0, Math.min(2, +out.mpp_estimate || 0)),
       mpp_basis: String(out.mpp_basis || '').slice(0, 160), floors: Math.max(0, Math.min(60, Math.round(+out.floors_estimate || 0))),
       neighbours: (out.neighbours || []).slice(0, 8).map(n => ({ poly: poly(n.poly), floors: Math.max(0, Math.min(60, Math.round(+n.floors || 0))), note: String(n.note || '').slice(0, 80) })).filter(n => n.poly.length >= 3),
       notes: String(out.notes || '').slice(0, 240) });
     return Response.json({ tank_px: Math.max(0, +out.tank_px || 0), objects: (out.objects || []).slice(0, 60).map(o => ({ kind: KINDS.includes(o.kind) ? o.kind : 'other', name: String(o.name_ar || '').slice(0, 40), cx: c01(o.cx), cy: c01(o.cy), w: c01(o.w), l: c01(o.l),
       angle: +o.angle_deg || 0, h: Math.max(0, Math.min(20, +o.height_m || 0)), conf: c01(o.confidence) })), notes: String(out.notes || '').slice(0, 240) });
-  } catch (e) { return Response.json({ error: 'ما قدرت أوصل لـ OpenAI: ' + e.message }); }
+  } catch (e) { return Response.json({ error: errMsg(e) }); }
 }
