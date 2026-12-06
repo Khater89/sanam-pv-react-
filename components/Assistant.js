@@ -14,15 +14,18 @@ export default function Assistant({ ctl }) {
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [msgs, busy, open]);
   const add = m => setMsgs(x => x.concat([m]));
   const post = body => fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const send = async text => { text = (text || '').trim(); if (!text || busy) return; setQ(''); stop.current = false; add({ r: 'u', t: text });
+  const busyR = useRef(false), [eng, setEng] = useState({ on: false, st: '' }), engRef = useRef(null);
+  /* one chat turn with the assistant (from the panel, or handed over by the Engineer): returns the assistant's own words */
+  const send = async (text, from) => { text = (text || '').trim(); if (!text || busyR.current) return null; busyR.current = true; if (!from) setQ(''); stop.current = false; add({ r: 'u', t: (from ? '👷 المهندس: ' : '') + text });
+    const said = [];
     let ctx = ''; try { ctx = JSON.stringify({ state: state(ctl), issues: issues(ctl) }); } catch (e) { }
     let input = [{ role: 'user', content: text + (ctx ? '\n\n[current project snapshot, JSON]\n' + ctx.slice(0, 12000) : '') }];
     try { for (let round = 0; round < 24 && !stop.current; round++) { setBusy(round ? 'بشتغل على التصميم…' : 'بفكّر…');
         let j = await post({ input, prev: prev.current, tools: TOOLS });
         if (j.error && prev.current && /previous|not found/i.test(j.error)) { prev.current = null; j = await post({ input, tools: TOOLS }); } // the old chat expired on the server: start a fresh one
         if (stop.current) break; // stopped while waiting: don't run what came back
-        if (j.error) { add({ r: 'e', t: j.error }); break; }
-        prev.current = j.id; if (j.text) add({ r: 'a', t: j.text });
+        if (j.error) { add({ r: 'e', t: j.error }); said.push('error: ' + j.error); break; }
+        prev.current = j.id; if (j.text) { add({ r: 'a', t: j.text }); said.push(j.text); }
         if (!j.calls || !j.calls.length) break;
         input = [];
         for (const c of j.calls) { if (stop.current) break; let a = {}; try { a = JSON.parse(c.args || '{}'); } catch (e) { }
@@ -30,11 +33,36 @@ export default function Assistant({ ctl }) {
           add({ r: 't', t: (LBL[c.name] || c.name) + (c.name === 'run' || c.name === 'roof_layout' ? ' · ' + a.action : c.name === 'go_tab' ? ' ' + a.tab : '') + (res && res.error ? ' ✗ ' + res.error : '') });
           let s = ''; try { s = JSON.stringify(res); } catch (e) { s = '{"error":"result not serialisable"}'; }
           input.push({ type: 'function_call_output', call_id: c.call_id, output: s.slice(0, 20000) }); } } }
-    catch (e) { add({ r: 'e', t: 'صار خطأ: ' + e.message }); }
-    setBusy(''); ctl.emit && ctl.emit(); };
-  if (!open) return <button className="ai-fab" onClick={() => setOpen(true)} title="المساعد الذكي للتصميم">🤖 المساعد</button>;
+    catch (e) { add({ r: 'e', t: 'صار خطأ: ' + e.message }); said.push('error: ' + e.message); }
+    if (stop.current) said.push('(stopped by the user)');
+    busyR.current = false; setBusy(''); ctl.emit && ctl.emit(); return said.join('\n\n'); };
+
+  /* 🔗 the Engineer link: this tab runs the Engineer's tool calls (from /api/engineer) on the open project, and shows them here */
+  const engRun = async c => { const a = c.args || {};
+    if (c.name === 'tool_status') return { connected: true, project: ctl.f.pname, page: ctl.page, assistant_busy: busyR.current };
+    if (c.name === 'ask_assistant') { if (busyR.current) return { error: 'the design assistant is busy with another request; try again in a minute' }; setOpen(true); const t = await send(String(a.message || ''), 'eng'); return t == null ? { error: 'not run' } : { answer: t, state: state(ctl) }; }
+    add({ r: 't', t: '👷 ' + (LBL[c.name] || c.name) + (a.action ? ' · ' + a.action : '') });
+    try { const r = await runTool(ctl, c.name, a); ctl.emit && ctl.emit(); return r; } catch (e) { return { error: e.message }; } };
+  const engLoop = async key => { const me = { tab: 't' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36), ac: new AbortController() }; if (engRef.current) engRef.current.ac.abort(); engRef.current = me;
+    const H = { Authorization: 'Bearer ' + key }, live = () => engRef.current === me, U = '/api/engineer/bridge?tab=' + me.tab;
+    let first = true;
+    while (live()) { let j; try { const r = await fetch(U + (first ? '&claim=1' : ''), { headers: H, cache: 'no-store', signal: me.ac.signal }); j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); first = false;
+        if (!live()) break; if (j.replaced) { engRef.current = null; setEng({ on: false, st: 'انربط بتاب ثانية' }); break; } setEng({ on: true, st: '' }); }
+      catch (e) { if (!live()) break; if (/unauthorized|ENGINEER_TOKEN/.test(e.message)) { engRef.current = null; setEng({ on: false, st: e.message === 'unauthorized' ? 'المفتاح غلط' : 'ENGINEER_TOKEN مش مضاف على Railway' }); break; } setEng({ on: true, st: 'بحاول أوصل…' }); await new Promise(r => setTimeout(r, 4000)); continue; }
+      for (const c of j.calls || []) { if (!live()) break; let res; try { res = await engRun(c); } catch (e) { res = { error: e.message }; } let s; try { s = JSON.parse(JSON.stringify(res)); } catch (e) { s = { error: 'result not serialisable' }; }
+        await fetch(U, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, result: s }) }).catch(() => { }); } } };
+  const engToggle = () => { if (eng.on) { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; setEng({ on: false, st: '' }); try { localStorage.removeItem('sanam:engOn'); } catch (e) { } return; }
+    let k = ''; try { k = localStorage.getItem('sanam:engKey') || ''; } catch (e) { }
+    if (!k) { k = (window.prompt('مفتاح ربط المهندس (ENGINEER_TOKEN من Railway):') || '').trim(); if (!k) return; try { localStorage.setItem('sanam:engKey', k); } catch (e) { } }
+    try { localStorage.setItem('sanam:engOn', '1'); } catch (e) { } setEng({ on: true, st: 'بحاول أوصل…' }); add({ r: 't', t: '🔗 المهندس صار مربوط: أي طلب منه بيشتغل هون على المشروع المفتوح' }); engLoop(k); };
+  useEffect(() => { let k = '', on = false; try { k = localStorage.getItem('sanam:engKey') || ''; on = localStorage.getItem('sanam:engOn') === '1'; } catch (e) { }
+    if (k && on) { setEng({ on: true, st: '' }); engLoop(k); } return () => { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; }; }, [ctl]); // stays linked after a reload
+  useEffect(() => { if (eng.st === 'المفتاح غلط') { try { localStorage.removeItem('sanam:engKey'); localStorage.removeItem('sanam:engOn'); } catch (e) { } } }, [eng.st]);
+  const engBtn = <button className={'sm' + (eng.on ? ' ai-eng-on' : '')} onClick={engToggle} title={eng.on ? 'المهندس مربوط: اضغط لفصله' : 'اربط موظف المهندس (Claude) بهالأداة'}>{eng.on ? '🔗 المهندس مربوط' : '🔗 ربط المهندس'}{eng.st ? ' · ' + eng.st : ''}</button>;
+
+  if (!open) return <button className="ai-fab" onClick={() => setOpen(true)} title="المساعد الذكي للتصميم">🤖 المساعد{eng.on ? ' · 🔗' : ''}</button>;
   return <div className="ai-pan" role="dialog" aria-label="المساعد الذكي">
-    <div className="ai-hd"><b>🤖 مساعد التصميم</b><span className="ai-sp" />
+    <div className="ai-hd"><b>🤖 مساعد التصميم</b><span className="ai-sp" />{engBtn}
       <button className="sm" onClick={() => { prev.current = null; setMsgs([]); }} title="محادثة جديدة">↺ جديد</button><button className="sm" onClick={() => setOpen(false)}>✕</button></div>
     <div className="ai-msgs" ref={box}>
       {!msgs.length && <div className="ai-hi">اطلب مني أصمّم النظام (مثلاً: «منفصل بالرصيفة، سطح 20 × 12 m عليه بيت درج وخزانين، استهلاك 600 ك.و.س بالشهر»)، أو أفحص الأخطاء وأصلّحها، أو أشرحلك أي رقم. بشتغل على المشروع المفتوح، وكل تغيير بتقدر ترجعه بـ «↶ تراجع».

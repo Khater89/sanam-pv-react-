@@ -31,3 +31,13 @@ npm run dev        # http://localhost:3000
 
 ## Supabase Auth
 بعد ما تاخد رابط Railway، ضيفه بـ Supabase ← Authentication ← URL Configuration ← Site URL / Redirect URLs.
+
+## 🔗 Engineer link (AI employee → design tool)
+
+The "Engineer" employee (a Claude project) reaches the tool through an MCP server at `/api/engineer`.
+
+1. Railway → Variables: `ENGINEER_TOKEN` = a random string, 16+ characters.
+2. Claude → the employee's project → Settings → Connectors → Add custom connector → URL `https://<site>/api/engineer?key=<ENGINEER_TOKEN>`.
+3. Open the tool in the browser → 🤖 assistant → «🔗 ربط المهندس» → paste the same token once.
+
+Tools: `tool_status`, `ask_assistant` (hands a whole request to the built-in assistant) and every assistant tool (`get_state`, `check_errors`, `set_location`, `draw_roof`, `run`, …). They run on the project open in that tab, so the tab must stay open. The queue lives in the server process (one replica).

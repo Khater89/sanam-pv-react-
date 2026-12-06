@@ -358,3 +358,4 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 @layer components{@media print{body.print-quote .page{display:none!important}body.print-quote #p9{display:block!important;padding:0!important}body.print-quote .wo>*:not(.page){display:none!important}
  body.print-quote .quote-doc{border:0!important;padding:0!important}body.print-quote .q-tbl tr{break-inside:avoid}
  .q-sec td,.q-tot th,.q-st td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}
+.ai-hd .sm.ai-eng-on{background:#16a34a}
