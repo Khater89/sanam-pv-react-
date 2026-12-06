@@ -43,17 +43,20 @@ export default function Assistant({ ctl }) {
     if (c.name === 'ask_assistant') { if (busyR.current) return { error: 'the design assistant is busy with another request; try again in a minute' }; setOpen(true); const t = await send(String(a.message || ''), 'eng'); return t == null ? { error: 'not run' } : { answer: t, state: state(ctl) }; }
     add({ r: 't', t: '👷 ' + (LBL[c.name] || c.name) + (a.action ? ' · ' + a.action : '') });
     try { const r = await runTool(ctl, c.name, a); ctl.emit && ctl.emit(); return r; } catch (e) { return { error: e.message }; } };
-  const engLoop = async key => { const me = {}; engRef.current = me; const H = { Authorization: 'Bearer ' + key };
-    while (engRef.current === me) { let j; try { const r = await fetch('/api/engineer/bridge', { headers: H, cache: 'no-store' }); j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); setEng({ on: true, st: '' }); }
-      catch (e) { if (engRef.current !== me) break; if (/unauthorized|ENGINEER_TOKEN/.test(e.message)) { engRef.current = null; setEng({ on: false, st: e.message === 'unauthorized' ? 'المفتاح غلط' : 'ENGINEER_TOKEN مش مضاف على Railway' }); break; } setEng({ on: true, st: 'بحاول أوصل…' }); await new Promise(r => setTimeout(r, 4000)); continue; }
-      for (const c of j.calls || []) { if (engRef.current !== me) break; let res; try { res = await engRun(c); } catch (e) { res = { error: e.message }; } let s; try { s = JSON.parse(JSON.stringify(res)); } catch (e) { s = { error: 'result not serialisable' }; }
-        await fetch('/api/engineer/bridge', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, result: s }) }).catch(() => { }); } } };
-  const engToggle = () => { if (eng.on) { engRef.current = null; setEng({ on: false, st: '' }); try { localStorage.removeItem('sanam:engOn'); } catch (e) { } return; }
+  const engLoop = async key => { const me = { tab: 't' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36), ac: new AbortController() }; if (engRef.current) engRef.current.ac.abort(); engRef.current = me;
+    const H = { Authorization: 'Bearer ' + key }, live = () => engRef.current === me, U = '/api/engineer/bridge?tab=' + me.tab;
+    let first = true;
+    while (live()) { let j; try { const r = await fetch(U + (first ? '&claim=1' : ''), { headers: H, cache: 'no-store', signal: me.ac.signal }); j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); first = false;
+        if (!live()) break; if (j.replaced) { engRef.current = null; setEng({ on: false, st: 'انربط بتاب ثانية' }); break; } setEng({ on: true, st: '' }); }
+      catch (e) { if (!live()) break; if (/unauthorized|ENGINEER_TOKEN/.test(e.message)) { engRef.current = null; setEng({ on: false, st: e.message === 'unauthorized' ? 'المفتاح غلط' : 'ENGINEER_TOKEN مش مضاف على Railway' }); break; } setEng({ on: true, st: 'بحاول أوصل…' }); await new Promise(r => setTimeout(r, 4000)); continue; }
+      for (const c of j.calls || []) { if (!live()) break; let res; try { res = await engRun(c); } catch (e) { res = { error: e.message }; } let s; try { s = JSON.parse(JSON.stringify(res)); } catch (e) { s = { error: 'result not serialisable' }; }
+        await fetch(U, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, result: s }) }).catch(() => { }); } } };
+  const engToggle = () => { if (eng.on) { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; setEng({ on: false, st: '' }); try { localStorage.removeItem('sanam:engOn'); } catch (e) { } return; }
     let k = ''; try { k = localStorage.getItem('sanam:engKey') || ''; } catch (e) { }
     if (!k) { k = (window.prompt('مفتاح ربط المهندس (ENGINEER_TOKEN من Railway):') || '').trim(); if (!k) return; try { localStorage.setItem('sanam:engKey', k); } catch (e) { } }
     try { localStorage.setItem('sanam:engOn', '1'); } catch (e) { } setEng({ on: true, st: 'بحاول أوصل…' }); add({ r: 't', t: '🔗 المهندس صار مربوط: أي طلب منه بيشتغل هون على المشروع المفتوح' }); engLoop(k); };
   useEffect(() => { let k = '', on = false; try { k = localStorage.getItem('sanam:engKey') || ''; on = localStorage.getItem('sanam:engOn') === '1'; } catch (e) { }
-    if (k && on) { setEng({ on: true, st: '' }); engLoop(k); } return () => { engRef.current = null; }; }, [ctl]); // stays linked after a reload
+    if (k && on) { setEng({ on: true, st: '' }); engLoop(k); } return () => { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; }; }, [ctl]); // stays linked after a reload
   useEffect(() => { if (eng.st === 'المفتاح غلط') { try { localStorage.removeItem('sanam:engKey'); localStorage.removeItem('sanam:engOn'); } catch (e) { } } }, [eng.st]);
   const engBtn = <button className={'sm' + (eng.on ? ' ai-eng-on' : '')} onClick={engToggle} title={eng.on ? 'المهندس مربوط: اضغط لفصله' : 'اربط موظف المهندس (Claude) بهالأداة'}>{eng.on ? '🔗 المهندس مربوط' : '🔗 ربط المهندس'}{eng.st ? ' · ' + eng.st : ''}</button>;
 
