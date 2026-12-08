@@ -1,0 +1,21 @@
+// Asks for the tool's password (APP_PASSWORD) before any page or API opens.
+// Left open: the login page itself, the Railway healthcheck /api/health, static files, and /api/engineer (the MCP endpoint and its browser bridge), which already
+// check ENGINEER_TOKEN, so the sanam-team Engineer and Claude's MCP connector keep working without the password.
+import { NextResponse } from 'next/server';
+import { COOKIE, password, sessionValue, same } from '@/lib/auth';
+
+export async function proxy(req) {
+  const pw = password();
+  if (!pw) return NextResponse.next();
+  const { pathname, search } = req.nextUrl;
+  if (pathname === '/login' || pathname === '/api/login' || pathname === '/api/health' || pathname === '/api/engineer' || pathname.startsWith('/api/engineer/')) return NextResponse.next();
+  if (same(req.cookies.get(COOKIE)?.value, await sessionValue(pw))) return NextResponse.next();
+  if (pathname.startsWith('/api/')) return Response.json({ error: 'login required' }, { status: 401 });
+  const u = new URL('/login', req.url);
+  if (pathname !== '/') u.searchParams.set('next', pathname + search);
+  return NextResponse.redirect(u);
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|logo\\.png).*)'],
+};
