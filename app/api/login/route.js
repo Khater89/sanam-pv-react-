@@ -4,8 +4,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : '/');
-const go = (req, path) => new Response(null, { status: 303, headers: { Location: new URL(path, req.url).toString() } });
-const secure = req => new URL(req.url).protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
+// Relative Location: behind Railway's proxy req.url says localhost, so an absolute URL would send the browser there.
+const go = (req, path) => new Response(null, { status: 303, headers: { Location: path } });
+const secure = req => req.headers.get('x-forwarded-proto') === 'https' || new URL(req.url).protocol === 'https:';
 
 export async function POST(req) {
   const f = await req.formData().catch(() => null);

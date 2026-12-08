@@ -11,7 +11,10 @@ export async function proxy(req) {
   if (pathname === '/login' || pathname === '/api/login' || pathname === '/api/health' || pathname === '/api/engineer' || pathname.startsWith('/api/engineer/')) return NextResponse.next();
   if (same(req.cookies.get(COOKIE)?.value, await sessionValue(pw))) return NextResponse.next();
   if (pathname.startsWith('/api/')) return Response.json({ error: 'login required' }, { status: 401 });
-  const u = new URL('/login', req.url);
+  // Build the address from the host the browser asked for: behind Railway's proxy req.url says localhost.
+  const h = req.headers, host = (h.get('x-forwarded-host') || h.get('host') || '').split(',')[0].trim();
+  const proto = (h.get('x-forwarded-proto') || req.nextUrl.protocol.replace(':', '')).split(',')[0].trim();
+  const u = new URL('/login', host ? proto + '://' + host : req.url);
   if (pathname !== '/') u.searchParams.set('next', pathname + search);
   return NextResponse.redirect(u);
 }
