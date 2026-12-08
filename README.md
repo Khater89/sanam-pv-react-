@@ -41,3 +41,8 @@ The "Engineer" employee (a Claude project) reaches the tool through an MCP serve
 3. Open the tool in the browser → 🤖 assistant → «🔗 ربط المهندس» → paste the same token once.
 
 Tools: `tool_status`, `ask_assistant` (hands a whole request to the built-in assistant) and every assistant tool (`get_state`, `check_errors`, `set_location`, `draw_roof`, `run`, …). They run on the project open in that tab, so the tab must stay open. The queue lives in the server process (one replica).
+
+## Password
+
+The whole tool asks for a password when the Railway variable `APP_PASSWORD` is set (Railway → sanam-pv → Variables). Leave it empty to keep the tool open. Changing it logs everyone out; a login lasts 30 days on that browser. Log out at `/api/login?out=1`.
+`/api/engineer` (the MCP endpoint and its browser bridge) stays outside the password and keeps using `ENGINEER_TOKEN`.
