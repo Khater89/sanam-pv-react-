@@ -1,5 +1,5 @@
 // Checks the password typed on /login and sets the login cookie (POST), or logs out (GET ?out=1 or DELETE).
-import { COOKIE, MAX_AGE, password, sessionValue, same } from '@/lib/auth';
+import { COOKIE, password, sessionValue, same } from '@/lib/auth';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ export async function POST(req) {
     return go(req, '/login?e=1' + (next !== '/' ? '&next=' + encodeURIComponent(next) : ''));
   }
   const r = go(req, next);
-  r.headers.append('Set-Cookie', `${COOKIE}=${await sessionValue(pw)}; Path=/; Max-Age=${MAX_AGE}; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}`);
+  r.headers.append('Set-Cookie', `${COOKIE}=${await sessionValue(pw)}; Path=/; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}`);
   return r;
 }
 
