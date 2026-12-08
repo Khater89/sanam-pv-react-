@@ -20,10 +20,10 @@ function BasisLine({ ctl }) { if (ctl.isOff() && ctl.f.dBasis === 'draw') return
     kwp = x => P ? fmt(Math.floor(J.ampLimitKW(x) * J.SIZING.dcacMax[x] * 1000 / P + 1e-9) * P / 1000, 2) : fmt(J.ampLimitKW(x) * J.SIZING.dcacMax[x], 1);
   return <div className="rf-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}><b>أساس التصميم:</b>
     <button className={'b sm' + (b === 'cons' ? ' pri' : '')} onClick={() => ctl.setBasis('cons')}>🧾 حسب استهلاك العميل</button>
-    <button className={'b sm' + (b === 'max' && ph === '1ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '1ph')}>📈 أكبر قدرة سنغل فيز: 3.6 kW · {kwp('1ph')} kWp</button>
+    <button className={'b sm' + (b === 'max' && ph === '1ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '1ph')}>📈 أكبر قدرة سنغل فيز: 3.68 kW · {kwp('1ph')} kWp</button>
     <button className={'b sm' + (b === 'max' && ph === '3ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '3ph')}>📈 أكبر قدرة 3 فاز: 10 kW · {kwp('3ph')} kWp</button>
     {b === 'kwp' && <div className="info" style={{ width: '100%' }}>التصميم على الحجم اللي كتبته ({fmt(ctl.kwpNow(), 2)} kWp): الفاتورة الشهرية صارت {fmt(+ctl.f.b0 || 0, 0)} ك.و.س عشان الهيئة تسمح فيه. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : ''}</div>}
-    {b === 'max' && <div className="info" style={{ width: '100%' }}>التصميم على أكبر قدرة بتسمح فيها الهيئة للمنزلي ({ph === '1ph' ? 'سنغل فيز 3.6 kW' : '3 فاز 10 kW'} AC). الفواتير صارت {fmt(ctl.maxBill(ph), 0)} ك.و.س/شهر (القدرة × 150 ك.و.س/ك.و)، والرسمة والمحاكاة عليها. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : 'لما تدخل فواتير العميل، التصميم بيرجع على استهلاكه.'}</div>}</div>; }
+    {b === 'max' && <div className="info" style={{ width: '100%' }}>التصميم على أكبر قدرة بتسمح فيها الهيئة للمنزلي ({ph === '1ph' ? 'سنغل فيز 3.68 kW' : '3 فاز 10 kW'} AC). الفواتير صارت {fmt(ctl.maxBill(ph), 0)} ك.و.س/شهر (القدرة × 150 ك.و.س/ك.و)، والرسمة والمحاكاة عليها. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : 'لما تدخل فواتير العميل، التصميم بيرجع على استهلاكه.'}</div>}</div>; }
 function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwpNow() * 100) / 100) : '', [kw, setKw] = useState(cur), [msg, setMsg] = useState(''), [dirty, setDirty] = useState(false);
   useEffect(() => { if (!dirty) setKw(cur); }, [cur]); // eslint-disable-line
   const go = () => { setMsg(ctl.designKWp(kw).msg); setDirty(false); const k = ctl.kwpNow(); if (k) setKw(String(Math.round(k * 100) / 100)); };
@@ -109,10 +109,11 @@ export function PLoads({ ctl }) {
       {!off && <div className="card"><h2>آلية الربط والتعرفة</h2>
         <Sel ctl={ctl} id="mech" label="آلية الربط" options={[['netOn', 'صافي القيمة — نفس الموقع'], ['zero', 'التصدير الصفري'], ['sellAll', 'تصدير الكل واستجرار الكل'], ['netOff', 'صافي القيمة — خارج الموقع (≥30 ك.و)']]} />
         {ctl.mechMsg && <div className="info">ℹ {ctl.mechMsg}</div>}
+        <details className="mrules" open><summary><b>قواعد الهيئة لهالطريقة</b></summary><table><tbody>{J.mechRules(ctl.f.mech || 'netOn', ctl.f.sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>
         <Sel ctl={ctl} id="sector" label="فئة التعرفة" options={TARIFFS} />
         {!ctl.isOff() && ctl.f.sector && ctl.f.sector.indexOf('dom_') === 0 && <>
-          <label>اشتراك البيت (الطور) — بيتحدد تلقائياً من الاستهلاك</label>
-          <div className={'phase-pill ' + (ctl.subPh() === '1ph' ? 'ph1' : 'ph3')}>{ctl.subPh() === '1ph' ? 'سنغل فيز · حد 3.6 kW · الألواح = الانفيرتر × 1.5' : '3 فاز · حد 10 kW · الألواح = الانفيرتر × 1.2'}</div>
+          <Sel ctl={ctl} id="sPh" label="اشتراك البيت (الطور)" options={[['auto', 'تلقائي حسب الحجم (سنغل لأقل من 4 kW، 3 فاز من 4 kW)'], ['3ph', 'العميل طالب 3 فاز'], ['1ph', 'العميل طالب سنغل فيز']]} />
+          <div className={'phase-pill ' + (ctl.subPh() === '1ph' ? 'ph1' : 'ph3')}>{ctl.subPh() === '1ph' ? 'سنغل فيز · حد 3.68 kW · الألواح = الانفيرتر × 1.5' : '3 فاز · حد 10 kW · الألواح = الانفيرتر × 1.2'}</div>
           <div className="info" dangerouslySetInnerHTML={{ __html: ctl.phInfo() }} />
         </>}
         <Sel ctl={ctl} id="regime" label="القوانين المطبّقة بالحسابات" options={[['reg58', 'النافذة: نظام 58/2024 + تعرفة الهيئة الحالية'], ['draft26', 'سيناريو: مسودة أيلول 2026 (غير نافذة)']]} />
