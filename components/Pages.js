@@ -109,9 +109,10 @@ export function PLoads({ ctl }) {
       {!off && <div className="card"><h2>آلية الربط والتعرفة</h2>
         <Sel ctl={ctl} id="mech" label="آلية الربط" options={[['netOn', 'صافي القيمة — نفس الموقع'], ['zero', 'التصدير الصفري'], ['sellAll', 'تصدير الكل واستجرار الكل'], ['netOff', 'صافي القيمة — خارج الموقع (≥30 ك.و)']]} />
         {ctl.mechMsg && <div className="info">ℹ {ctl.mechMsg}</div>}
+        <details className="mrules" open><summary><b>قواعد الهيئة لهالطريقة</b></summary><table><tbody>{J.mechRules(ctl.f.mech || 'netOn', ctl.f.sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>
         <Sel ctl={ctl} id="sector" label="فئة التعرفة" options={TARIFFS} />
         {!ctl.isOff() && ctl.f.sector && ctl.f.sector.indexOf('dom_') === 0 && <>
-          <label>اشتراك البيت (الطور) — بيتحدد تلقائياً من الاستهلاك</label>
+          <Sel ctl={ctl} id="sPh" label="اشتراك البيت (الطور)" options={[['auto', 'تلقائي حسب الحجم (سنغل لأقل من 4 kW، 3 فاز من 4 kW)'], ['3ph', 'العميل طالب 3 فاز'], ['1ph', 'العميل طالب سنغل فيز']]} />
           <div className={'phase-pill ' + (ctl.subPh() === '1ph' ? 'ph1' : 'ph3')}>{ctl.subPh() === '1ph' ? 'سنغل فيز · حد 3.68 kW · الألواح = الانفيرتر × 1.5' : '3 فاز · حد 10 kW · الألواح = الانفيرتر × 1.2'}</div>
           <div className="info" dangerouslySetInnerHTML={{ __html: ctl.phInfo() }} />
         </>}
