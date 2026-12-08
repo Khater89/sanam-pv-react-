@@ -44,5 +44,5 @@ Tools: `tool_status`, `ask_assistant` (hands a whole request to the built-in ass
 
 ## Password
 
-The whole tool asks for a password when the Railway variable `APP_PASSWORD` is set (Railway → sanam-pv → Variables). Leave it empty to keep the tool open. Changing it logs everyone out; a login lasts 30 days on that browser. Log out at `/api/login?out=1`.
+The whole tool asks for a password when the Railway variable `APP_PASSWORD` is set (Railway → sanam-pv → Variables). Leave it empty to keep the tool open. Changing it logs everyone out. A login lasts until the browser is closed, and at most 12 hours. Log out at `/api/login?out=1`.
 `/api/engineer` (the MCP endpoint and its browser bridge) stays outside the password and keeps using `ENGINEER_TOKEN`.
