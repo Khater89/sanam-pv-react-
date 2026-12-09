@@ -261,7 +261,7 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   const h = rm.h, c = rm.c, wall = new THREE.MeshStandardMaterial({ color: '#fde68a', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   box(c, yb, rm.w, 0.06, rm.l, '#a8a29e'); const wb = box(c, yb, rm.w, h, rm.l, wall); const eg = new THREE.LineSegments(new THREE.EdgesGeometry(wb.geometry), new THREE.LineBasicMaterial({ color: '#b45309' })); eg.position.copy(wb.position); eg.rotation.y = a; root.add(eg);
   wb.userData.drag = 'eroom'; const out = { room: wb, roomEdge: eg, roomC: c, roomY: yb };
-  tag('⚡ غرفة الكهرباء ' + rm.w + '×' + rm.l + ' m' + (G.gr ? '' : ' · ' + FL(G.rF)), c, G.gr ? yb + h + 1.7 : 1.6, 0.9);
+  tag('⚡ غرفة الكهرباء ' + rm.w + '×' + rm.l + ' m' + (G.gr ? '' : ' · ' + (G.onRoof ? 'على السطح' : FL(G.rF))), c, G.gr || G.onRoof ? yb + h + 1.7 : 1.6, 0.9);
   // equipment: inverters on the back wall, DC and AC boards on the side wall, batteries on the floor by the front wall, earth bar
   const inRoom = el.mode === 'room', nI = Math.min(4, el.nInv), invP = [];
   if (inRoom) for (let k = 0; k < nI; k++) { const p = at(c, -rm.w / 2 + 0.55 + k * Math.min(0.8, (rm.w - 1.1) / Math.max(1, nI - 1) || 0), rm.l / 2 - 0.2); invP.push(p); box(p, yb + 0.9, 0.5, 0.7, 0.22, '#f8fafc'); box(p, yb + 1.35, 0.3, 0.08, 0.23, '#0ea5e9'); }
@@ -273,26 +273,32 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
     tag('بطاريات × ' + el.nBat, at(c, -rm.w / 4, -rm.l / 2 + 0.35), yb + 1.35, 0.45);
     if (invP.length && el.bat) { const p0 = at(c, -rm.w / 2 + 0.4, -rm.l / 2 + 0.35); wire([v3(p0, yb + 1.05), v3(p0, yb + 2.3), v3(invP[0], yb + 2.3), v3(invP[0], yb + 1.6)], '#f97316', 0.025); } }
   // earth rod outside the room, next to its side wall
-  const rod = at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yg - 0.6)); root.add(m); const pit = box(rod, yg - 0.02, 0.4, 0.06, 0.4, '#57534e'); pit.userData.noPick = 1; }
-  const ew = at(c, rm.w / 2 + 0.05, -1.0); wire([v3(ebar, yb + 0.43), v3(ew, yb + 0.43), v3(ew, yg + 0.05), v3(rod, yg + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yg + 0.6, 0.4);
+  const rod = G.onRoof ? G.drop : at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yg - 0.6)); root.add(m); const pit = box(rod, yg - 0.02, 0.4, 0.06, 0.4, '#57534e'); pit.userData.noPick = 1; }
+  const ew = at(c, rm.w / 2 + 0.05, -1.0); wire(G.onRoof ? [v3(ebar, yb + 0.43), v3(ew, yb + 0.43), v3(ew, yb + 0.08)].concat(path(ew, rod).slice(1).map(q => v3(q, yb + 0.08))).concat([v3(rod, yg + 0.05)]) : [v3(ebar, yb + 0.43), v3(ew, yb + 0.43), v3(ew, yg + 0.05), v3(rod, yg + 0.05)], '#16a34a', 0.02); tag('قضيب تأريض ≤ 10 Ω', rod, yg + 0.6, 0.4);
   // loads: the main distribution board
   const Lp = G.loads, lb = box(Lp, yl + 0.9, 0.6, 0.9, 0.22, '#f97316', a); lb.userData.drag = 'load'; out.load = lb; out.loadC = Lp; out.loadY = yl; box(Lp, yl, 0.08, 0.9, 0.08, '#78716c', a);
   if (G.lF > 0) box(Lp, yl - 0.03, 1.6, 0.04, 1.2, '#d6d3d1', a); if (G.gr && G.lF > 0) { const col = box(Lp, yg, 0.25, yl - yg - 0.03, 0.25, '#a8a29e', a); col.userData.noPick = 1; } // ground mount: the loads' building is not drawn, a post marks the floor height // a patch of that floor's slab under the board
   tag('📍 الأحمال · اللوحة الرئيسية · ' + FL(G.lF), Lp, G.gr ? yl + 3.2 : Math.max(yl + 2.6, 1.6 + (G.lF === G.rF ? 1.4 : 0)), 0.7);
   // DC: strings → cable drop (on the roof) → down the wall → room; with the inverter on the roof the DC stays up there and the AC comes down instead
   const yR = G.gr ? 0.06 : 0.12, yC = yb + Math.min(2.4, h - 0.2), yCL = yl + Math.min(2.4, h - 0.2), D = G.drop, src = inRoom ? D : (el.inv || D), dcCol = '#dc2626', acCol = '#2563eb';
-  (el.routes || []).slice(0, 40).forEach(p => wire(path(p, src).map(q => v3(q, yR)), dcCol, 0.018));
+  /* the string cables, each its own pair (thin), to their combiner box or straight to the inverter side; the combiner boxes and their main DC pairs (thicker, one pair per MPPT) */
+  const top = !!G.onRoof, dst = top && inRoom ? at(c, rm.w / 2 - 0.15, 0) : src, rW = n => Math.min(0.09, 0.016 + 0.006 * Math.sqrt(n)), CB = el.cb;
+  (el.routes || []).slice(0, CB ? 400 : 60).forEach((p, k) => { const b = CB && CB.of[k] != null ? CB.boxes[CB.of[k]] : null; wire(path(p, b ? b.c : dst).map(q => v3(q, yR)), dcCol, 0.014); });
+  if (CB) CB.boxes.forEach(b => { box(b.c, yR, 0.6, 0.5, 0.25, '#e2e8f0'); box(at(b.c, 0, 0.13), yR + 0.3, 0.2, 0.08, 0.02, '#dc2626'); const mp = path(b.c, dst).map(q => v3(q, yR + 0.25)); wire(mp, dcCol, rW(b.outs * 2));
+    tag('📦 ' + b.id + ' · ' + b.n + ' string ← ' + b.outs * 2 + ' خط ' + (CB.sec || ''), b.c, yR + 1.2, 0.5); });
+  if (top && inRoom) tag('DC ' + el.dcRuns + ' خط للغرفة على السطح · أطول string ' + r2(el.dc.L) + ' m', dst, yb + h + 0.6, 0.55);
   if (!inRoom && el.inv) { box(el.inv, yR, 0.5, 0.7, 0.22, '#f8fafc'); tag('انفيرتر (على السطح)', el.inv, yR + 1.3, 0.55); }
   const toRoom = path(D, at(c, rm.w / 2 - 0.15, 0)), yT = G.gr ? yR : yC, dcT = [v3(D, yR)].concat(G.gr ? [] : [v3(D, yC)]).concat(toRoom.slice(1).map(q => v3(q, yT))).concat([v3(dcB, yT), v3(dcB, yb + 1.3)]); // ground: in a trench to the room, then up the wall
-  if (inRoom) { wire(dcT, dcCol, 0.045); tag('DC ' + el.dc.sec + ' · ' + el.nStr * 2 + ' خط · أطول خط ' + r2(el.dc.L) + ' m', mid(dcT), mid(dcT).y + 0.6, 0.6); }
+  if (inRoom && !top) { wire(dcT, dcCol, rW(el.dcRuns)); tag('DC ' + (CB ? CB.sec + ' · ' + el.dcRuns + ' خط من ' + CB.boxes.length + ' صندوق تجميع' : el.dc.sec + ' · ' + el.dcRuns + ' خط') + ' · أطول string ' + r2(el.dc.L) + ' m', mid(dcT), mid(dcT).y + 0.6, 0.6); }
   // AC: room → main board (or inverter on the roof → drop → down → main board)
-  const acPts = inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yl + 1.8)])
+  const acPts = inRoom && top ? [v3(acB, yb + 1.3), v3(acB, yb + 0.3)].concat(path(acB, D).slice(1).map(q => v3(q, yb + 0.3))).concat([v3(D, yCL)]).concat(path(D, Lp).slice(1).map(q => v3(q, yCL))).concat([v3(Lp, yl + 1.8)])
+    : inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yl + 1.8)])
     : [v3(src, yR + 0.4), v3(D, yR + 0.4)].concat(G.gr ? [] : [v3(D, yCL)]).concat(path(D, Lp).slice(1).map(q => v3(q, yCL))).concat([v3(Lp, yl + 1.8)]);
-  if (!(el.mech === 'sellAll' && inRoom)) { wire(acPts, acCol, 0.04); tag('AC ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6); } // export-all: the inverter feeds its own generation meter, not the main board
+  if (!(el.mech === 'sellAll' && inRoom)) { wire(acPts, acCol, rW(el.nInv) + 0.02); tag('AC ' + el.nInv + ' × ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6); } // export-all: the inverter feeds its own generation meter, not the main board
   // earth from the array down to the rod
   const eP = [v3(D, yR + 0.05)].concat(G.gr ? [] : [v3(at(D, 0.15, 0), yR + 0.05), v3(at(D, 0.15, 0), yg + 0.05)]).concat(path(at(D, 0.15, 0), rod).slice(1).map(q => v3(q, yg + 0.05)));
   wire(eP, '#16a34a', 0.02);
-  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6);
+  if (!G.gr) tag(top ? '⬇ نزول كابل الـ AC ' + r2(G.hb - (G.ly || 0)) + ' m' : '⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6);
   if (el.mech) meters3D(); return out;
   /* the connection to the grid as the scheme has it (Regulation 58/2024): the meter cabinet(s) next to the main board, a utility pole for the grid,
      and for export-all / off-site a separate generation meter on its own line from the inverter */
