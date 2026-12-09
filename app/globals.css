@@ -363,3 +363,16 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 
 .rf-fl{display:inline-flex;gap:6px;align-items:center;font-size:13px;margin-inline-end:10px}.rf-fl select{width:auto;padding:3px 6px}
 .mapp{margin:8px 0;font-size:13px}.mapp table{width:100%;border-collapse:collapse}.mapp td{padding:3px 5px;border-bottom:1px solid #e5e7eb;vertical-align:top}.mapp tr.offr{opacity:.6}.mapp tr.offr td b{text-decoration:line-through}
+/* ---- 🏗 execution report (components/Exec.js) ---- */
+.exec-doc{padding:24px 28px}.exec-doc h2{font-size:19px;margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid #0f172a}.exec-doc h3{font-size:15px;margin:18px 0 6px;color:#0f172a}
+.x-cover{margin-bottom:22px}.x-cover h1{font-size:28px;margin:6px 0 0}.x-brand{font-weight:800;color:#ea580c;letter-spacing:.5px}.x-sub{color:#64748b;margin-bottom:14px}
+.x-meta{max-width:560px}.x-meta td:first-child{color:#64748b;width:120px}.x-toc{columns:2;font-size:14px;line-height:1.9}.x-toc a{color:#1d4ed8;text-decoration:none}
+.x-sec{margin-top:26px}.x-steps{margin:4px 0 8px;padding-inline-start:22px;line-height:1.85;font-size:13.5px}.x-steps li{margin-bottom:3px}.x-note{margin:6px 0 10px;font-size:12.5px}
+.x-dwg{overflow-x:auto;margin:6px 0}.x-dwg svg{max-width:100%;height:auto}
+.x-shots{display:grid;grid-template-columns:1fr 1fr;gap:12px}.x-shots figure{margin:0}.x-shots img{width:100%;border:1px solid #e2e8f0;border-radius:8px}.x-shots figcaption{font-size:12.5px;color:#475569;text-align:center;margin-top:4px}
+.x-blank{min-width:70px}.x-chk td{height:28px}.x-sign{display:flex;flex-direction:column;gap:18px;margin-top:22px;font-size:13px}
+@media (max-width:700px){.x-shots{grid-template-columns:1fr}.x-toc{columns:1}.exec-doc{padding:14px}}
+@layer components{@media print{body.print-exec .page{display:none!important}body.print-exec #p10{display:block!important;padding:0!important}body.print-exec .wo>*:not(.page){display:none!important}
+ body.print-exec .exec-doc{border:0!important;padding:0!important;box-shadow:none!important}body.print-exec .x-sec{break-before:page}body.print-exec .x-cover{break-after:page}
+ body.print-exec tr,body.print-exec figure,body.print-exec .x-dwg{break-inside:avoid}body.print-exec h3{break-after:avoid}
+ body.print-exec .exec-doc th,body.print-exec .exec-doc .pk td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}

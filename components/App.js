@@ -6,6 +6,7 @@ import { useRipple } from './ui';
 import { PSite, POrient, PLoads, PSystem, PLosses, PReport, FullDesign } from './Pages';
 import DBPage from './DBPage';
 import QuotePage from './Quote';
+import ExecPage from './Exec';
 import Assistant from './Assistant';
 import { hookErrors } from '@/lib/assistant';
 import { TopBar, SideNav, Dashboard, ProjectsList, NewProject, ProjectHeader } from './Shell';
@@ -38,6 +39,7 @@ export default function App() {
                 {p === '6' && <PReport ctl={ctl} />}
                 {p === '8' && <FullDesign ctl={ctl} />}
                 {p === '9' && <QuotePage ctl={ctl} />}
+                {p === '10' && <ExecPage ctl={ctl} />}
                 {p === '7' && <DBPage ctl={ctl} />}
               </div>
             </div>}

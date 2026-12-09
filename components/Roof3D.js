@@ -28,7 +28,7 @@ const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; 
   g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, shot = null }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -42,6 +42,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; sunL.shadow.mapSize.set(4096, 4096); sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
     const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S;
+    if (shot) shot.current = { take: view => takeShot(S, view) }; // the execution report takes its 3D pictures through this
     const ptr = e => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
     const planeHit = (e, y) => { S.ray.setFromCamera(ptr(e), cam); const p = new THREE.Vector3(); return S.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null; };
     const helper = new THREE.Group(); scene.add(helper); S.helper = helper; const lineMat = new THREE.LineBasicMaterial({ color: '#ea580c' });
@@ -95,7 +96,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     let raf; const loop = () => { raf = requestAnimationFrame(loop); ctr.update(); renderer.render(scene, cam); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); ctr.dispose(); renderer.dispose(); el.removeChild(el2); st.current = null; };
   }, []); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
+  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
   const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid] : 0]);
@@ -236,10 +237,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     S.centre = [cx, cy, span]; if (!S.framed) { S.cam.position.set(cx - span * 0.9, span * 1.1, -cy + span * 1.3); S.framed = true; }
     placeSun(S, sun);
   }, [key]); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; const G = el.G, c = G.room.c, hb = G.gr ? 0 : +R.hb > 0 ? +R.hb : 3, y = -hb + (G.ry || 0) + 1.2; // look at the electrical room from outside the building, a bit above its floor
-    const P = R.pts || [], cen = P.length ? P.reduce((q, p) => [q[0] + p[0] / P.length, q[1] + p[1] / P.length], [0, 0]) : c, rad = P.reduce((m, p) => Math.max(m, Math.hypot(p[0] - cen[0], p[1] - cen[1])), 0);
-    let dx = c[0] - cen[0], dy = c[1] - cen[1], d = Math.hypot(dx, dy); if (d < 0.5) { dx = 0; dy = -1; d = 1; } const k = G.gr ? 9 : rad - d + 7, cp = [c[0] + dx / d * k, c[1] + dy / d * k];
-    S.ctr.target.set(c[0], y, -c[1]); S.cam.position.set(cp[0], y + 4, -cp[1]); S.ctr.update(); }, [focus]); // eslint-disable-line
+  useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; focusRoom(S, R, el); }, [focus]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
   return <div ref={box} className="rf-3d" style={{ height }} />;
 }
@@ -319,6 +317,19 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
 /* strings: each string gets its own colour over its modules, a jumper line from module to module in wiring order, and an S label;
    modules past the designed strings stay uncoloured. Works the same for every system type (grid, hybrid, off-grid, pump) and mount. */
 const sColor = k => new THREE.Color().setHSL(((k * 0.618034) % 1), 0.85, 0.55);
+/* look at the electrical room from outside the building, a bit above its floor */
+function focusRoom(S, R, el) { const G = el.G, c = G.room.c, hb = G.gr ? 0 : +R.hb > 0 ? +R.hb : 3, y = -hb + (G.ry || 0) + 1.2;
+  const P = R.pts || [], cen = P.length ? P.reduce((q, p) => [q[0] + p[0] / P.length, q[1] + p[1] / P.length], [0, 0]) : c, rad = P.reduce((m, p) => Math.max(m, Math.hypot(p[0] - cen[0], p[1] - cen[1])), 0);
+  let dx = c[0] - cen[0], dy = c[1] - cen[1], d = Math.hypot(dx, dy); if (d < 0.5) { dx = 0; dy = -1; d = 1; } const k = G.gr ? 9 : rad - d + 7, cp = [c[0] + dx / d * k, c[1] + dy / d * k];
+  S.ctr.target.set(c[0], y, -c[1]); S.cam.position.set(cp[0], y + 4, -cp[1]); S.ctr.update(); }
+/* a picture of the scene from a standard view (iso = south-west above, iso2 = north-east, top = plan, south = front, room = the electrical room, cur = as it is now) */
+function takeShot(S, view) { if (!S || !S.centre) return null; const [cx, cy, sp] = S.centre, span = Math.max(8, sp || 30), at = (x, y, z, tx, ty, tz) => { S.ctr.target.set(tx, ty, tz); S.cam.position.set(x, y, z); };
+  if (view === 'iso') at(cx - span * 0.9, span * 1.1, -cy + span * 1.3, cx, 0, -cy);
+  else if (view === 'iso2') at(cx + span * 1.15, span * 0.95, -cy - span * 1.1, cx, 0, -cy);
+  else if (view === 'top') at(cx, span * 2.3, -cy + 0.01, cx, 0, -cy);
+  else if (view === 'south') at(cx, span * 0.45 + 2, -cy + span * 1.8, cx, 0, -cy);
+  else if (view === 'room') { if (!S.el || !S.el.G) return null; focusRoom(S, S.R || {}, S.el); }
+  S.ctr.update(); S.renderer.render(S.scene, S.cam); try { return S.renderer.domElement.toDataURL('image/jpeg', 0.88); } catch (e) { return null; } }
 function drawStrings(root, smods, str, mS) { const nTot = str.nTot || Infinity, use = smods.filter(x => x.k < nTot); if (!use.length) return;
   const up = new THREE.Vector3(0, 1, 0), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.004, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }), use.length), M4 = new THREE.Matrix4();
   use.forEach((x, i) => { const n = up.clone().applyQuaternion(x.q); M4.compose(x.p.clone().addScaledVector(n, 0.03), x.q, new THREE.Vector3(x.w * 0.8, 1, mS * 0.8)); im.setMatrixAt(i, M4); im.setColorAt(i, sColor(x.k)); });

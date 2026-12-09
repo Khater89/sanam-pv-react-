@@ -8,7 +8,7 @@ import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
 import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects';
 import dynamic from 'next/dynamic';
-const load3D = () => import('./Roof3D');
+export const load3D = () => import('./Roof3D');
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="rf-3d mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل العرض الثلاثي الأبعاد…</div> });
 import { fmt, CITIES } from '@/lib/controller';
 import { Component } from 'react';
@@ -67,7 +67,7 @@ const mergeObjs = rs0 => { const rs = rs0.filter(r => r && !r.error && r.objects
 const imgToW = (I, px, py) => { const r = (I.rot || 0) * Math.PI / 180, dx = (px - I.w / 2) * I.mpp, dy = -(py - I.h / 2) * I.mpp; return [dx * Math.cos(r) + dy * Math.sin(r), -dx * Math.sin(r) + dy * Math.cos(r)]; };
 const wToImg = (I, x, y) => { const r = (I.rot || 0) * Math.PI / 180, dx = x * Math.cos(r) - y * Math.sin(r), dy = x * Math.sin(r) + y * Math.cos(r); return [dx / I.mpp + I.w / 2, -dy / I.mpp + I.h / 2]; };
 /* sun position (solar time): elevation and azimuth from South, West + (PVsyst convention) */
-const sunAt = (lat, doy, hr) => { const d = 23.45 * Math.sin(2 * Math.PI * (284 + doy) / 365) * Math.PI / 180, f = lat * Math.PI / 180, w = 15 * (hr - 12) * Math.PI / 180;
+export const sunAt = (lat, doy, hr) => { const d = 23.45 * Math.sin(2 * Math.PI * (284 + doy) / 365) * Math.PI / 180, f = lat * Math.PI / 180, w = 15 * (hr - 12) * Math.PI / 180;
   const se = Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.cos(w), el = Math.asin(se); return { el: el * 180 / Math.PI, az: Math.atan2(Math.sin(w), Math.cos(w) * Math.sin(f) - Math.tan(d) * Math.cos(f)) * 180 / Math.PI }; };
 const hull = P => { const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
   for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
@@ -88,6 +88,11 @@ const fixH = n => { const hb = +n.hb || 0; (n.bld || []).forEach(b => { if (b.re
 const loadImg = (src, cors) => new Promise((res, rej) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
 function downscale(file, max) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => loadImg(fr.result).then(im => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
   c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res({ src: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height, ow: im.width }); }).catch(rej); fr.onerror = rej; fr.readAsDataURL(file); }); }
+
+/* the electrical room, the loads and the cable runs for the 3D view (from the electrical design) */
+export function el3Of(ctl, R, Yv) { const E = ctl.lastE, G = E && E.geo; if (!G) return null; const ac = E.cab.find(x => x.id === 'ac'), dc = E.cab.find(x => x.id === 'dc'), bc = E.cab.find(x => x.id === 'bat'), sec = x => x ? x.spec.match(/(\d+×)?[\d.]+ mm²/) && x.spec.match(/(\d+×)?[\d.]+ mm²/)[0] : '';
+    return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length,
+      dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh() }; }
 
 export default function Roof({ ctl, part }) {
   const AZ = part !== 'shade', MODES = AZ ? MODES_AZ : MODES_SH;
@@ -425,9 +430,7 @@ export default function Roof({ ctl, part }) {
   const H3 = { load: 'اضغط مكان الأحمال (اللوحة الرئيسية) على السطح فوقها أو على الأرض، واختار طابقها تحت. غرفة الكهرباء بتنرسم لحالها أقرب ما يكون إلها، ومعها خطوط الـ DC والـ AC وأطوالها. اللوحة البرتقالية بتنسحب بالماوس.', eroom: 'امسك غرفة الكهرباء واسحبها لوين ما بدك على طابقها، أو اضغط بمكان جديد. اختار طابقها تحت. «غرفة الكهرباء تلقائي» من قائمة الكليك اليمين بترجّعها.', sys: 'امسك أي لوح واسحبه: كل الألواح والهيكل بيتحركوا مع بعض كبلوك واحد. اللوح اللي بيطلع برّا السطح أو فوق جسم بيختفي لحد ما ترجّعها. لف الكاميرا بالسحب على أي مكان فاضي.', nrect: 'اضغط واسحب على الأرض جنب مبناك لترسم مبنى مجاور كمستطيل (للظل). بينحط بارتفاع طابقين، وبتعدّله من لوحة الجسم.', select: 'اضغط على جسم لتختاره واسحبه لمكانه (بيلتصق على شبكة 25 cm). لف بالماوس وكبّر بالعجلة.', rect: 'اضغط واسحب على الأرض لترسم حدود المبنى كمستطيل (بيلتصق كل 25 cm).', poly: 'اضغط زوايا المبنى وحدة وحدة، وارجع اضغط على أول نقطة (أو دبل كليك) لتسكّره.',
     push: 'اسحب لفوق أو لتحت على المبنى لتغيّر ارتفاعه، أو على أي جسم لتغيّر ارتفاعه.', rotate: 'اسحب يمين أو يسار لتدوير المبنى وكل اللي عليه حوالين نصّه، لحتى يطابق اتجاهه الحقيقي.', delmod: 'اضغط على أي لوح لتحذفه، وبيضل مكانه أخضر شفاف. اضغط على المكان الأخضر ليرجع اللوح.' };
   /* the electrical room, the loads and the cable runs for the 3D view (from the electrical design) */
-  const el3 = (() => { const E = E2, G = E && E.geo; if (!G) return null; const ac = E.cab.find(x => x.id === 'ac'), dc = E.cab.find(x => x.id === 'dc'), bc = E.cab.find(x => x.id === 'bat'), sec = x => x ? x.spec.match(/(\d+×)?[\d.]+ mm²/) && x.spec.match(/(\d+×)?[\d.]+ mm²/)[0] : '';
-    return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length,
-      dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh() }; })();
+  const el3 = el3Of(ctl, R, Yv);
   /* which floor the loads (main board) and the electrical room are on: 0 = ground floor */
   const gMount = ctl.f.mount === 'ground', nFl = gMount ? 10 : Math.max(1, Math.round(+R.floors > 0 ? +R.floors : (+R.hb > 0 ? +R.hb : 3) / 3.2)), flName = k => k > 0 ? 'الطابق ' + k : 'الأرضي';
   const flSel = (lab, k, mx) => <label className="rf-fl">{lab} <select value={Math.min(mx - 1, +L[k] || 0)} onChange={e => { const x = +e.target.value; commit(n => { n.lay[k] = x; }); setVmsg((k === 'loadFl' ? '📍 الأحمال صارت ب' : '⚡ غرفة الكهرباء صارت ب') + flName(x) + '. الكوابل وأطوالها انحسبت من جديد.'); }}>{Array.from({ length: mx }, (_, i) => <option key={i} value={i}>{flName(i)}</option>)}</select></label>;
