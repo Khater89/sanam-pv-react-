@@ -35,6 +35,11 @@ function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwp
 
 /* grid / hybrid: how the system is connected to the distribution company (Regulation 58/2024), with its EMRC rules */
 export const MECHS = [['netOn', 'صافي القيمة — نفس الموقع (صافي القياس)'], ['netOff', 'صافي القيمة — خارج الموقع (الوشاح، ≥30 ك.و)'], ['zero', 'التصدير الصفري'], ['sellAll', 'تصدير الكل واستجرار الكل']];
+export function MechAuto({ ctl }) {
+  return <>{ctl.mechMsg && <div className="info">{ctl.mechMsg}</div>}
+    {ctl.f.mechMan === '1' && <button className="b sm" onClick={() => ctl.mechAuto()}>🤖 رجّعها على الأنسب للقطاع تلقائياً</button>}
+    <div className="mute">العدادات: {J.meters(ctl.f.mech || 'netOn', ctl.subPh()).map(m => m.ar).join(' + ')} (بتطلع بالمخطط الكهربائي وبالرسم 3D).</div></>;
+}
 export function MechRules({ mech, sector }) {
   return <details className="mrules" open><summary><b>قواعد الهيئة لهالطريقة</b></summary><table><tbody>{J.mechRules(mech || 'netOn', sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>;
 }
@@ -45,7 +50,7 @@ export function PSite({ ctl }) {
       <div className="card"><h2>نوع النظام <small>System type</small></h2>
         <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)'], ['pump', '💧 ضخ مي من بير (Solar pumping)']]} />
         <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.isPump() ? 'pump' : ctl.stype()]}</div>
-        {!ctl.isOff() && <><label>طريقة الربط مع شركة الكهرباء</label><Sel ctl={ctl} id="mech" bare options={MECHS} /><MechRules mech={ctl.f.mech} sector={ctl.f.sector} /></>}
+        {!ctl.isOff() && <><label>طريقة الربط مع شركة الكهرباء</label><Sel ctl={ctl} id="mech" bare options={MECHS} /><MechAuto ctl={ctl} /><MechRules mech={ctl.f.mech} sector={ctl.f.sector} /></>}
         <div className="info">الخطوات: اختار نوع النظام والموقع هون، وبعدين الميل والاتجاه بتبويب 2، وبعدين الفواتير (kWh) أو الأحمال بتبويب 3، والبرنامج بيصمم لحاله. التعديل بتبويب 4، والمحاكاة بتبويب 6.</div>
       </div>
       <div className="card"><h2>نوع المشروع <small>Building type</small></h2>
@@ -114,7 +119,7 @@ export function PLoads({ ctl }) {
     <div className="grid">
       {!off && <div className="card"><h2>آلية الربط والتعرفة</h2>
         <Sel ctl={ctl} id="mech" label="آلية الربط (طريقة الربط مع شركة الكهرباء)" options={MECHS} />
-        {ctl.mechMsg && <div className="info">ℹ {ctl.mechMsg}</div>}
+        <MechAuto ctl={ctl} />
         <MechRules mech={ctl.f.mech} sector={ctl.f.sector} />
         <Sel ctl={ctl} id="sector" label="فئة التعرفة" options={TARIFFS} />
         {!ctl.isOff() && ctl.f.sector && (ctl.f.sector.indexOf('dom_') === 0 || ctl.f.btype === 'farm') && <>
