@@ -362,3 +362,4 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 .ai-key{display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#eef4ff;border-bottom:1px solid var(--line);font-size:13px}.ai-key input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:13px monospace}.ai-key .ai-q{margin-top:2px}
 
 .rf-fl{display:inline-flex;gap:6px;align-items:center;font-size:13px;margin-inline-end:10px}.rf-fl select{width:auto;padding:3px 6px}
+.mapp{margin:8px 0;font-size:13px}.mapp table{width:100%;border-collapse:collapse}.mapp td{padding:3px 5px;border-bottom:1px solid #e5e7eb;vertical-align:top}.mapp tr.offr{opacity:.6}.mapp tr.offr td b{text-decoration:line-through}
