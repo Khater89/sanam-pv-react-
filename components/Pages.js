@@ -38,10 +38,15 @@ export const MECHS = [['netOn', 'صافي القيمة — نفس الموقع (
 export function MechAuto({ ctl }) {
   return <>{ctl.mechMsg && <div className="info">{ctl.mechMsg}</div>}
     {ctl.f.mechMan === '1' && <button className="b sm" onClick={() => ctl.mechAuto()}>🤖 رجّعها على الأنسب للقطاع تلقائياً</button>}
-    <div className="mute">العدادات: {J.meters(ctl.f.mech || 'netOn', ctl.subPh()).map(m => m.ar).join(' + ')} (بتطلع بالمخطط الكهربائي وبالرسم 3D).</div></>;
+    <div className="mute">العدادات: {J.meters(ctl.f.mech || 'netOn', ctl.subPh()).map(m => m.ar).join(' + ')} (بتطلع بالمخطط الكهربائي وبالرسم 3D).</div>
+    <MechApplies ctl={ctl} /></>;
+}
+export function MechApplies({ ctl }) {
+  const A = J.mechApplies(ctl.f.mech || 'netOn', ctl.f.sector, ctl.subPh(), ctl.num('fee'), ctl.num('bb'));
+  return <div className="mapp"><b>شو بينطبق على هالتصميم وشو ما بينطبق</b><table><tbody>{A.map((r, i) => <tr key={i} className={r.on ? 'on' : 'offr'}><td>{r.on ? '✅' : '➖'}</td><td><b>{r.k}</b></td><td>{r.v}<div className="mute">{r.src}</div></td></tr>)}</tbody></table></div>;
 }
 export function MechRules({ mech, sector }) {
-  return <details className="mrules" open><summary><b>قواعد الهيئة لهالطريقة</b></summary><table><tbody>{J.mechRules(mech || 'netOn', sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>;
+  return <details className="mrules"><summary><b>قواعد الهيئة لهالطريقة بالتفصيل</b></summary><table><tbody>{J.mechRules(mech || 'netOn', sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>;
 }
 /* 1 · project & site */
 export function PSite({ ctl }) {
@@ -130,7 +135,9 @@ export function PLoads({ ctl }) {
         <Sel ctl={ctl} id="regime" label="القوانين المطبّقة بالحسابات" options={[['reg58', 'النافذة: نظام 58/2024 + تعرفة الهيئة الحالية'], ['draft26', 'سيناريو: مسودة أيلول 2026 (غير نافذة)']]} />
         {ctl.f.regime === 'draft26' && <div className="warn">مسودة النظام المعدّل (أيلول 2026) لسا مش نافذة لحد ما تنشر بالجريدة الرسمية. استعملها كسيناريو مقارنة بس: شراء الفائض المنزلي 70 فلس مع تخزين ≥ 50٪ من الإنتاج المتوقع (وبين 50 و70 إذا أقل)، وغير المنزلي 50 فلس مع تخزين أكثر من 50٪، وبدلات شبكة جديدة، وقدرة حتى 100٪ من الاستهلاك مع التخزين.</div>}
         <Fd ctl={ctl} id="bands" type="text" dir="ltr" label="شرائح التعرفة — حد:فلس، … (مثال 300:50, 600:100, inf:200)" />
-        <div className="r2"><Fd ctl={ctl} id="bb" label="سعر شراء الفائض (فلس/ك.و.س)" /><Fd ctl={ctl} id="fee" label="بدل خدمات الشبكة (دينار/ك.و/شهر)" step="0.5" /></div>
+        <div className="r2">{ctl.f.mech === 'zero' ? <div className="mute">سعر شراء الفائض: ما بينطبق بالتصدير الصفري، لأنه ما في ولا ك.و.س بيطلع عالشبكة.</div> : <Fd ctl={ctl} id="bb" label={ctl.f.mech === 'sellAll' ? 'سعر بيع الإنتاج (فلس/ك.و.س)' : 'سعر شراء الفائض (فلس/ك.و.س)'} />}
+          {ctl.f.mech === 'sellAll' ? <div className="mute">بدل خدمات الشبكة: معفى بتصدير الكل (نظام 58/2024 م9/أ).</div> : <Fd ctl={ctl} id="fee" label="بدل خدمات الشبكة (دينار/ك.و AC/شهر)" step="0.5" />}</div>
+        {ctl.f.mech !== 'sellAll' && <div className="mute">بدل الشبكة بالشهر = {fmt(ctl.num('fee'), 1)} دينار × قدرة الانفيرتر AC{ctl.lastC ? ' (' + fmt(ctl.lastC.kWac, 1) + ' kW) = ' + fmt(ctl.num('fee') * ctl.lastC.kWac, 1) + ' دينار' : ''}. المادة 9/أ بتطلبه من كل طرق الربط إلا تصدير الكل{ctl.f.mech === 'zero' ? '، فالتصدير الصفري بيدفعه لأنه النظام مربوط عالشبكة' : ''}.</div>}
         <div className="mute">{ctl.out.tarsrc}</div>
       </div>}
       {ctl.isPump() && <PumpCard ctl={ctl} />}
