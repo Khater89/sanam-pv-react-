@@ -4,6 +4,8 @@ import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun
 import { fmt, CITIES, STATUS, statusOf, TYPE_INFO, BTYPES } from '@/lib/controller';
 import { Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, NativeSelect, Table, Stat, Tabs, TabsList, TabsTrigger } from './ui-kit';
 import { readFile } from './ui';
+import { MECHS, MechRules } from './Pages';
+import J from '@/lib/engine/jo-rules';
 import { cn } from '@/lib/cn';
 import { getLang, setLang } from '@/lib/i18n';
 
@@ -155,7 +157,7 @@ const TYPE_CARDS = [
   { k: 'offgrid_nb', I: Sun, d: 'الأحمال من الألواح مباشرة وقت الشمس بس (مضخات، أحمال نهارية). حساب البطاريات متوقف.', tags: [['بدون شبكة'], ['نهاري بس'], ['بطاريات', 1]] },
   { k: 'pump', t: '💧 ضخ مي من بير', I: Droplets, d: 'مضخة غاطسة على الطاقة الشمسية: من كمية المي ومستوى المي والخزان والمواسير بنحسب الرفع الكلي وقدرة المضخة والألواح وانفيرتر المضخة.', tags: [['بدون شبكة'], ['TDH'], ['بطاريات للضخ الليلي بس']] }];
 export function NewProject({ ctl }) {
-  const [step, setStep] = useState(1), [name, setName] = useState(''), [client, setClient] = useState(''), [bt, setBt] = useState(''), [mt, setMt] = useState(''), [err, setErr] = useState('');
+  const [step, setStep] = useState(1), [mech, setMech] = useState('auto'), [name, setName] = useState(''), [client, setClient] = useState(''), [bt, setBt] = useState(''), [mt, setMt] = useState(''), [err, setErr] = useState('');
   const next = () => { if (!name.trim()) return setErr('اكتب اسم المشروع'); if (!client.trim()) return setErr('اكتب اسم العميل'); if (!mt) return setErr('حدد التركيب: على السطح ولا أرضي'); setErr(''); setStep(2); };
   return <div className="mx-auto max-w-3xl space-y-5">
     <div><h1 className="text-2xl font-extrabold tracking-tight text-slate-900">مشروع جديد</h1>
@@ -175,7 +177,12 @@ export function NewProject({ ctl }) {
       <div className="flex justify-between"><Button variant="ghost" onClick={() => go(ctl, 'home')}>إلغاء</Button><Button onClick={next}>التالي: نوع النظام<ChevronLeft /></Button></div>
     </CardContent></Card> : <>
       <div className="text-sm text-slate-500"><b className="text-slate-800">{name}</b> · {client} <button className="ms-2 text-brand-600 hover:underline cursor-pointer" onClick={() => setStep(1)}>تعديل</button></div>
-      <div className="grid gap-4 sm:grid-cols-2">{TYPE_CARDS.map(c => <button key={c.k} onClick={() => ctl.createProject(name.trim(), client.trim(), c.k, bt, mt)}
+      <Card><CardContent className="space-y-2">
+        <div className="text-sm font-bold text-slate-800">طريقة الربط مع شركة الكهرباء <span className="font-normal text-slate-400">(للمربوط والهجين، بتقدر تغيّرها بعدين)</span></div>
+        <div className="flex flex-wrap gap-1.5">{[['auto', '🤖 الأنسب للقطاع تلقائياً']].concat(MECHS).map(([k, t]) => <button key={k} type="button" onClick={() => setMech(k)} className={cn('rounded-full border px-3 py-1 text-[13px] cursor-pointer', mech === k ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-500')}>{t}</button>)}</div>
+        {(() => { const sec = (BTYPES.find(b => b[0] === bt) || [])[2] || 'dom_nosub', B = J.bestMech(sec), m = mech === 'auto' ? B.mech : mech; return <>{mech === 'auto' && <div className="rounded-lg bg-sky-50 px-3 py-2 text-[13px] text-sky-900 ring-1 ring-sky-200">🤖 للقطاع ({J.TARIFF[sec].ar}): <b>{J.MECH[B.mech].ar}</b>. {B.why}</div>}{mech !== 'auto' && !J.mechOk(mech, sec) && <div className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900 ring-1 ring-amber-200">⚠ هالطريقة مش مسموحة لقطاع ({J.TARIFF[sec].ar}) حسب الجدول 1، فبنختار {J.MECH[B.mech].ar} لما تعمل المشروع.</div>}<MechRules mech={m} sector={sec} /></>; })()}
+      </CardContent></Card>
+      <div className="grid gap-4 sm:grid-cols-2">{TYPE_CARDS.map(c => <button key={c.k} onClick={() => ctl.createProject(name.trim(), client.trim(), c.k, bt, mt, mech)}
         className="group rounded-xl border-2 border-slate-200 bg-white p-5 text-start transition hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-lg cursor-pointer">
         <div className="flex items-center gap-3"><div className="grid size-10 place-items-center rounded-lg bg-brand-50 text-brand-600 group-hover:bg-brand-600 group-hover:text-white"><c.I className="size-5" /></div><div><div className="font-bold text-slate-900">{c.t || TYPE_INFO[c.k][0]}</div></div></div>
         <p className="mt-3 text-[13px] leading-relaxed text-slate-500">{c.d}</p>

@@ -9,6 +9,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import * as RF from '@/lib/engine/roof';
 import { presetOf } from '@/lib/engine/objects';
 import { tr } from '@/lib/i18n';
+import J from '@/lib/engine/jo-rules';
 
 const wToImg = (I, x, y) => { const r = (I.rot || 0) * Math.PI / 180, dx = x * Math.cos(r) - y * Math.sin(r), dy = x * Math.sin(r) + y * Math.cos(r); return [dx / I.mpp + I.w / 2, -dy / I.mpp + I.h / 2]; };
 const shapeOf = P => { const s = new THREE.Shape(); P.forEach((p, i) => i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])); s.closePath(); return s; };
@@ -286,8 +287,28 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   // AC: room → main board (or inverter on the roof → drop → down → main board)
   const acPts = inRoom ? [v3(acB, yb + 1.3), v3(acB, yC)].concat(path(acB, Lp).slice(1).map(q => v3(q, yC))).concat([v3(Lp, yl + 1.8)])
     : [v3(src, yR + 0.4), v3(D, yR + 0.4)].concat(G.gr ? [] : [v3(D, yCL)]).concat(path(D, Lp).slice(1).map(q => v3(q, yCL))).concat([v3(Lp, yl + 1.8)]);
-  wire(acPts, acCol, 0.04); tag('AC ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6);
+  if (!(el.mech === 'sellAll' && inRoom)) { wire(acPts, acCol, 0.04); tag('AC ' + el.ac.sec + ' · ' + r2(el.ac.L) + ' m', mid(acPts), mid(acPts).y + 0.6, 0.6); } // export-all: the inverter feeds its own generation meter, not the main board
   // earth from the array down to the rod
   const eP = [v3(D, yR + 0.05)].concat(G.gr ? [] : [v3(at(D, 0.15, 0), yR + 0.05), v3(at(D, 0.15, 0), yg + 0.05)]).concat(path(at(D, 0.15, 0), rod).slice(1).map(q => v3(q, yg + 0.05)));
   wire(eP, '#16a34a', 0.02);
-  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6); return out; }
+  if (!G.gr) tag('⬇ نزول الكوابل ' + r2(G.vert) + ' m', D, 1.1, 0.6);
+  if (el.mech) meters3D(); return out;
+  /* the connection to the grid as the scheme has it (Regulation 58/2024): the meter cabinet(s) next to the main board, a utility pole for the grid,
+     and for export-all / off-site a separate generation meter on its own line from the inverter */
+  function meters3D() { const MS = J.meters(el.mech, el.ph), MM = J.MECH[el.mech] || J.MECH.netOn, cab = M('#e2e8f0'), mFace = M('#0f172a');
+    // the service entrance: on the outside wall of the building nearest the main board (ground mount: next to the board), meters at ground level
+    const P = el.pts || [], cen = P.length ? P.reduce((q, p) => [q[0] + p[0] / P.length, q[1] + p[1] / P.length], [0, 0]) : Lp; let E0 = Lp, nO = [1, 0], dB = Infinity;
+    if (!G.gr) for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0.15, Math.min(0.85, ((Lp[0] - A[0]) * dx + (Lp[1] - A[1]) * dy) / L2)), q = [A[0] + t * dx, A[1] + t * dy], d = Math.hypot(q[0] - Lp[0], q[1] - Lp[1]);
+      if (d < dB) { dB = d; E0 = q; let n = [dy, -dx]; const Ln = Math.hypot(n[0], n[1]) || 1; n = [n[0] / Ln, n[1] / Ln]; if ((cen[0] - q[0]) * n[0] + (cen[1] - q[1]) * n[1] > 0) n = [-n[0], -n[1]]; nO = n; } }
+    const tU = [-nO[1], nO[0]], off = (p, a1, b1) => [p[0] + nO[0] * a1 + tU[0] * b1, p[1] + nO[1] * a1 + tU[1] * b1], ang = Math.atan2(nO[1], nO[0]) + Math.PI / 2, yM = G.gr ? yl : yg;
+    const pole = off(E0, 4, 0); const pb = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8, 10), M('#78716c')); pb.position.copy(v3(pole, yg + 4)); pb.userData.noPick = 1; root.add(pb); box(pole, yg + 7.6, 1.6, 0.1, 0.1, '#57534e', ang); tag('🔌 شبكة التوزيع', pole, yg + 9, 0.75);
+    const meterBox = (p, y, t, col, k) => { box(p, y + 1.1, 0.4, 0.55, 0.2, col ? M(col) : cab, ang); box(off(p, 0.11, 0), y + 1.3, 0.22, 0.12, 0.02, mFace, ang); tag(t, off(p, 0.3, 0), y + 1.9 + (k || 0) * 0.55, 0.5); };
+    const atE = MS.filter(m => m.id !== 'gen' && !(el.mech === 'netOff' && m.id === 'bi')), gen = MS.find(m => m.id === 'gen');
+    const pos = atE.map((m, k) => off(E0, 0.12, (k - (atE.length - 1) / 2) * 0.55));
+    atE.forEach((m, k) => meterBox(pos[k], yM, (m.id === 'lim' ? '📡 ' : '🔢 ') + m.sh, m.id === 'lim' ? '#67e8f9' : m.id === 'rpr' ? '#fcd34d' : null, k));
+    const lp = pos.length ? pos[pos.length - 1] : E0; if (pos.length) { wire([v3(Lp, yl + 1.2), v3(Lp, yM + 2.6)].concat(path(Lp, pos[0]).slice(1).map(q => v3(q, yM + 2.6))).concat([v3(pos[0], yM + 1.4)]), '#1d4ed8', 0.03); wire([v3(lp, yM + 1.2), v3(lp, yM + 3.4), v3(pole, yg + 7.4)], '#1d4ed8', 0.03); }
+    const li = atE.findIndex(m => m.id === 'lim'); if (li >= 0) wire([v3(pos[li], yM + 1.65), v3(pos[li], yC + 0.3)].concat(path(pos[li], inRoom ? acB : src).slice(1).map(q => v3(q, yC + 0.3))), '#0891b2', 0.014);
+    if (gen) { const gp = inRoom ? at(c, -rm.w / 2 - 0.45, 0) : at(src, 0.8, 0), gy = inRoom ? yb : yR; meterBox(gp, gy, '🟢 ' + gen.sh, '#bbf7d0');
+      wire([v3(gp, gy + 1.2), v3(gp, Math.max(gy + 3, yg + 3.5)), v3(pole, yg + 7.6)], '#16a34a', 0.03); tag(el.mech === 'sellAll' ? 'خط التصدير المستقل للشبكة' : 'الإنتاج بينتقل على الشبكة لموقعك الثاني', gp, Math.max(gy + 3, yg + 3.5) + 0.9, 0.5);
+      if (inRoom && el.mech === 'sellAll') { wire([v3(acB, yb + 1.3), v3(acB, yb + 2.2), v3(gp, yb + 2.2), v3(gp, yb + 1.45)], '#1d4ed8', 0.04); tag('AC ' + el.ac.sec + ' ← عداد التوليد', gp, yb + 3.4, 0.5); } }
+    tag('طريقة الربط: ' + MM.ar, off(E0, 8, 0), yg + 3, 0.65); } }
