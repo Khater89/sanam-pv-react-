@@ -834,6 +834,7 @@ function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPl
   return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
     <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار)'], ['1', 'شغّال'], ['0', 'مطفي']])}
       {sel('uTopo', 'طريقة التجميع', [['', 'Combiner boxes + انفيرتر مركزي بالمحطة'], ['string', 'انفيرترات string على الطاولات']])}
+      {sel('uShade', 'ساعات بدون ظل بين الصفوف (21 ك1)', [['', '9:00–15:00 (المعتاد للمحطات)'], ['10', '10:00–14:00 (صفوف أقرب، ألواح أكثر)']])}
       {sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (≥ 60 MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
     {on ? <>
       <div className="rf-row">{fd('uCbIn', 'strings لكل Combiner (فاضي = 20)', 1)}{fd('uBlk', 'قدرة البلوك MVA (فاضي = 3.15)', 0.05)}{fd('uVLV', 'جهد خرج الانفيرتر V (فاضي = 800)', 10)}{fd('uFdr', 'أقصى قدرة لخط MV واحد MVA (فاضي = 15)', 1)}{fd('uPocKm', 'المسافة لمحطة NEPCO km (فاضي = 5)', 0.5)}</div>
