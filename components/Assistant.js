@@ -6,7 +6,7 @@ import { TOOLS, runTool, state, issues } from '@/lib/assistant';
 
 const QUICK = ['صمّم النظام كامل على هالمشروع', 'افحص الأخطاء بالتصميم وصلّحها', 'اشرحلي التصميم الحالي بالأرقام', 'شو الناقص لأكمّل المشروع؟'];
 const LBL = { get_state: '👀 قرأت المشروع', site_from_map: '🛰 صورة الموقع وتحليل السطح ورسمه', check_errors: '🔍 فحصت الأخطاء', new_project: '🆕 مشروع جديد', set_location: '📍 الموقع', set_fields: '✏️ عدّلت قيم', list_equipment: '📋 قائمة المعدات', set_bills: '🧾 الفواتير',
-  set_loads: '🔌 الأحمال', draw_roof: '⬠ رسمت السطح', add_object: '➕ أضفت جسم', edit_object: '✏️ عدّلت جسم', roof_layout: '🔲 ترتيب الألواح', run: '⚙ شغّلت', go_tab: '↪ فتحت تبويب', undo: '↶ تراجع' };
+  set_loads: '🔌 الأحمال', draw_roof: '⬠ رسمت السطح', save_project: '💾 حفظت المشروع', list_projects: '📂 المشاريع المحفوظة', open_project: '📂 فتحت مشروع', add_object: '➕ أضفت جسم', edit_object: '✏️ عدّلت جسم', roof_layout: '🔲 ترتيب الألواح', run: '⚙ شغّلت', go_tab: '↪ فتحت تبويب', undo: '↶ تراجع' };
 
 export default function Assistant({ ctl }) {
   const [open, setOpen] = useState(false), [msgs, setMsgs] = useState([]), [q, setQ] = useState(''), [busy, setBusy] = useState(''), hist = useRef([]), box = useRef(null), stop = useRef(false);
