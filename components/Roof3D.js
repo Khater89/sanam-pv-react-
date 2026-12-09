@@ -28,7 +28,7 @@ const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; 
   g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, floorSel = null, groundImg = true, height = 520 }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null }) {
   const box = useRef(null), st = useRef(null);
   // one-time setup
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -98,7 +98,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel]);
+  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid] : 0]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -203,12 +203,13 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       cx2.strokeStyle = '#c3c9d0'; cx2.lineWidth = 2 * fw; cx2.strokeRect(0, 0, cv.width, cv.height);
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       const modM = new THREE.MeshPhysicalMaterial({ map: tex, metalness: 0.15, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.55 }), sideM = new THREE.MeshStandardMaterial({ color: '#c3c9d0', metalness: 0.8, roughness: 0.3 }), backM = new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.8 });
+      const smods = []; // modules with their string (for the string colours, the jumpers and the S labels)
       Y.tables.forEach((t, ti) => { const T = ST && ST.tables[ti];
         t.mods.forEach(m => { const a = m.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(t, (m.u0 + m.u1) / 2, a + Y.mS / 2, 0.03), g = new THREE.BoxGeometry(m.u1 - m.u0, 0.035, Y.mS);
           const mesh = new THREE.Mesh(g, [sideM, sideM, modM, backM, sideM, sideM]); mesh.position.copy(c0);
           const up = P3(t, (m.u0 + m.u1) / 2, a + Y.mS, 0.03).sub(P3(t, (m.u0 + m.u1) / 2, a, 0.03)).normalize(), ax = W3(1, 0, 0).sub(W3(0, 0, 0)).normalize(), nrm = new THREE.Vector3().crossVectors(up, ax).normalize();
           if (nrm.y < 0) nrm.negate(); const zAx = up.clone().negate(), xAx = new THREE.Vector3().crossVectors(nrm, zAx).normalize(); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAx, nrm, zAx));
-          mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { mod: m.key }; S.mods.push(mesh); root.add(mesh); });
+          mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { mod: m.key }; S.mods.push(mesh); root.add(mesh); if (str && str.ns) smods.push({ k: Math.floor(m.idx / str.ns), p: c0, q: mesh.quaternion.clone(), w: m.u1 - m.u0 }); });
         if (ti === 0) (Y.ghost || []).forEach(gm => { const tg = { vF: gm.vF }, a = gm.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(tg, (gm.u0 + gm.u1) / 2, a + Y.mS / 2, 0.03);
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(gm.u1 - gm.u0 - 0.04, 0.03, Y.mS - 0.04), new THREE.MeshBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.35, depthWrite: false })); mesh.position.copy(c0);
           const up = P3(tg, 0, a + Y.mS, 0.03).sub(P3(tg, 0, a, 0.03)).normalize(), ax = W3(1, 0, 0).sub(W3(0, 0, 0)).normalize(), nrm = new THREE.Vector3().crossVectors(up, ax).normalize(); if (nrm.y < 0) nrm.negate();
@@ -226,8 +227,10 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
             bar(W3(u, v, 0.1), W3(u + T.sp, v, zt), 0.03, steel); bar(W3(u + T.sp, v, 0.1), W3(u, v, zt), 0.03, steel); }); }
         const rows = Math.max(1, Y.nr); for (let j = 0; j < rows; j++) { const row = t.mods.filter(m => m.j === j).sort((a, b) => a.u0 - b.u0); if (!row.length) continue; // rails only along the modules of the row, split at gaps
           const runs = []; row.forEach(m => { const r = runs[runs.length - 1]; if (r && m.u0 - r[1] < Y.mU * 0.5 + 0.1) r[1] = m.u1; else runs.push([m.u0, m.u1]); });
-          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } }); }
-    S.drg = el && el.G ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
+          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } });
+      if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS); }
+    if (ut) drawUtility(root, ut, Y, R);
+    S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
     S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
     S.centre = [cx, cy, span]; if (!S.framed) { S.cam.position.set(cx - span * 0.9, span * 1.1, -cy + span * 1.3); S.framed = true; }
@@ -312,3 +315,45 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
       wire([v3(gp, gy + 1.2), v3(gp, Math.max(gy + 3, yg + 3.5)), v3(pole, yg + 7.6)], '#16a34a', 0.03); tag(el.mech === 'sellAll' ? 'خط التصدير المستقل للشبكة' : 'الإنتاج بينتقل على الشبكة لموقعك الثاني', gp, Math.max(gy + 3, yg + 3.5) + 0.9, 0.5);
       if (inRoom && el.mech === 'sellAll') { wire([v3(acB, yb + 1.3), v3(acB, yb + 2.2), v3(gp, yb + 2.2), v3(gp, yb + 1.45)], '#1d4ed8', 0.04); tag('AC ' + el.ac.sec + ' ← عداد التوليد', gp, yb + 3.4, 0.5); } }
     tag('طريقة الربط: ' + MM.ar, off(E0, 8, 0), yg + 3, 0.65); } }
+
+/* strings: each string gets its own colour over its modules, a jumper line from module to module in wiring order, and an S label;
+   modules past the designed strings stay uncoloured. Works the same for every system type (grid, hybrid, off-grid, pump) and mount. */
+const sColor = k => new THREE.Color().setHSL(((k * 0.618034) % 1), 0.85, 0.55);
+function drawStrings(root, smods, str, mS) { const nTot = str.nTot || Infinity, use = smods.filter(x => x.k < nTot); if (!use.length) return;
+  const up = new THREE.Vector3(0, 1, 0), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.004, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }), use.length), M4 = new THREE.Matrix4();
+  use.forEach((x, i) => { const n = up.clone().applyQuaternion(x.q); M4.compose(x.p.clone().addScaledVector(n, 0.03), x.q, new THREE.Vector3(x.w * 0.8, 1, mS * 0.8)); im.setMatrixAt(i, M4); im.setColorAt(i, sColor(x.k)); });
+  im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.userData.noPick = 1; im.renderOrder = 2; root.add(im);
+  // jumpers: + of one module to − of the next, in wiring order (one line per string)
+  const by = {}; use.forEach(x => { (by[x.k] = by[x.k] || []).push(x); }); const pos = [], col = [];
+  Object.keys(by).forEach(k => { const L = by[k], c = sColor(+k); for (let i = 0; i + 1 < L.length; i++) { const a = L[i].p.clone().addScaledVector(up.clone().applyQuaternion(L[i].q), 0.07), b = L[i + 1].p.clone().addScaledVector(up.clone().applyQuaternion(L[i + 1].q), 0.07);
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z); col.push(c.r, c.g, c.b, c.r, c.g, c.b); } });
+  if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: true })); ls.userData.noPick = 1; ls.renderOrder = 3; root.add(ls); }
+  const keys = Object.keys(by), every = Math.max(1, Math.ceil(keys.length / 160)); // at most ~160 labels
+  keys.forEach((k, i) => { if (i % every) return; const L = by[k], c = L.reduce((a, x) => a.add(x.p), new THREE.Vector3()).multiplyScalar(1 / L.length), l = label('S' + (+k + 1) + (str.invOf && str.invOf[+k] != null ? ' · INV' + (str.invOf[+k] + 1) : str.nstr ? ' · INV' + (Math.floor(+k / str.nstr) + 1) : ''));
+    l.scale.multiplyScalar(0.5); l.position.copy(c).add(new THREE.Vector3(0, 0.6, 0)); root.add(l); });
+  // + and − of each string (where its cable leaves): first and last module
+  if (keys.length <= 60) keys.forEach(k => { const L = by[k]; [[L[0], '+'], [L[L.length - 1], '−']].forEach(([x, t]) => { const l = label(t); l.scale.multiplyScalar(0.28); l.position.copy(x.p).add(new THREE.Vector3(0, 0.3, 0)); root.add(l); }); }); }
+
+/* utility plant: roads, trenches (DC/LV brown, MV dark red), combiner boxes, inverter/MV stations, main 33 kV switchgear and the grid end */
+function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]), M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
+  const box = (p, y, w, h, d, col, rot) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof col === 'string' ? M(col) : col); m.position.copy(v3(p, y + h / 2)); m.rotation.y = rot || 0; m.castShadow = m.receiveShadow = true; m.userData.noPick = 1; root.add(m); return m; };
+  const tag = (t, p, y, k) => { const l = label(t); l.scale.multiplyScalar(k || 0.6); l.position.copy(v3(p, y)); root.add(l); };
+  const strip = (a, b, w, y, mat) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) return; const m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.04, w), mat); m.position.copy(v3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], y)); m.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0]); m.receiveShadow = true; m.userData.noPick = 1; root.add(m); };
+  const F = Y.F, P = R.pts || [], A = T.frameA;
+  // roads: gravel bands across the rows, kept inside the land
+  const gravel = M('#cbb994'); (Y.roads || []).forEach(rd => { const u = (rd[0] + rd[1]) / 2, w = rd[1] - rd[0], [v0, v1] = Y.vSpan || [-50, 50]; for (let v = v0; v < v1; v += 3) { const a = RF.toW(F, u, v), b = RF.toW(F, u, Math.min(v1, v + 3)), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (RF.inside(P, m[0], m[1])) strip(a, b, w, 0.0, gravel); } });
+  if ((Y.roads || []).length) { const rd = Y.roads[0], [v0, v1] = Y.vSpan || [0, 0]; tag('🛣 ممر صيانة ' + Math.round((rd[1] - rd[0]) * 10) / 10 + ' m', RF.toW(F, (rd[0] + rd[1]) / 2, (v0 + v1) / 2), 2.2, 0.8); }
+  const dcM = M('#8b5a2b'), mvM = M('#7f1d1d'); T.segs.forEach(sg => strip(sg.a, sg.b, sg.k === 'mv' ? 1.0 : 0.6, 0.03, sg.k === 'mv' ? mvM : dcM));
+  // combiner boxes on a post in the corridor behind their row
+  T.cbs.forEach(c => { box(c.p, 0, 0.08, 0.7, 0.08, '#78716c'); box(c.p, 0.6, 0.8, 0.9, 0.3, '#fde047', A); }); if (T.cbs.length <= 80) T.cbs.forEach(c => tag('📦 CB' + c.id + ' · ' + c.n + ' str', c.p, 2.2, 0.7)); else if (T.cbs[0]) tag('صندوق تجميع (Combiner) · ' + T.cbs[0].n + ' string', T.cbs[0].p, 2.2, 0.5);
+  if (T.U.topo !== 'central') T.invs.forEach(x => box(x.p, 0.5, 1.0, 0.7, 0.35, '#f8fafc', A));
+  // inverter / MV stations (skid: inverter + LV/MV transformer + RMU)
+  T.blocks.forEach(b => { box(b.p, 0, 6.1, 2.9, 2.5, '#f1f5f9', A); box(b.p, 2.9, 6.2, 0.12, 2.6, '#94a3b8', A); tag('⚡ محطة ' + (b.b + 1) + ' · ' + T.trKVA + ' kVA · ' + T.U.vLV + 'V/' + T.U.mvKV + 'kV', b.p, 5.2, 1.3); });
+  // main MV switchgear (e-house) at the grid end, and the 33/132 kV substation when the plant has its own
+  const pc = T.poc; box(pc, 0, 12, 3.6, 4, '#e2e8f0', A); tag('🏭 لوحة MV الرئيسية ' + T.U.mvKV + ' kV · ' + T.feeders.length + ' خط', pc, 6, 1.4);
+  if (T.grid === 'hv132') { const off = (du, dv) => RF.toW(F, 0, 0).map((_, i) => pc[i] + F.u[i] * du + F.f[i] * dv);
+    [-6, 6].forEach(du => { const p = off(du, 14); box(p, 0, 4, 4.2, 3, '#64748b', A); tag('محول 33/132 kV · ' + T.exp.tr + ' MVA', p, 6, 0.55); });
+    const fence = M('#9ca3af'); [[-14, 6, 14, 6], [14, 6, 14, 24], [14, 24, -14, 24], [-14, 24, -14, 6]].forEach(([a1, b1, a2, b2]) => strip(off(a1, b1), off(a2, b2), 0.06, 1.0, fence));
+    tag('🔌 خط 132 kV لـ NEPCO · ' + T.U.pocKm + ' km', off(0, 30), 7, 0.8); }
+  else tag('🔌 ' + (T.exp.n || 1) + ' خط 33 kV لمحطة NEPCO · ' + T.U.pocKm + ' km', RF.toW(F, 0, 0).map((_, i) => pc[i] - F.f[i] * 12), 4, 0.8); }
