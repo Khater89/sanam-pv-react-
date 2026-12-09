@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
 import * as EL from '@/lib/engine/elec';
+import * as DR from '@/lib/engine/derate';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
 import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects';
@@ -92,7 +93,7 @@ export default function Roof({ ctl, part }) {
   const AZ = part !== 'shade', MODES = AZ ? MODES_AZ : MODES_SH;
   const R0 = ctl.roof() || RF.blankRoof(), [mode, setMode] = useState(AZ && R0.pts.length < 3 ? 'roof' : 'pan'), [draft, setDraft] = useState([]), [hover, setHover] = useState(null);
   const [locQ, setLocQ] = useState(''), [siteA, setSiteA] = useState(''), [altOpen, setAltOpen] = useState(false);
-  const [rcMsg, setRcMsg] = useState(''), [qAdd, setQAdd] = useState(1), [secS, setSecS] = useState(null), [tool3, setTool3] = useState('select'), [foc3, setFoc3] = useState(0), [xr3, setXr3] = useState(false), [gimg, setGimg] = useState(true), [pick, setPick] = useState(null), nPrev = useRef(null), [nDelta, setNDelta] = useState(0), [view3, setView3] = useState(false), [sh, setSh] = useState({ on: 1, doy: 355, hr: 10 }), [full, setFull] = useState(false), [v, setV] = useState({ cx: 0, cy: 0, s: 12 }), [sel, setSel] = useState(null), [rect, setRect] = useState({ a: 20, b: 12, r: 0 }), [shd, setShd] = useState(null), [busy, setBusy] = useState(false);
+  const [rcMsg, setRcMsg] = useState(''), [qAdd, setQAdd] = useState(1), [secS, setSecS] = useState(null), [tool3, setTool3] = useState('select'), [foc3, setFoc3] = useState(0), [xr3, setXr3] = useState(false), [gimg, setGimg] = useState(true), [pick, setPick] = useState(null), nPrev = useRef(null), [nDelta, setNDelta] = useState(0), [view3, setView3] = useState(false), [str3, setStr3] = useState(true), [sh, setSh] = useState({ on: 1, doy: 355, hr: 10 }), [full, setFull] = useState(false), [v, setV] = useState({ cx: 0, cy: 0, s: 12 }), [sel, setSel] = useState(null), [rect, setRect] = useState({ a: 20, b: 12, r: 0 }), [shd, setShd] = useState(null), [busy, setBusy] = useState(false);
   const svg = useRef(null), drag = useRef(null), Wpx = 900, Hpx = 520, R = R0, L = R.lay;
   const I = ctl.f.roofImg && R.img ? R.img : null, [sc, setSc] = useState([]), [scD, setScD] = useState(''), [tol, setTol] = useState(32), [vmsg, setVmsg] = useState('');
   const lat = ctl.num('lat'), lon = ctl.num('lon'), tilt = ctl.num('tilt');
@@ -433,7 +434,7 @@ export default function Roof({ ctl, part }) {
   const flRow = (L.loadPos || tool3 === 'load' || tool3 === 'eroom' || mode === 'load' || mode === 'eroom') ? <div className="rf-row">{flSel(gMount ? '📍 الأحمال بأي طابق من مبناها' : '📍 الأحمال بأي طابق', 'loadFl', nFl)}{!gMount && flSel('⚡ غرفة الكهرباء بأي طابق', 'roomFl', nFl)}
     {!L.loadPos && <span className="mute">حدّد مكان الأحمال أول (اضغط عليه)، وبعدها اختار الطابق.</span>}{L.loadPos && <span className="mute">بأداة «⚡ غرفة الكهرباء» أو «📍 مكان الأحمال»: امسك الغرفة أو اللوحة واسحبها على نفس الطابق، أو اضغط بمكان جديد.</span>}</div> : null;
   const tools3 = <div className="rf-3dbar"><div className="rf-row">{T3.map(([k, l]) => <button key={k} className={'sm' + (tool3 === k ? ' on' : '')} onClick={() => setTool3(k)}>{l}</button>)}
-      {el3 && <button className={'sm' + (xr3 ? ' on' : '')} onClick={() => { if (!xr3) setFoc3(x => x + 1); setXr3(!xr3); }}>{xr3 ? '🏠 رجّع المبنى' : '🔎 قرّب على غرفة الكهرباء'}</button>}{img3toggle()}</div>
+      {el3 && <button className={'sm' + (xr3 ? ' on' : '')} onClick={() => { if (!xr3) setFoc3(x => x + 1); setXr3(!xr3); }}>{xr3 ? '🏠 رجّع المبنى' : '🔎 قرّب على غرفة الكهرباء'}</button>}{img3toggle()}<button className={'sm' + (str3 ? ' on' : '')} onClick={() => setStr3(!str3)} title="كل string بلون، وخط الوصلات بين ألواحه، ورقمه ورقم الانفيرتر">{str3 ? '🎨 إخفاء السترنغات' : '🎨 إظهار السترنغات'}</button></div>
     <div className="rf-row">{num('عدد الطوابق', R.floors, x => commit(n => { n.floors = x; if (+x > 0) n.hb = Math.round(+x * 3.2 * 10) / 10; fixH(n); }), 1, 100)}{num('ارتفاع المبنى m', R.hb, x => commit(n => { n.hb = x; fixH(n); }), 0.1, 120)}
       <span className="rf-rot"><b>⟳</b>{[-15, -1, 1, 15].map(d => <button key={d} className="sm" onClick={() => rotAll(d)}>{d > 0 ? '+' : ''}{d}°</button>)}
         <button className="sm" title="تدوير ليصير الضلع الأخضر مواجه للجنوب تماماً" onClick={() => rotAll(-RF.layAz(R))}>واجهة للجنوب</button></span>
@@ -653,7 +654,7 @@ export default function Roof({ ctl, part }) {
       {!lat && <b className="bad"> · حدد إحداثيات الموقع بتبويب 1 عشان تظهر صورة القمر الصناعي.</b>}</div>
     {AZ && I && <div className="rf-steps">{[['1', 'المقياس', !!R.cal || I.mpp !== 0.05, 'scale'], ['2', 'حدود السطح بالخطوط', R.pts.length > 2, 'roof'], ['3', 'الأجسام والمباني المجاورة', R.bld.length + R.trees.length > 0, 'bld'], ['4', 'الارتفاعات (تحت)', R.bld.length + R.trees.length > 0 && (!R.bld.concat(R.trees).some(o => o.ref === 'ground') || +R.hb > 0), null]].map(([k, l, ok, m]) =>
       <button key={k} className={'rf-step' + (ok ? ' ok' : '')} onClick={() => { if (m) { setMode(m); setDraft([]); } setSecS(m === 'scale' ? 'img' : m === 'bld' ? 'objs' : 'roof'); }}><b>{ok ? '✓' : k}</b> {l}</button>)}</div>}
-    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} el={el3} focus={foc3} xray={xr3} floorSel={ctl.f.mount === 'ground' ? null : tool3 === 'load' ? +L.loadFl || 0 : tool3 === 'eroom' ? +L.roomFl || 0 : null} onPoint={(k, p) => { if (k === 'load') setLoadAt(p); else setRoomAt(p); }} /></Safe3D></> :
+    {view3 ? <>{tools3}<Safe3D onSave={() => ctl.projSave(false)} onBack={() => setView3(false)}><Roof3D R={ctl.f.mount === 'ground' ? Object.assign({}, R, { hb: 0.02, hp: 0 }) : R} img={ctl.f.roofImg} Y={Yv} sun={sun} sel={sel} tool={tool3} groundImg={gimg} onSelect={(k, i) => setSel(k ? [k, i] : null)} onMove={moveObj} onDraw={onDraw} onPush={onPush} onRotate={rotAll} onModule={onModule} onShift={onShift} onDrawN={onDrawN} onContext={onCtx3} el={el3} str={str3 && ctl.num('ns') > 0 ? { ns: ctl.num('ns'), nstr: ctl.num('nstr') || 0, nTot: (ctl.num('nstr') || 0) * (ctl.num('nInv') || 1) || null, invOf: (ctl.utilPlan() || {}).strInv || null } : null} ut={ctl.utilPlan()} focus={foc3} xray={xr3} floorSel={ctl.f.mount === 'ground' ? null : tool3 === 'load' ? +L.loadFl || 0 : tool3 === 'eroom' ? +L.roomFl || 0 : null} onPoint={(k, p) => { if (k === 'load') setLoadAt(p); else setRoomAt(p); }} /></Safe3D></> :
     <svg ref={svg} viewBox={'0 0 ' + Wpx + ' ' + Hpx} className="rf-svg" dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onDoubleClick={finish} onContextMenu={e => { e.preventDefault(); drag.current = null; if (draft.length) return; const p = toW(e), h = hitAt(p); openCm(e.clientX, e.clientY, h[0], h[1], p); }} style={{ cursor: mode === 'pan' ? 'grab' : mode === 'wand' ? 'cell' : 'crosshair' }}>
       <rect width={Wpx} height={Hpx} fill="#e2e8f0" />
       {T.map(t => <image key={t.k} href={t.url} x={SX(t.x)} y={SY(t.y)} width={t.w * v.s + 0.5} height={t.h * v.s + 0.5} preserveAspectRatio="none" />)}
@@ -811,9 +812,30 @@ export function FullDesign({ ctl }) {
       <div className="rf-row">{[['eSecDC', 'مقطع كابل الـ Strings (DC)', 'dc', 'dc'], ['eSecAC', 'مقطع كابل الـ AC', 'ac', 'ac'], ctl.hasBat() ? ['eSecBat', 'مقطع كابل البطارية', 'bat', 'bat'] : null].filter(Boolean).map(([k, l, t, id]) => { const cb = E && E.cab.find(x => x.id === id);
         return <label key={k} className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}><option value="">تلقائي{cb && !cb.man ? ' (' + (cb.spec.match(/[\d.]+ mm²/) || [''])[0] + ')' : ''}</option>{EL.SEC[t].map(A => <option key={A} value={A}>{A} mm²</option>)}</select>{cb && cb.warn ? <small className="bad">⚠ {cb.warn}</small> : null}</label>; })}</div>
       <div className="rf-row">{fd('eLDC', 'طول كابل String يدوي m (فاضي = من الرسمة)', 1)}{fd('eDrop', 'نزول الكابل من السطح m', 0.5)}{fd('eLAC', 'طول كابل AC m', 1)}{ctl.hasBat() && fd('eLBat', 'طول كابل البطارية m', 0.5)}</div>
+      <h4>ظروف التمديد ومعاملات التخفيض (Derating) — لكل أنواع التصاميم</h4>
+      <div className="rf-row"><label className="rf-f"><span>تمديد كابل الـ DC</span><select value={ctl.f.eMDC || ''} onChange={e => ctl.input('eMDC', e.target.value)}><option value="">تلقائي ({ctl.f.mount === 'ground' && !ctl.utilOn() ? DR.METHODS.duct : DR.METHODS.tray})</option>{Object.entries(DR.METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label className="rf-f"><span>تمديد كابل الـ AC</span><select value={ctl.f.eMAC || ''} onChange={e => ctl.input('eMAC', e.target.value)}><option value="">تلقائي ({ctl.f.mount === 'ground' ? DR.METHODS.buried : DR.METHODS.air})</option>{Object.entries(DR.METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {fd('eTAir', 'حرارة الهواء °C (فاضي = ' + (ctl.utilOn() ? DR.JO.tAirUtil : DR.JO.tAir) + ')', 1)}{fd('eTDC', 'حرارة محيط كابل DC °C (فاضي = ' + (ctl.f.mount === 'ground' ? 'الهواء + 15' : DR.JO.tRoofDC) + ')', 1)}{fd('eTRoom', 'حرارة غرفة البطاريات °C (فاضي = 40)', 1)}</div>
+      <div className="rf-row">{fd('eTGnd', 'حرارة الأرض °C (فاضي = ' + DR.JO.tGnd + ')', 1)}{fd('eRho', 'مقاومة التربة الحرارية K·m/W (فاضي = ' + DR.JO.rho + ')', 0.1)}{fd('eNDC', 'عدد دوائر DC مع بعض (فاضي = تلقائي)', 1)}{fd('eNAC', 'عدد دوائر AC مع بعض (فاضي = عدد الانفيرترات)', 1)}</div>
+      <div className="mute">التلقائي: الـ DC تحت الألواح بحرارة {DR.JO.tRoofDC}°C ({DR.JO.why.tRoofDC})؛ الهواء {DR.JO.tAir}°C ({DR.JO.why.tAir})؛ المحطات الكبيرة {DR.JO.tAirUtil}°C ({DR.JO.why.tAirUtil})؛ الأرض {DR.JO.tGnd}°C ({DR.JO.why.tGnd})؛ التربة {DR.JO.rho} ({DR.JO.why.rho}). جدول «معاملات التخفيض» تحت بيشرح كل رقم ومصدره.</div>
       <div className="rf-row">{fd('eDvDC', 'أقصى هبوط جهد DC %', 0.1)}{fd('eDvAC', 'أقصى هبوط جهد AC %', 0.1)}{fd('eFuse', 'أقصى فيوز للوح (Max series fuse) A', 1)}
         <label className="rf-ck"><input type="checkbox" checked={ctl.f.eAuto !== '0'} onChange={e => ctl.input('eAuto', e.target.checked ? '1' : '0')} /> خسائر الكوابل بالمحاكاة من هالحساب</label></div>
       {E ? <><div className="sldw" dangerouslySetInnerHTML={{ __html: ctl.sldFull() }} /><div dangerouslySetInnerHTML={{ __html: ctl.elecTables() }} /></> : <div className="warn">صمّم النظام (اللوح والانفيرتر والـ strings) عشان تنحسب الكوابل والحمايات.</div>}
     </div>
+    {ctl.f.mount === 'ground' && <UtilityCard ctl={ctl} fd={fd} />}
   </>;
 }
+
+/* utility-scale ground plant: settings and the full electrical chain (lib/engine/utility.js) */
+function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPlan() : null, sel = (k, l, opts) => <label className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+  return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
+    <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار)'], ['1', 'شغّال'], ['0', 'مطفي']])}
+      {sel('uTopo', 'طريقة التجميع', [['', 'Combiner boxes + انفيرتر مركزي بالمحطة'], ['string', 'انفيرترات string على الطاولات']])}
+      {sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (≥ 60 MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
+    {on ? <>
+      <div className="rf-row">{fd('uCbIn', 'strings لكل Combiner (فاضي = 20)', 1)}{fd('uBlk', 'قدرة البلوك MVA (فاضي = 3.15)', 0.05)}{fd('uVLV', 'جهد خرج الانفيرتر V (فاضي = 800)', 10)}{fd('uFdr', 'أقصى قدرة لخط MV واحد MVA (فاضي = 15)', 1)}{fd('uPocKm', 'المسافة لمحطة NEPCO km (فاضي = 5)', 0.5)}</div>
+      <div className="rf-row">{fd('uRoad', 'عرض ممر الصيانة m (0 = بدون، فاضي = 6)', 0.5)}{fd('uRoadEvery', 'ممر كل كم متر على طول الصفوف (فاضي = 120)', 5)}{fd('uRoadRows', 'ممر بالعرض كل كم صف (فاضي/0 = بدون)', 1)}{fd('uDvMain', 'أقصى هبوط بالكابل الرئيسي % (فاضي = 1)', 0.1)}{fd('uDvMV', 'أقصى هبوط بخطوط MV % (فاضي = 1.5)', 0.1)}</div>
+      <div className="mute">نقطة الربط (لوحة الـ MV الرئيسية) = مكان «📍 الأحمال» على الرسمة؛ إذا مش محدد بتنحط على طرف الأرض. شوف المحطات والخنادق والصناديق بالـ 3D.</div>
+      {T ? <div dangerouslySetInnerHTML={{ __html: ctl.utilReport() }} /> : <div className="warn">صمّم النظام أول (اللوح والانفيرتر والـ strings) عشان تطلع البلوكات والخنادق.</div>}</>
+      : <div className="mute">مطفي: الأرض أصغر من هكتار أو اخترت «مطفي». شغّله لمحطة ميغا.</div>}
+  </div>; }
