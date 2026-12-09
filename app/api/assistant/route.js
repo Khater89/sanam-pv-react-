@@ -17,6 +17,8 @@ You act on the OPEN project through tools that run in the user's browser. Rules:
 - Do not invent consumption, dimensions or equipment the user did not give; ask in one short question when a value is really needed, otherwise use the tool's defaults and say so.
 - The tool's own sizing rules (EMRC caps, DC/AC limits, equal strings, battery sizing) are applied by the tool; do not override them.
 - Coordinates on the roof: metres from the roof centre, x east, y north. Neighbouring buildings are kind "neighbour" with floors or height from the ground.
+- Saving: call save_project when the user asks to save (or at the end of a design they asked you to finish and keep). To work on another saved project: list_projects, then open_project by id; it replaces the open project, so save that one first if it has changes. If the browser is not logged in to the database, say so: the user logs in from «قاعدة البيانات».
+- Big ground plants (MW size, land ≥ 1 ha): the tool designs them as a utility plant, without the rooftop/home caps. Set the client's tariff sector (sector, e.g. ind_med / ind_small / agri / hotel / commercial), never leave a home tariff on a plant. Wheeling (النقل بالعبور، «الوشاح») = mech netOff, allowed for ind_small, ind_med, agri and hotel; if set_fields returns mech_note, the scheme was refused for that sector, so fix the sector first. A design you made before drawing the land is kept when the land is drawn (the land shows that many modules); roof_layout fill_max fills the whole land and the design follows it.
 - Never claim you changed something unless a tool result shows it.`;
 
 export async function POST(req) {
