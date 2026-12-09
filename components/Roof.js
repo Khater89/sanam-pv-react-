@@ -146,7 +146,7 @@ export default function Roof({ ctl, part }) {
   const onPush = (k, i, h) => commit(n => { if (k === 'building') { n.hb = h; fixH(n); return; } const o = k === 'tree' ? n.trees[i] : n.bld[i]; if (!o) return;
     if (o.ref === 'ground') { o.hg = Math.round((h + (+n.hb || 0)) * 10) / 10; o.h = h; } else o.h = h; o.hAuto = false; });
   const rotAll = deg => commit(n => { if (n.pts.length < 3) return; const c = cen(n.pts), a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), r = q => { const dx = q[0] - c[0], dy = q[1] - c[1]; return [Math.round((c[0] + dx * ca + dy * sa) * 1000) / 1000, Math.round((c[1] - dx * sa + dy * ca) * 1000) / 1000]; };
-    n.pts = n.pts.map(r); n.bld.forEach(b => { if (b.rect) { const q = r([b.rect.cx, b.rect.cy]); b.rect.cx = q[0]; b.rect.cy = q[1]; b.rect.rot = Math.round(((+b.rect.rot || 0) + deg) * 10) / 10; b.pts = rectPts(b.rect); } else b.pts = b.pts.map(r); });
+    n.pts = n.pts.map(r); if (n.zone) n.zone = n.zone.map(r); n.bld.forEach(b => { if (b.rect) { const q = r([b.rect.cx, b.rect.cy]); b.rect.cx = q[0]; b.rect.cy = q[1]; b.rect.rot = Math.round(((+b.rect.rot || 0) + deg) * 10) / 10; b.pts = rectPts(b.rect); } else b.pts = b.pts.map(r); });
     n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = r(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = r(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
   const sys3 = useRef(null);
   const onShift = (ph, dx, dy) => { if (ph === 'start') { sys3.current = { R0: JSON.parse(JSON.stringify(R)), s0: ((R.lay && R.lay.shift) || [0, 0]).slice() }; return; } const d = sys3.current; if (!d) return;
@@ -157,14 +157,14 @@ export default function Roof({ ctl, part }) {
     const b = R.pts.length > 2 ? R.pts.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])], [1e9, 1e9, -1e9, -1e9]) : [v.cx - 5, v.cy - 5, v.cx + 5, v.cy + 5];
     let x = b[2] + 2, y = b[3], col = 0, made = 0;
     commit(n => { rows.forEach(([k, o]) => { const pr = presetOf(k); for (let i = 0; i < +o.q; i++) { const w = +o.w || pr.w, l = +o.l || pr.l, r = { cx: Math.round((x + w / 2) * 4) / 4, cy: Math.round((y - l / 2) * 4) / 4, w, l, rot: 0 };
-      n.bld.push({ hAuto: true, name: pr.name + (+o.q > 1 ? ' ' + (i + 1) : ''), kind: k, rect: r, pts: rectPts(r), h: +o.h || pr.h, ref: 'roof', hg: '' }); made++;
+      n.bld.push({ hAuto: true, name: pr.name + (+o.q > 1 ? ' ' + (i + 1) : ''), kind: k, rect: r, pts: rectPts(r), h: +o.h || pr.h, ref: 'roof', hg: '', block: pr.block ? true : undefined }); made++;
       y -= l + 1; if (++col >= 4) { col = 0; y = b[3]; x += 5; } } }); fixH(n); });
     setPick(null); setVmsg('➕ انضاف ' + made + ' جسم جنب المبنى. اسحب كل واحد لمكانه على السطح (بيلتصق على شبكة 25 cm).'); };
-  const setKind = (n, i, k) => { const b = n.bld[i], pr = presetOf(k); b.kind = k; if (!pr) return; b.h = pr.h; if (pr.ref === 'ground') { b.ref = 'ground'; b.hg = Math.round(((+n.hb || 0) + pr.h) * 100) / 100; } else { b.ref = 'roof'; b.hg = ''; } fixH(n); };
+  const setKind = (n, i, k) => { const b = n.bld[i], pr = presetOf(k); b.kind = k; if (pr && pr.block) b.block = true; else delete b.block; /* a corrected type keeps or drops the full-height block with it */ if (!pr) return; b.h = pr.h; if (pr.ref === 'ground') { b.ref = 'ground'; b.hg = Math.round(((+n.hb || 0) + pr.h) * 100) / 100; } else { b.ref = 'roof'; b.hg = ''; } fixH(n); };
   const addPreset = k => { const pr = presetOf(k), q = Math.max(1, Math.min(50, Math.round(+qAdd) || 1)), c0 = R.pts.length > 2 ? cen(R.pts) : [v.cx, v.cy], nb = R.bld.length, c = [c0[0] + ((nb % 3) - 1) * 3.5, c0[1] + ((Math.floor(nb / 3) % 3) - 1) * 3.5];
     if (pr.ref === 'ground') { const b = R.pts.length > 2 ? R.pts.reduce((a, q2) => Math.max(a, q2[0]), -1e9) : c[0]; c[0] = b + pr.w / 2 + 4; }
     commit(n => { for (let i = 0; i < q; i++) { const r = { cx: Math.round((c[0] + i * (pr.w + 0.5)) * 4) / 4, cy: c[1], w: pr.w, l: pr.l, rot: 0 }; // copies side by side, 0.5 m apart
-        n.bld.push({ hAuto: true, name: pr.name + (q > 1 ? ' ' + (i + 1) : ''), kind: k, rect: r, pts: rectPts(r), h: pr.h, ref: pr.ref || 'roof', hg: pr.ref === 'ground' ? Math.round(((+n.hb || 0) + pr.h) * 100) / 100 : '' }); }
+        n.bld.push({ hAuto: true, name: pr.name + (q > 1 ? ' ' + (i + 1) : ''), kind: k, rect: r, pts: rectPts(r), h: pr.h, ref: pr.ref || 'roof', hg: pr.ref === 'ground' ? Math.round(((+n.hb || 0) + pr.h) * 100) / 100 : '', block: pr.block ? true : undefined }); }
       fixH(n); setSel(['bld', n.bld.length - 1]); });
     setVmsg('➕ انضاف ' + (q > 1 ? q + ' × ' : '') + '"' + pr.name + '" بنص السطح بارتفاع تقديري ' + pr.h + ' m. اسحب كل واحد لمكانه (بالـ 3D أو بوضع ↔ بالرسمة)، وعدّل أبعاده وارتفاعه من لوحة الجسم.'); };
   const dupSel = () => { const q = Math.max(1, Math.min(50, Math.round(+qAdd) || 1)); commit(n => { const b0 = n.bld[sel[1]]; for (let i = 1; i <= q; i++) { const b = JSON.parse(JSON.stringify(b0)); b.name = (b0.name || 'جسم') + ' ' + (i + 1);
@@ -179,7 +179,7 @@ export default function Roof({ ctl, part }) {
   const setLocAt = p => { if (lat == null || lon == null) return; const la = lat + p[1] / M_LAT, lo = lon + p[0] / mLon(lat), mi = CITIES.length - 1;
     ctl.input('city', String(mi)); ctl.input('lat', la.toFixed(6)); ctl.input('lon', lo.toFixed(6));
     const sh = q => [Math.round((q[0] - p[0]) * 100) / 100, Math.round((q[1] - p[1]) * 100) / 100];
-    commit(n => { n.pts = n.pts.map(sh); n.bld.forEach(b => { b.pts = (b.pts || []).map(sh); if (b.rect) { b.rect.cx -= p[0]; b.rect.cy -= p[1]; } }); n.trees.forEach(t => { const q = sh([t.x, t.y]); t.x = q[0]; t.y = q[1]; });
+    commit(n => { n.pts = n.pts.map(sh); if (n.zone) n.zone = n.zone.map(sh); n.bld.forEach(b => { b.pts = (b.pts || []).map(sh); if (b.rect) { b.rect.cx -= p[0]; b.rect.cy -= p[1]; } }); n.trees.forEach(t => { const q = sh([t.x, t.y]); t.x = q[0]; t.y = q[1]; });
       if (n.lay.invPos) n.lay.invPos = sh(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = sh(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = sh(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = sh(n.lay.dbPos); n.map = { ...(n.map || {}), on: 1 }; });
     setV(o => ({ ...o, cx: 0, cy: 0 })); setVmsg('📍 الموقع صار ' + la.toFixed(5) + ', ' + lo.toFixed(5) + ' — الرسمة ضلت على نفس المكان.'); setMode('pan'); };
   const findPlace = async () => { const q = (locQ || '').trim(); if (!q) return; const g3 = q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/), gat = q.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/), mm = g3 || gat || q.match(/(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)/); // coordinates, a Google Maps link, or a place name
@@ -264,7 +264,7 @@ export default function Roof({ ctl, part }) {
   const [gz, setGz] = useState(''), [gdpr, setGdpr] = useState(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1), [glink, setGlink] = useState('');
   const gLat = () => lat || 32;
   const applyGoogle = (z, latX) => { if (!I || !(z > 0)) return; const mpp = 156543.03392 * Math.cos((latX || gLat()) * Math.PI / 180) / Math.pow(2, z) / (+gdpr || 1) * (I.k0 || 1), k = mpp / I.mpp;
-    commit(n => { n.img.mpp = mpp; n.img.calOK = 1; n.pts = n.pts.map(q => [q[0] * k, q[1] * k]); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(q => [q[0] * k, q[1] * k]) })); n.trees = n.trees.map(tr => ({ ...tr, x: tr.x * k, y: tr.y * k, r: tr.r * k })); });
+    commit(n => { n.img.mpp = mpp; n.img.calOK = 1; n.pts = n.pts.map(q => [q[0] * k, q[1] * k]); if (n.zone) n.zone = n.zone.map(q => [q[0] * k, q[1] * k]); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(q => [q[0] * k, q[1] * k]) })); n.trees = n.trees.map(tr => ({ ...tr, x: tr.x * k, y: tr.y * k, r: tr.r * k })); });
     setV(o => ({ cx: o.cx * k, cy: o.cy * k, s: o.s / k })); setVmsg('✓ مقياس Google Maps: zoom ' + z + ' → ' + fmt(mpp * 100, 2) + ' cm/px. تأكد بقياس حافة معروفة إذا بدك دقة أعلى.'); };
   const parseLink = () => { const m = glink.match(/@(-?\d+\.\d+),(-?\d+\.\d+),(\d+(?:\.\d+)?)(z|m)/); if (!m) return setVmsg('ما لقيت @lat,lng,zoom بالرابط. انسخ الرابط من شريط العنوان بعد ما تفتح الموقع على Google Maps.');
     const la = +m[1], lo = +m[2]; if (!lat) { ctl.input('lat', la); ctl.input('lon', lo); }
@@ -362,7 +362,7 @@ export default function Roof({ ctl, part }) {
       if (!j.on) return setVmsg('☀ ' + j.note); if (!j.covered) return setVmsg('☀ Google Solar API: الموقع مش مغطّى. ' + (j.note || ''));
       setVmsg('✓ Google Solar API بتغطي الموقع: جودة ' + j.quality + (j.imageryDate ? '، صورة ' + j.imageryDate : '') + '، مساحة السطح عندهم ' + j.roofArea_m2 + ' m²، ' + j.roofSegments.length + ' أسطح (' + j.roofSegments.slice(0, 4).map(x => 'ميل ' + x.pitch + '° اتجاه ' + x.azimuth + '°').join('، ') + ')، أقصى ' + j.maxPanels + ' لوح.'); } catch (e) { setVmsg('☀ ' + e.message); } };
   /* the assistant drives the site analysis through this (it runs here, where the map image and the AI analysis live); refreshed every render */
-  if (AZ) ctl.roofApi = { lat, lon, npts: R.pts.length, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a, true), clear: () => commit(n => { n.pts = []; n.bld = []; n.trees = []; delete n.lay.shift; delete n.lay.pos; delete n.lay.loadPos; delete n.lay.roomPos; delete n.lay.dbPos; delete n.lay.invPos; n.lay.off = []; }) };
+  if (AZ) ctl.roofApi = { lat, lon, npts: R.pts.length, mapSnap: () => mapSnap(true), hasImg: src => !!I && ctl.f.roofImg === src, analyze, apply: a => applyAna(a, true), clear: () => commit(n => { n.pts = []; n.bld = []; n.trees = []; delete n.zone; delete n.aiRef; delete n.lay.shift; delete n.lay.pos; delete n.lay.loadPos; delete n.lay.roomPos; delete n.lay.dbPos; delete n.lay.invPos; n.lay.off = []; }) };
   const dlRuby = () => { const Yr = Y || (ctl.lastC ? ctl.roofLayout(R) : null), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toRuby(R, Yr && Yr.n ? Yr : null)], { type: 'text/plain' }));
     a.download = 'sanam-roof-' + ((ctl.f.pname || 'project').replace(/[^\w\u0600-\u06FF-]+/g, '_')) + '.rb'; a.click(); };
   const aiScan = async () => { if (!I) return setVmsg('ارفع صورة الموقع أول.'); setAiBusy(true); setVmsg('🤖 جاري المسح بالذكاء الاصطناعي…');
@@ -401,7 +401,7 @@ export default function Roof({ ctl, part }) {
     // on the satellite map (fixed real-world tiles) scale about the roof's own centre so the drawing stays on the same roof; with an uploaded image the image scales too, about (0,0)
     const onMap = !I && R.map && R.map.on, c = onMap && R.pts.length > 2 ? R.pts.reduce((q, p) => [q[0] + p[0] / R.pts.length, q[1] + p[1] / R.pts.length], [0, 0]) : onMap ? [(sc[0][0] + sc[1][0]) / 2, (sc[0][1] + sc[1][1]) / 2] : [0, 0];
     const k = dReal / dm, S = q => [Math.round((c[0] + (q[0] - c[0]) * k) * 1000) / 1000, Math.round((c[1] + (q[1] - c[1]) * k) * 1000) / 1000];
-    commit(n => { if (n.img) n.img.mpp = n.img.mpp * k; n.pts = n.pts.map(S); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(S) })); n.trees = n.trees.map(t => { const q = S([t.x, t.y]); return { ...t, x: q[0], y: q[1], r: t.r * k }; });
+    commit(n => { if (n.img) n.img.mpp = n.img.mpp * k; n.pts = n.pts.map(S); if (n.zone) n.zone = n.zone.map(S); n.bld = n.bld.map(b => ({ ...b, pts: b.pts.map(S) })); n.trees = n.trees.map(t => { const q = S([t.x, t.y]); return { ...t, x: q[0], y: q[1], r: t.r * k }; });
       if (n.lay.invPos) n.lay.invPos = S(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = S(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = S(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = S(n.lay.dbPos); n.cal = { len: dReal, a: S(sc[0]), b: S(sc[1]) }; });
     if (!onMap) setV(o => ({ cx: o.cx * k, cy: o.cy * k, s: o.s / k })); setSc([]); setScD(''); setMode(I && R.pts.length < 3 ? 'roof' : 'pan');
     setVmsg('✓ المقياس اتطبّق على كل الرسمة (×' + fmt(k, 3) + '): الخط اللي حددته صار ' + fmt(dReal, 2) + ' m، وكل الأطوال والمساحات انحسبت على نفس النسبة' + (I ? ' (' + fmt(I.mpp * k * 100, 2) + ' cm للبكسل)' : '') + (onMap ? '. الرسمة اتكبّرت/اتصغّرت حول نصّها وظلّت على نفس السطح بصورة القمر الصناعي.' : '.')); };
