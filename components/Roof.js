@@ -15,20 +15,27 @@ import { fmt, CITIES } from '@/lib/controller';
 import { Component } from 'react';
 
 /* any 3D failure (old page after a site update → missing file, no WebGL, a bad shape) stays inside this box instead of taking the whole page down */
-class Safe3D extends Component {
+const GL_STEPS = [
+  'بمتصفح Chrome: الإعدادات ← النظام ← شغّل «استخدام تسريع الرسومات عند توفره» ← اكبس «إعادة التشغيل».',
+  'بمتصفح Edge: الإعدادات ← النظام والأداء ← شغّل «استخدام تسريع الرسومات عند توفره» ← اكبس «إعادة التشغيل».',
+  'إذا التسريع شغّال أصلاً: سكّر كل نوافذ المتصفح وافتحه من جديد (كروم بيوقف WebGL للموقع بعد ما كرت الشاشة يعلّق، ولا يرجع إلا بعد إعادة التشغيل).',
+  'للتأكد: اكتب chrome://gpu (أو edge://gpu) بشريط العنوان، لازم يكون جنب WebGL2 مكتوب Hardware accelerated.',
+  'إذا لسا ما زبط: حدّث المتصفح وتعريف كرت الشاشة (Windows Update أو موقع Intel/NVIDIA/AMD).'];
+export class Safe3D extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
   componentDidCatch(err) { try { console.warn('3D view failed:', err); } catch (e) { } }
   render() {
     const e = this.state.err; if (!e) return this.props.children;
-    const m = String((e && (e.message || e.name)) || e), chunk = /chunk|loading.*(module|css)|failed to fetch|importing a module/i.test(m), gl = /webgl/i.test(m);
-    return <div className="rf-3d" style={{ height: 520, display: 'grid', placeItems: 'center', textAlign: 'center', padding: 24 }}><div>
-      <div className="warn" style={{ marginBottom: 12 }}>{chunk ? 'الموقع انعمله تحديث وهاي الصفحة مفتوحة من قبل التحديث، فملف العرض الثلاثي الأبعاد القديم ما عاد موجود. احفظ المشروع وحدّث الصفحة.' : gl ? 'المتصفح ما شغّل WebGL (كرت الشاشة أو تسريع الرسوم مطفي)، فالعرض الثلاثي الأبعاد مش متاح هون. الرسمة 2D وكل الحسابات شغالة عادي.' : 'صار خطأ بالعرض الثلاثي الأبعاد. شغلك ما راح، ارجع للرسمة 2D أو جرّب مرة ثانية.'}</div>
-      <div className="mute" style={{ fontSize: 12, marginBottom: 12, direction: 'ltr' }} translate="no">{m.slice(0, 160)}</div>
+    const m = String((e && (e.message || e.name)) || e), chunk = /chunk|loading.*(module|css)|failed to fetch|importing a module/i.test(m), gl = /webgl/i.test(m), gk = e && e.gl;
+    return <div className="rf-3d" style={{ minHeight: 520, display: 'grid', placeItems: 'center', textAlign: 'center', padding: 24 }}><div>
+      <div className="warn" style={{ marginBottom: 12 }}>{chunk ? 'الموقع انعمله تحديث وهاي الصفحة مفتوحة من قبل التحديث، فملف العرض الثلاثي الأبعاد القديم ما عاد موجود. احفظ المشروع وحدّث الصفحة.' : gl ? (gk === 'gl1' ? 'المتصفح أو تعريف كرت الشاشة قديم (بيدعم WebGL 1 بس)، والعرض الثلاثي الأبعاد بدّه WebGL 2. الرسمة 2D وكل الحسابات شغالة عادي.' : 'المتصفح ما شغّل WebGL حتى بأخف الإعدادات (تسريع الرسومات مطفي أو المتصفح وقّفه)، فالعرض الثلاثي الأبعاد مش متاح هون. الرسمة 2D وكل الحسابات شغالة عادي.') : 'صار خطأ بالعرض الثلاثي الأبعاد. شغلك ما راح، ارجع للرسمة 2D أو جرّب مرة ثانية.'}</div>
+      {gl && <ol dir="rtl" style={{ textAlign: 'right', margin: '0 auto 12px', maxWidth: 560, fontSize: 13, lineHeight: 1.7, paddingInlineStart: 20 }}>{GL_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol>}
+      <div className="mute" style={{ fontSize: 12, marginBottom: 12, direction: 'ltr' }} translate="no">{m.slice(0, 200)}</div>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
         {chunk && <button className="on" onClick={async () => { try { await this.props.onSave(); } catch (x) { } location.reload(); }}>💾 احفظ وحدّث الصفحة</button>}
         {!chunk && <button onClick={() => this.setState({ err: null })}>↻ جرّب مرة ثانية</button>}
-        <button onClick={() => { this.setState({ err: null }); this.props.onBack(); }}>🗺 رجوع للرسمة 2D</button>
+        {this.props.onBack && <button onClick={() => { this.setState({ err: null }); this.props.onBack(); }}>🗺 رجوع للرسمة 2D</button>}
       </div></div></div>;
   }
 }
