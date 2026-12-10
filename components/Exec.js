@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { buildExec, XDEF } from '@/lib/exec';
 import { fmt, CITIES } from '@/lib/controller';
-import { load3D, el3Of, sunAt } from './Roof';
+import { load3D, el3Of, sunAt, Safe3D } from './Roof';
 import { PumpSketch } from './Pages';
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
@@ -32,7 +32,7 @@ function Shots3D({ ctl, shots, setShots }) {
       <button className="sm" disabled={busy} onClick={() => { const u = shot.current && shot.current.take('cur'); if (u) setShots(s => s.concat([{ v: 'cur', t: 'زاوية مختارة ' + (s.filter(x => x.v === 'cur').length + 1), u }])); else ctl.toast('ما قدرت آخذ صورة', 'bad'); }}>➕ أضف الزاوية الحالية</button>
       {el && <button className={'sm' + (xray ? ' on' : '')} onClick={() => setXray(!xray)}>{xray ? '🏠 رجّع المبنى' : '🔎 المبنى شفاف (غرفة الكهرباء)'}</button>}
     </div>
-    <Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} onSelect={() => { }} onMove={() => { }} />
+    <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} onSelect={() => { }} onMove={() => { }} /></Safe3D>
     {!el && <div className="mute" style={{ marginTop: 6 }}>📍 حدد مكان الأحمال على الرسمة (تبويب الخسائر أو الـ 3D) عشان تنرسم غرفة الكهرباء والكوابل وتطلع صورتها.</div>}
   </div>;
 }

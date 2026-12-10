@@ -2,7 +2,8 @@
 /* 3D view of the roof: the roof cut out of the site image (texture only inside the roof outline), building, parapet,
    objects (extruded with their heights), neighbouring buildings, trees and the module tables, with real sun shadows.
    Click an object to select it, drag it to move it on the roof; orbit with the mouse, wheel to zoom. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { makeRenderer, freeRenderer, savedTier, saveTier, TIERS } from '@/lib/gl3d';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -36,16 +37,18 @@ const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) =>
 
 export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, shot = null }) {
   const box = useRef(null), st = useRef(null);
-  // one-time setup
+  // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
+  const [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0);
+  // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(W, height);
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
+    const { renderer, tier, cfg } = makeRenderer(boot.t); renderer.setPixelRatio(Math.min(cfg.pr, window.devicePixelRatio || 1)); renderer.setSize(W, height);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; /* PCFSoft was removed in this three.js */ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = skyTex(); // daylight sky, and a soft reflection environment for the glass and the steel
-    { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); }
+    try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); } catch (e) { } // reflections are a nice-to-have
     const cam = new THREE.PerspectiveCamera(45, W / height, 0.1, 2000); cam.position.set(-25, 30, 35);
     const ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.49;
     scene.add(new THREE.HemisphereLight('#cfe3ff', '#8a7a62', 0.85));
-    const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; sunL.shadow.mapSize.set(4096, 4096); sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
+    const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; { const ms = Math.min(cfg.shadow, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048); sunL.shadow.mapSize.set(ms, ms); } sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
     const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S;
     if (shot) shot.current = { take: view => takeShot(S, view) }; // the execution report takes its 3D pictures through this
@@ -99,13 +102,22 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     renderer.domElement.addEventListener('contextmenu', ctx);
     const el2 = renderer.domElement; el2.addEventListener('pointerdown', down); el2.addEventListener('pointermove', move); el2.addEventListener('pointerup', up);
     const ro = new ResizeObserver(() => { const w = el.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }); ro.observe(el);
-    let raf; const loop = () => { raf = requestAnimationFrame(loop); ctr.update(); renderer.render(scene, cam); }; loop();
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); ctr.dispose(); renderer.dispose(); el.removeChild(el2); st.current = null; };
-  }, []); // eslint-disable-line
+    let raf; const loop = () => { raf = requestAnimationFrame(loop); if (S.lost) return; ctr.update(); renderer.render(scene, cam); }; loop();
+    /* the GPU dropped the context (driver reset, too heavy a scene, another tab): wait for it to come back, else restart on lighter settings */
+    let lostT = null;
+    const onLost = e => { e.preventDefault(); S.lost = true; setLost(1); try { console.warn('3D: WebGL context lost (tier ' + cfg.name + ')'); } catch (x) { } clearTimeout(lostT);
+      lostT = setTimeout(() => { const t = Math.min(TIERS.length - 1, tier + 1); saveTier(t); setLost(0); setBoot(b => ({ n: b.n + 1, t })); }, 3500); };
+    const onBack = () => { clearTimeout(lostT); S.lost = false; setLost(0); setRb(x => x + 1); };
+    el2.addEventListener('webglcontextlost', onLost, false); el2.addEventListener('webglcontextrestored', onBack, false);
+    return () => { cancelAnimationFrame(raf); clearTimeout(lostT); ro.disconnect(); el2.removeEventListener('webglcontextlost', onLost); el2.removeEventListener('webglcontextrestored', onBack);
+      el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); el2.removeEventListener('dblclick', dbl); el2.removeEventListener('contextmenu', ctx); ctr.dispose();
+      try { if (scene.environment) scene.environment.dispose(); if (scene.background && scene.background.dispose) scene.background.dispose(); } catch (x) { }
+      freeRenderer(renderer); if (el2.parentNode === el) el.removeChild(el2); st.current = null; if (shot && shot.current) shot.current = null; };
+  }, [boot.n]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid] : 0]);
+  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid] : 0]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -249,7 +261,9 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; focusRoom(S, R, el); }, [focus]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S || !look || !look.p) return; const [x, y] = look.p, d = look.d || 30; S.ctr.target.set(x, 6, -y); S.cam.position.set(x - d * 0.75, d * 0.6, -y + d * 0.95); S.ctr.update(); }, [look && look.k]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
-  return <div ref={box} className="rf-3d" style={{ height }} />;
+  return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
+    {lost ? <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.55)', color: '#fff', textAlign: 'center', padding: 16, borderRadius: 12 }}>
+      <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}</div>;
 }
 
 function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.centre, el = Math.max(2, sun ? sun.el : 45) * Math.PI / 180, az = (sun ? sun.az : 0) * Math.PI / 180, d = span * 5;
