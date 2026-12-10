@@ -38,7 +38,8 @@ const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) =>
 export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, shot = null }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
-  const [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0);
+  const [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
+  if (fatal) throw fatal; // the lightest settings lost the GPU too: hand over to the error box (it has a retry button) instead of looping
   // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
     const { renderer, tier, cfg } = makeRenderer(boot.t); renderer.setPixelRatio(Math.min(cfg.pr, window.devicePixelRatio || 1)); renderer.setSize(W, height);
@@ -106,7 +107,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     /* the GPU dropped the context (driver reset, too heavy a scene, another tab): wait for it to come back, else restart on lighter settings */
     let lostT = null;
     const onLost = e => { e.preventDefault(); S.lost = true; setLost(1); try { console.warn('3D: WebGL context lost (tier ' + cfg.name + ')'); } catch (x) { } clearTimeout(lostT);
-      lostT = setTimeout(() => { const t = Math.min(TIERS.length - 1, tier + 1); saveTier(t); setLost(0); setBoot(b => ({ n: b.n + 1, t })); }, 3500); };
+      lostT = setTimeout(() => { setLost(0); if (tier >= TIERS.length - 1) { const er = new Error('WebGL context lost on the lightest settings (the scene is too heavy for this graphics card, or the browser blocked WebGL)'); er.gl = 'lost'; setFatal(er); return; }
+        const t = tier + 1; saveTier(t); setBoot(b => ({ n: b.n + 1, t })); }, 3500); };
     const onBack = () => { clearTimeout(lostT); S.lost = false; setLost(0); setRb(x => x + 1); };
     el2.addEventListener('webglcontextlost', onLost, false); el2.addEventListener('webglcontextrestored', onBack, false);
     return () => { cancelAnimationFrame(raf); clearTimeout(lostT); ro.disconnect(); el2.removeEventListener('webglcontextlost', onLost); el2.removeEventListener('webglcontextrestored', onBack);
