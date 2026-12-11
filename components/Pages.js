@@ -70,8 +70,9 @@ export function PSite({ ctl }) {
       </div>
       <div className="card"><h2>بيانات الطقس <small>Meteo</small></h2>
         <div className="info">PVGIS 5.3 TMY ساعي (SARAH3 + ERA5) لأي إحداثيات، بيوصل عن طريق سيرفر الموقع نفسه. النموذج معاير على تقرير PVsyst لمشروع مدامة يجوز 2 (VCZ)، والفرق +0.1٪ سنوياً.</div>
-        <label>أو حمّل ملف PVGIS JSON (بدون إنترنت)</label>
-        <input type="file" accept=".json" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); }} />
+        <div className="mute">إذا PVGIS ما رد: الأداة بتعيد المحاولة (3 مرات على السيرفر وبعدها عن طريق Supabase)، وبعدها بتستعمل بيانات طقس مدمجة لأقرب مدينة أردنية (13 مدينة من PVGIS نفسه، معدل يوم لكل شهر، ±1–3٪ على السنة) وبتكتب تحذير بالتقرير. فالمحطة ما بتضل بلا إنتاج.</div>
+        <label>أو حمّل ملف طقس: PVGIS JSON/CSV، أو CSV ساعي من PVsyst/Meteonorm (أعمدة GlobHor/DiffHor/T_Amb أو GHI/DHI/T) — 8760 ساعة</label>
+        <input type="file" accept=".json,.csv,.txt,.met,.MET,.tm2" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); }} />
         <Html html={ctl.out.wInfo} className="mute" />
       </div>
       <div className="card"><h2>إعدادات المشروع <small>Project settings — design temperatures</small></h2>
