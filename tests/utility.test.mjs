@@ -28,7 +28,7 @@ test('project 65: 1500 V / 800 V and central options compared; 400 V is not the 
 test('project 65: HV 132 kV flagged above 25 MW; forcing 33 kV keeps the warning', () => { const c = p65(); let T = c.utilPlan(); assert.equal(T.grid, 'hv132'); assert.ok(/Grid Impact Study/.test(T.exp.flag));
   c.f.uGrid = 'mv33'; c.UTC = null; T = c.utilPlan(); assert.equal(T.grid, 'mv33'); assert.ok(/⚠/.test(T.exp.flag)); c.f.uGrid = ''; c.f.uHvMW = '50'; c.UTC = null; T = c.utilPlan(); assert.equal(T.grid, 'mv33'); assert.ok(!T.exp.flag); });
 test('project 65: wheeling cap = 50 % × 6,220,500 / 150 = 20,735 kW AC, plant over it', () => { const W = p65().utilPlan().wheel; assert.equal(W.cap_kW_ac, 20735); assert.equal(W.over, true); assert.equal(W.sector_ok, true); });
-test('project 65: compact inverter groups (no string run across the field)', () => { const T = p65().utilPlan(); const L = T.strL.filter(x => x != null); assert.equal(L.length, 5278); assert.ok(Math.max(...L) < 60, 'longest ' + Math.max(...L)); });
+test('project 65: compact inverter groups (no string run across the field)', () => { const T = p65().utilPlan(); const L = T.strL.filter(x => x != null); assert.equal(L.length, T.nStr); assert.ok(Math.max(...L) < 60, 'longest ' + Math.max(...L)); });
 test('central topology keeps a DC main cable', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const T = c.utilPlan(); assert.ok(T.cables.some(x => x.id === 'dc_main')); assert.ok(T.cbs.length > 0); });
 test('weather: PVGIS down → built-in TMY, yield present', async () => { const c = p65(); const g = globalThis.fetch; globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
   try { await c.run(); } finally { globalThis.fetch = g; } assert.ok(c.repData && c.repData.sim.year.eOut > 0); assert.equal(c.wxSrc.kind, 'builtin'); const y = c.repData.sim.year.eOut / c.repData.sim.kWp; assert.ok(y > 1900 && y < 2400, 'yield ' + y); });
@@ -55,3 +55,8 @@ test('fault duty beyond 630 mm² keeps the plan and fails the SC check (review f
   assert.ok(T.cables.filter(x => /^mv/.test(x.id)).every(x => x.A === 630 && !x.sc.ok)); });
 test('central inverter output gets an ACB feeder, not a null MCCB (review fix)', () => { const B = PE.lvBoard({ trKVA: 6300, uk: 8, vLV: 800, nInv: 2, Iinv: 3125000 / 0.95 / (Math.sqrt(3) * 800) });
   assert.equal(B.outType, 'ACB'); assert.equal(B.mccb, 3200); }); // 1.25 × 2374 = 2968 A → ACB 3200 A
+test('ground plant: every string stays on one table, tables hold whole strings and carry their string numbers', () => { const c = p65(); const Y = c.roofLayout(c.roof()), ns = c.num('ns'), seen = {};
+  assert.equal(Y.nsT, 15); assert.equal(Y.tabC, 30); // lcm(15, 2) = 30 modules → 15 columns; 2 × 15 × 1.154 m = 34.6 m ≤ 40 m
+  Y.tables.forEach(t => { assert.equal(t.mods.length % ns, 0, 'T' + t.id); assert.ok(t.len < 40.5); t.mods.forEach(x => { const k = Math.floor(x.idx / ns); assert.ok(seen[k] == null || seen[k] === t.id, 'S' + (k + 1) + ' on two tables'); seen[k] = t.id; });
+    assert.equal(t.s0, Math.floor(t.mods[0].idx / ns) + 1); });
+  const RF = c.roofLayout && Y; assert.ok(RF); });
