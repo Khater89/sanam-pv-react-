@@ -6,6 +6,7 @@ import { buildExec, XDEF } from '@/lib/exec';
 import { fmt, CITIES } from '@/lib/controller';
 import { load3D, el3Of, sunAt, Safe3D } from './Roof';
 import { PumpSketch } from './Pages';
+import InstallClips from './InstallClips';
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
 const VIEWS = [['iso', 'منظر عام من الجنوب الغربي'], ['iso2', 'منظر من الشمال الشرقي (خلف الألواح والهيكل)'], ['top', 'منظر من فوق (مخطط)'], ['south', 'واجهة جنوبية'], ['room', 'غرفة الكهرباء والكوابل']];
@@ -54,6 +55,7 @@ export default function ExecPage({ ctl }) {
         <div className="r4">{In('xMpd', 'ألواح باليوم', 5)}{In('xKgd', 'kg حديد باليوم', 50)}{In('xSpd', 'strings باليوم', 1)}{In('xCrew', 'عدد الفريق', 1)}</div></div>
     </div>
     <Shots3D ctl={ctl} shots={shots} setShots={setShots} />
+    <InstallClips ctl={ctl} />
     <div className="card exec-doc" id="exec-doc">
       <div className="x-cover">
         <div className="x-brand">{ctl.f.qCo || 'Sanam PV'}</div>
