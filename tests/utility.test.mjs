@@ -32,3 +32,7 @@ test('project 65: compact inverter groups (no string run across the field)', () 
 test('central topology keeps a DC main cable', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const T = c.utilPlan(); assert.ok(T.cables.some(x => x.id === 'dc_main')); assert.ok(T.cbs.length > 0); });
 test('weather: PVGIS down → built-in TMY, yield present', async () => { const c = p65(); const g = globalThis.fetch; globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
   try { await c.run(); } finally { globalThis.fetch = g; } assert.ok(c.repData && c.repData.sim.year.eOut > 0); assert.equal(c.wxSrc.kind, 'builtin'); const y = c.repData.sim.year.eOut / c.repData.sim.kWp; assert.ok(y > 1900 && y < 2400, 'yield ' + y); });
+test('options connect all the modules (same kWp ± one string)', () => { const C = p65().utilPlan().cmp, a = C.rows.find(r => r.key === 'A400');
+  C.rows.forEach(r => assert.ok(Math.abs(r.kWp - a.kWp) <= 28 * 0.615 + 0.1, r.key + ' kWp ' + r.kWp + ' vs ' + a.kWp)); });
+test('utility plan cache follows the simulation (new yield → new comparison)', () => { const c = p65(); c.repData = { id: 1, sim: { kWp: 100, year: { eOut: 200000 } } }; const a = c.utilPlan().cmp.Ysp;
+  c.repData = { id: 2, sim: { kWp: 100, year: { eOut: 150000 } } }; const b = c.utilPlan().cmp.Ysp; assert.equal(a, 2000); assert.equal(b, 1500); });
