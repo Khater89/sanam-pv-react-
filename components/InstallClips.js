@@ -142,22 +142,26 @@ function clipBlock(M) {
     caption(ctx, s0[1], s0[2]); } };
 }
 
-export default function InstallClips({ ctl }) {
+export default function InstallClips({ ctl, onRec }) {
   const M = useMemo(() => { try { return model(ctl); } catch (e) { return null; } }, [ctl, ctl.RC && ctl.RC.k, ctl.f.ns]); // eslint-disable-line
   const clips = useMemo(() => M ? [clipStart(M), clipFrame(M), clipModules(M), clipStrings(M), clipBlock(M)] : [], [M]);
-  const [cur, setCur] = useState(0), [play, setPlay] = useState(false), [rec, setRec] = useState(false), cv = useRef(null), st = useRef({ t: 0, last: 0 }), raf = useRef(0);
+  const [cur, setCur] = useState(0), [play, setPlay] = useState(false), [rec, setRec] = useState(false), cv = useRef(null), st = useRef({ t: 0, last: 0 }), raf = useRef(0), trk = useRef(null);
   const clip = clips[cur];
   useEffect(() => { st.current.t = 0; setPlay(true); }, [cur, clips]);
   useEffect(() => { if (!clip || !cv.current) return; const ctx = cv.current.getContext('2d');
-    const tick = now => { const s = st.current; if (play) { s.t += Math.min(1, (now - (s.last || now)) / 1000); if (s.t > clip.dur) { s.t = clip.dur; setPlay(false); } } s.last = now; clip.draw(ctx, s.t);
+    const tick = now => { const s = st.current; if (trk.current) { raf.current = requestAnimationFrame(tick); return; } /* recording draws on its own timer */ if (play) { s.t += Math.min(1, (now - (s.last || now)) / 1000); if (s.t > clip.dur) { s.t = clip.dur; setPlay(false); } } s.last = now; clip.draw(ctx, s.t);
       ctx.fillStyle = '#2563eb'; ctx.fillRect(0, H - 4, W * s.t / clip.dur, 4); raf.current = requestAnimationFrame(tick); };
     raf.current = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf.current); }, [clip, play]);
-  const download = async () => { if (!cv.current || !window.MediaRecorder || rec) return; setRec(true);
-    try { const stream = cv.current.captureStream(30), type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x)), mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3e6 }), parts = [];
+  const download = async () => { if (!cv.current || !window.MediaRecorder || rec) return; setRec(true); onRec && onRec(true); await new Promise(r => setTimeout(r, 300)); /* the 3D view pauses while recording */
+    try { const stream = cv.current.captureStream(0); trk.current = stream.getVideoTracks()[0]; const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x)), mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3e6 }), parts = [];
       mr.ondataavailable = e => e.data.size && parts.push(e.data); const done = new Promise(r => { mr.onstop = r; });
-      st.current.t = 0; st.current.last = 0; setPlay(true); mr.start(250); await new Promise(r => setTimeout(r, clip.dur * 1000 + 600)); mr.stop(); await done;
+      /* a timer (not animation frames) drives the recording, so a busy page (the 3D view) can't slow the video down */
+      const ctx = cv.current.getContext('2d'), t0 = performance.now(); mr.start(250);
+      await new Promise(r => { const iv = setInterval(() => { const t = Math.min(clip.dur, (performance.now() - t0) / 1000); clip.draw(ctx, t); ctx.fillStyle = '#2563eb'; ctx.fillRect(0, H - 4, W * t / clip.dur, 4); trk.current.requestFrame && trk.current.requestFrame();
+        if (t >= clip.dur) { clearInterval(iv); setTimeout(r, 400); } }, 1000 / 30); });
+      mr.stop(); await done; st.current.t = clip.dur; setPlay(false);
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'video/webm' })); a.download = (ctl.f.pname || 'sanam') + '-' + (cur + 1) + '-' + clip.id + '.webm'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-    catch (e) { ctl.toast && ctl.toast('ما قدرت أسجل الفيديو بهالمتصفح'); } finally { setRec(false); } };
+    catch (e) { ctl.toast && ctl.toast('ما قدرت أسجل الفيديو بهالمتصفح'); } finally { trk.current = null; setRec(false); onRec && onRec(false); } };
   if (!M) return null;
   return <div className="noprint card"><h2>🎬 فيديوهات التركيب <small>قصيرة، من التصميم نفسه: من وين نبلش وأي طاولة أول</small></h2>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{clips.map((c, i) => <button key={c.id} className={'sm' + (i === cur ? ' on' : '')} onClick={() => setCur(i)}>{i + 1}. {c.t} <span className="mute">({Math.round(c.dur)} ث)</span></button>)}</div>
