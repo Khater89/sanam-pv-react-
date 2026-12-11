@@ -63,3 +63,10 @@ test('ground plant: every string stays on one table, tables hold whole strings a
 test('shifted ground layout: clipped tables keep whole strings and correct string ranges (review fix)', () => { const c = p65(); const R = c.roof(); R.lay.shift = [6, 0]; c.f.roof = JSON.stringify(R); c.RC = null;
   const Y = c.roofLayout(c.roof()), ns = c.num('ns'); assert.ok(Y.shiftDrop > 0 || Y.n > 0);
   Y.tables.forEach(t => { assert.equal(t.mods.length % ns, 0); assert.equal(t.s0, Math.floor(t.mods[0].idx / ns) + 1); assert.equal(t.s1, Math.floor(t.mods[t.mods.length - 1].idx / ns) + 1); }); });
+test('project 65: cable network has every cable with its route, size and checks', () => { const T = p65().utilPlan(), N = T.net, by = k => N.cables.filter(c => c.k === k);
+  assert.equal(by('str').length, T.nStr); assert.equal(by('lv').length, T.nInv); assert.equal(by('mv').length, T.feeders.length);
+  N.cables.forEach(c => { assert.ok(c.pts.length >= 2 && c.L > 0 && c.A > 0, c.id); assert.ok(c.Iz >= c.Ib, c.id + ' Iz < Ib'); });
+  assert.ok(Math.max(...by('str').map(c => c.dv)) <= 1); assert.ok(N.eq.filter(q => q.k === 'inv').length === T.nInv && N.eq.some(q => q.k === 'msw')); });
+test('central topology: strings to combiners, DC mains to the station, combiner protections', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const N = c.utilPlan().net;
+  assert.ok(N.cables.some(x => x.k === 'dcm') && !N.cables.some(x => x.k === 'lv')); assert.ok(N.cables.filter(x => x.k === 'str').every(x => /^CB/.test(x.to)));
+  const cb = N.eq.find(q => q.k === 'cb'); assert.ok(cb && cb.lines.some(l => /gPV/.test(l))); });
