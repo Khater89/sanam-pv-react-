@@ -6,12 +6,13 @@ import { buildExec, XDEF } from '@/lib/exec';
 import { fmt, CITIES } from '@/lib/controller';
 import { load3D, el3Of, sunAt, Safe3D } from './Roof';
 import { PumpSketch } from './Pages';
+import InstallClips from './InstallClips';
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
 const VIEWS = [['iso', 'منظر عام من الجنوب الغربي'], ['iso2', 'منظر من الشمال الشرقي (خلف الألواح والهيكل)'], ['top', 'منظر من فوق (مخطط)'], ['south', 'واجهة جنوبية'], ['room', 'غرفة الكهرباء والكوابل']];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function Shots3D({ ctl, shots, setShots }) {
+function Shots3D({ ctl, shots, setShots, paused }) {
   const R0 = ctl.roof(), R = R0 && ctl.f.mount === 'ground' ? Object.assign({}, R0, { hb: 0.02, hp: 0 }) : R0, Y = R0 && R0.pts.length > 2 ? ctl.roofLayout(R0) : null;
   const shot = useRef(null), [xray, setXray] = useState(false), [gimg, setGimg] = useState(true), [busy, setBusy] = useState(false), ran = useRef('');
   const el = R0 ? el3Of(ctl, R0, Y) : null, U = ctl.utilPlan(), lat = ctl.num('lat') || 32;
@@ -32,13 +33,13 @@ function Shots3D({ ctl, shots, setShots }) {
       <button className="sm" disabled={busy} onClick={() => { const u = shot.current && shot.current.take('cur'); if (u) setShots(s => s.concat([{ v: 'cur', t: 'زاوية مختارة ' + (s.filter(x => x.v === 'cur').length + 1), u }])); else ctl.toast('ما قدرت آخذ صورة', 'bad'); }}>➕ أضف الزاوية الحالية</button>
       {el && <button className={'sm' + (xray ? ' on' : '')} onClick={() => setXray(!xray)}>{xray ? '🏠 رجّع المبنى' : '🔎 المبنى شفاف (غرفة الكهرباء)'}</button>}
     </div>
-    <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} onSelect={() => { }} onMove={() => { }} /></Safe3D>
+    {paused ? <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>الـ 3D موقّف لحد ما يخلص تسجيل الفيديو…</div> : <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} onSelect={() => { }} onMove={() => { }} /></Safe3D>}
     {!el && <div className="mute" style={{ marginTop: 6 }}>📍 حدد مكان الأحمال على الرسمة (تبويب الخسائر أو الـ 3D) عشان تنرسم غرفة الكهرباء والكوابل وتطلع صورتها.</div>}
   </div>;
 }
 
 export default function ExecPage({ ctl }) {
-  const [shots, setShots] = useState([]), [, bump] = useState(0);
+  const [shots, setShots] = useState([]), [, bump] = useState(0), [recV, setRecV] = useState(false);
   const val = k => ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : XDEF[k];
   const X = buildExec(ctl, val);
   const print = () => { document.body.classList.add('print-exec'); const off = () => { document.body.classList.remove('print-exec'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); setTimeout(() => window.print(), 300); };
@@ -53,7 +54,8 @@ export default function ExecPage({ ctl }) {
       <div className="card"><h2>معدلات البرنامج الزمني <small>افتراضات، بتنحفظ مع المشروع</small></h2>
         <div className="r4">{In('xMpd', 'ألواح باليوم', 5)}{In('xKgd', 'kg حديد باليوم', 50)}{In('xSpd', 'strings باليوم', 1)}{In('xCrew', 'عدد الفريق', 1)}</div></div>
     </div>
-    <Shots3D ctl={ctl} shots={shots} setShots={setShots} />
+    <Shots3D ctl={ctl} shots={shots} setShots={setShots} paused={recV} />
+    <InstallClips ctl={ctl} onRec={setRecV} />
     <div className="card exec-doc" id="exec-doc">
       <div className="x-cover">
         <div className="x-brand">{ctl.f.qCo || 'Sanam PV'}</div>
