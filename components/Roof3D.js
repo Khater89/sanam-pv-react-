@@ -35,10 +35,10 @@ const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; 
   g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, shot = null }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, shot = null }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
-  const [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
+  const [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
   if (fatal) throw fatal; // the lightest settings lost the GPU too: hand over to the error box (it has a retry button) instead of looping
   // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -95,7 +95,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         if (S.poly.length >= 3 && Math.hypot(p[0] - S.poly[0][0], p[1] - S.poly[0][1]) < Math.max(0.4, (S.centre ? S.centre[2] : 20) / 60)) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; }
         S.poly.push(p); drawLine(S.poly); return; }
       if (d && d.moved) { const dx = d.o.position.x - d.start.x, dz = d.o.position.z - d.start.z; S.cb.onMove && S.cb.onMove(d.o.userData.kind, d.o.userData.idx, Math.round(dx * 100) / 100, Math.round(-dz * 100) / 100); }
-      else if (!d && S.click && Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) < 4) S.cb.onSelect && S.cb.onSelect(null, null); S.click = null; };
+      else if (!d && S.click && Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) < 4) { if (netPick(S, ptr(e))) { S.click = null; return; } S.cb.onSelect && S.cb.onSelect(null, null); } S.click = null; };
     const dbl = () => { if ((S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); } };
     renderer.domElement.addEventListener('dblclick', dbl);
     const ctx = e => { e.preventDefault(); if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
@@ -116,10 +116,10 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       try { if (scene.environment) scene.environment.dispose(); if (scene.background && scene.background.dispose) scene.background.dispose(); } catch (x) { }
       freeRenderer(renderer); if (el2.parentNode === el) el.removeChild(el2); st.current = null; if (shot && shot.current) shot.current = null; };
   }, [boot.n]); // eslint-disable-line
-  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
+  useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid] : 0]);
+  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -253,7 +253,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (big) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(Y.mU, 0.035, Y.mS), [sideM, sideM, modM, backM, sideM, sideM], mInst.length); mInst.forEach(([mx], i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; im.userData.keys = mInst.map(x => x[1]); S.mods.push(im); root.add(im);
         bars.forEach((L, mat) => { const ib = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
       if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS); }
-    if (ut) drawUtility(root, ut, Y, R);
+    if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
     S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
     S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
@@ -264,6 +264,9 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S || !look || !look.p) return; const [x, y] = look.p, d = look.d || 30; S.ctr.target.set(x, 6, -y); S.cam.position.set(x - d * 0.75, d * 0.6, -y + d * 0.95); S.ctr.update(); }, [look && look.k]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
   return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
+    {info ? <div className="rf-info" dir="rtl" style={{ position: 'absolute', top: 8, right: 8, maxWidth: 380, maxHeight: height - 16, overflow: 'auto', background: 'rgba(255,255,255,.97)', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', boxShadow: '0 6px 20px rgba(15,23,42,.18)', fontSize: 13, lineHeight: 1.55 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}><b style={{ color: info.col || '#0f172a' }}>{info.title}</b><button className="sm" onClick={() => { setInfo(null); if (st.current) clearHL(st.current); }}>✕</button></div>
+      {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0' }}>{l}</div>)}</div> : null}
     {lost ? <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.55)', color: '#fff', textAlign: 'center', padding: 16, borderRadius: 12 }}>
       <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}</div>;
 }
@@ -425,3 +428,35 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
     tag('🔌 ' + (T.exp.n || 1) + ' خط 33 kV لمحطة NEPCO · ' + T.U.pocKm + ' km', ot(pc, 16 + (n - 1) * 30, 0), 14, 0.9);
     if (SP.grid) { const c = card('الربط مع شركة الكهرباء', [SP.grid.txt, SP.grid.A ? 'كابل/خط Al ' + SP.grid.A + ' mm² · ' + T.U.mvKV + ' kV' : T.U.mvKV + ' kV', SP.grid.meter || '', 'دراسة الربط النهائية من NEPCO / شركة التوزيع']); c.position.copy(v3(ot(pc, 60, 0), 22)); root.add(c); } } }
 const b0inv = T => T.nInv + ' انفيرتر string على الطاولات';
+
+/* ---------- the cable network (utility plant): every cable on its own route, every device clickable ---------- */
+const NETW = { str: 0.06, dcm: 0.25, lv: 0.25, mv: 0.45 }, NETC = { str: '#f97316', dcm: '#dc2626', lv: '#2563eb', mv: '#7c3aed' }, NETY = { str: 0.18, dcm: 0.12, lv: 0.1, mv: 0.14 }, NETN = { str: 'كابل String (DC)', dcm: 'كابل DC رئيسي', lv: 'كابل AC (LV)', mv: 'كابل MV' };
+function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone == null, out = { N, objs: [] };
+  const use = N.cables.map((c, i) => [c, i]).filter(([c]) => all || c.k === 'mv' || c.b === +zone);
+  Object.keys(NETC).forEach(k => { const L = use.filter(([c]) => c.k === k); if (!L.length) return; const pos = [], seg = [];
+    L.forEach(([c, i]) => { for (let j = 1; j < c.pts.length; j++) { const a = c.pts[j - 1], b = c.pts[j]; pos.push(a[0], NETY[k], -a[1], b[0], NETY[k], -b[1]); seg.push(i); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere();
+    const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: NETC[k], transparent: true, opacity: k === 'str' ? 0.85 : 1 })); ls.userData.seg = seg; ls.userData.noPick = 1; root.add(ls); out.objs.push(ls);
+    /* a flat band under each line so the route reads from far away (lines are 1 px in WebGL) */
+    const w = NETW[k] / 2, rp = []; for (let j = 0; j < pos.length; j += 6) { const ax = pos[j], az = pos[j + 2], bx = pos[j + 3], bz = pos[j + 5], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w, nz = dx / l * w, y = NETY[k] - 0.02;
+      rp.push(ax + nx, y, az + nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz, ax + nx, y, az + nz, bx - nx, y, bz - nz, ax - nx, y, az - nz); }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); const rb = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: NETC[k], side: THREE.DoubleSide, transparent: true, opacity: 0.8 })); rb.userData.noPick = 1; root.add(rb); });
+  const prox = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), SZ = { inv: [1.4, 1.2, 0.8], cb: [1.2, 1.4, 0.8], st: [16, 4, 8], msw: [17, 5, 8] };
+  N.eq.forEach((q, i) => { if (!all && q.b !== +zone && q.k !== 'msw') return; const z = SZ[q.k] || [2, 2, 2], m = new THREE.Mesh(new THREE.BoxGeometry(z[0], z[1], z[2]), prox); m.position.set(q.p[0], z[1] / 2, -q.p[1]); m.rotation.y = q.a || 0; m.userData.eq = i; m.userData.noPick = 1; root.add(m); out.objs.push(m); });
+  return out; }
+function clearHL(S) { if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
+const f2 = x => (Math.round(x * 100) / 100).toLocaleString('en-US');
+function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.setFromCamera(xy, S.cam); const d = S.cam.position.distanceTo(S.ctr.target); S.ray.params.Line = { threshold: Math.max(0.15, d / 250) };
+  const h = S.ray.intersectObjects(S.net.objs, false)[0]; if (!h) return false; const N = S.net.N; let pts, item;
+  if (h.object.userData.seg) { const c = N.cables[h.object.userData.seg[Math.floor(h.index / 2)]]; if (!c) return false; pts = c.pts; const ok = c.Iz >= c.Ib, lim = c.k === 'str' ? 1 : c.k === 'mv' ? 1.5 : 1.5;
+    item = { col: NETC[c.k], title: NETN[c.k] + ' ' + c.id, lines: ['من: ' + c.from, 'لـ: ' + c.to, 'النوع: ' + c.type, 'الطول: ' + f2(c.L) + ' m' + (c.pair ? ' (كابل + وكابل −، المجموع ' + f2(2 * c.L) + ' m)' : ''),
+      'تيار التصميم Ib: ' + f2(c.Ib) + ' A · تحمّل الكابل بعد التخفيض Iz: ' + f2(c.Iz) + ' A (معامل التخفيض ' + c.kd + ') ' + (ok ? '✓' : '⚠'), 'هبوط الجهد: ' + f2(c.dv) + '٪ على ' + c.V + ' V ' + (c.dv <= lim ? '✓' : '⚠') + ' (الحد ' + lim + '٪)', 'الحماية: ' + c.prot] }; }
+  else if (h.object.userData.eq != null) { const q = N.eq[h.object.userData.eq]; pts = [q.p, q.p]; item = { col: '#0f172a', title: q.title, lines: q.lines };
+    const rel = N.cables.filter(c => q.k === 'st' ? c.b === q.b && (c.k === 'lv' || c.k === 'dcm') : q.k === 'msw' ? c.k === 'mv' : c.to === q.id || c.from === q.id || c.from.startsWith(q.id + ' ')); if (rel.length) item.lines = item.lines.concat(['الكوابل الواصلة: ' + rel.length + ' (' + rel.slice(0, 6).map(c => c.id).join('، ') + (rel.length > 6 ? '…' : '') + ')']); }
+  if (!item) return false;
+  clearHL(S); const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#facc15' }); S.hl = g; S.scene.add(g);
+  for (let j = 1; j < pts.length; j++) { const a = new THREE.Vector3(pts[j - 1][0], 0.3, -pts[j - 1][1]), b = new THREE.Vector3(pts[j][0], 0.3, -pts[j][1]), L = a.distanceTo(b); if (L < 0.01) continue;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, L, 8), mat); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m); }
+  [pts[0], pts[pts.length - 1]].forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(i ? 0.6 : 0.4, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#16a34a' : '#dc2626' })); m.position.set(p[0], 0.5, -p[1]); g.add(m); });
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, ext = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), dd = Math.max(12, ext * 1.1);
+  S.ctr.target.set(cx, 0, -cy); S.cam.position.set(cx - dd * 0.5, dd * 0.75, -cy + dd * 0.8); S.ctr.update(); S.cb.onInfo && S.cb.onInfo(item); return true; }
