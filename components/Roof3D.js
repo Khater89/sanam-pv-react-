@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as RF from '@/lib/engine/roof';
+import { fhCard, tabCard } from '@/lib/engine/utility';
 import { presetOf } from '@/lib/engine/objects';
 import { tr } from '@/lib/i18n';
 import J from '@/lib/engine/jo-rules';
@@ -443,16 +444,33 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); const rb = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: NETC[k], side: THREE.DoubleSide, transparent: true, opacity: 0.8 })); rb.userData.noPick = 1; root.add(rb); });
   const prox = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), SZ = { inv: [1.4, 1.2, 0.8], cb: [1.2, 1.4, 0.8], st: [16, 4, 8], msw: [17, 5, 8] };
   N.eq.forEach((q, i) => { if (!all && q.b !== +zone && q.k !== 'msw') return; const z = SZ[q.k] || [2, 2, 2], m = new THREE.Mesh(new THREE.BoxGeometry(z[0], z[1], z[2]), prox); m.position.set(q.p[0], z[1] / 2, -q.p[1]); m.rotation.y = q.a || 0; m.userData.eq = i; m.userData.noPick = 1; root.add(m); out.objs.push(m); });
+  /* each string's protection point where its cable lands, under the inverter / in the combiner: orange = fuse holder (+ and −), green = MPPT input with no fuse */
+  const fh = (N.fh || []).map((f, i) => [f, i]).filter(([f]) => all || f.b === +zone), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V1 = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  if (fh.length) { const need = N.fhC && N.fhC.need, im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.12, 0.07), new THREE.MeshBasicMaterial({ color: need ? '#ea580c' : '#16a34a' }), fh.length);
+    fh.forEach(([f], i) => { Q.setFromAxisAngle(up, (N.eq[0] && N.eq[0].a) || 0); M4.compose(new THREE.Vector3(f.p[0], 0.3, -f.p[1]), Q, V1); im.setMatrixAt(i, M4); });
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.fh = fh.map(x => x[1]); im.userData.noPick = 1; root.add(im); out.objs.push(im); }
+  /* the tables as click targets (invisible), with their build-order label when one block is shown */
+  const tb = (N.tabs || []).filter(t => all || t.b === +zone);
+  if (tb.length) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), prox, tb.length); tb.forEach((t, i) => { Q.setFromAxisAngle(up, t.a || 0); M4.compose(new THREE.Vector3(t.p[0], t.h / 2, -t.p[1]), Q, new THREE.Vector3(t.len, t.h, t.D)); im.setMatrixAt(i, M4); });
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.tab = tb; im.userData.noPick = 1; root.add(im); out.objs.push(im);
+    if (!all) tb.forEach(t => { const l = label('T' + String(t.n).padStart(2, '0')); l.scale.multiplyScalar(Math.max(0.5, Math.min(1.2, t.len / 14))); l.position.set(t.p[0], t.h + 0.9, -t.p[1]); l.userData.noPick = 1; root.add(l); }); }
   return out; }
 function clearHL(S) { if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
 const f2 = x => (Math.round(x * 100) / 100).toLocaleString('en-US');
 function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.setFromCamera(xy, S.cam); const d = S.cam.position.distanceTo(S.ctr.target); S.ray.params.Line = { threshold: Math.max(0.15, d / 250) };
-  const h = S.ray.intersectObjects(S.net.objs, false)[0]; if (!h) return false; const N = S.net.N; let pts, item;
-  if (h.object.userData.seg) { const c = N.cables[h.object.userData.seg[Math.floor(h.index / 2)]]; if (!c) return false; pts = c.pts; const ok = c.Iz >= c.Ib, lim = c.k === 'str' ? 1 : c.k === 'mv' ? 1.5 : 1.5;
+  const hs = S.ray.intersectObjects(S.net.objs, false); if (!hs.length) return false; const N = S.net.N; let pts, item;
+  /* nearest hit, but a cable, device or input point just behind a table / device box wins over the box (they sit under or inside it) */
+  const near = f => hs.find(x => f(x.object.userData) && x.distance < hs[0].distance + 3), u0 = hs[0].object.userData;
+  const h = u0.tab ? (near(u => u.fh) || near(u => u.eq != null) || near(u => u.seg) || hs[0]) : u0.eq != null ? (near(u => u.fh) || hs[0]) : hs[0]; // the input points sit inside the device box
+  if (h.object.userData.fh) { const f = N.fh[h.object.userData.fh[h.instanceId]], c = f && N.cables.find(q => q.k === 'str' && q.id === 'S' + f.k); if (!f) return false; const cd = fhCard(N, f); pts = c ? c.pts : [f.p, f.p];
+    item = { col: N.fhC && N.fhC.need ? '#ea580c' : '#16a34a', title: cd.title, lines: cd.lines }; }
+  else if (h.object.userData.tab) { const t = h.object.userData.tab[h.instanceId]; if (!t) return false; const cd = tabCard(N, t), ca = Math.cos(t.a || 0), sa = Math.sin(t.a || 0), du = t.len / 2;
+    pts = [[t.p[0] - ca * du, t.p[1] - sa * du], [t.p[0] + ca * du, t.p[1] + sa * du]]; item = { col: '#1d4ed8', title: cd.title, lines: cd.lines }; }
+  else if (h.object.userData.seg) { const c = N.cables[h.object.userData.seg[Math.floor(h.index / 2)]]; if (!c) return false; pts = c.pts; const ok = c.Iz >= c.Ib, lim = c.k === 'str' ? 1 : c.k === 'mv' ? 1.5 : 1.5;
     item = { col: NETC[c.k], title: NETN[c.k] + ' ' + c.id, lines: ['من: ' + c.from, 'لـ: ' + c.to, 'النوع: ' + c.type, 'الطول: ' + f2(c.L) + ' m' + (c.pair ? ' (كابل + وكابل −، المجموع ' + f2(2 * c.L) + ' m)' : ''),
       'تيار التصميم Ib: ' + f2(c.Ib) + ' A · تحمّل الكابل بعد التخفيض Iz: ' + f2(c.Iz) + ' A (معامل التخفيض ' + c.kd + ') ' + (ok ? '✓' : '⚠'), 'هبوط الجهد: ' + f2(c.dv) + '٪ على ' + c.V + ' V ' + (c.dv <= lim ? '✓' : '⚠') + ' (الحد ' + lim + '٪)', 'الحماية: ' + c.prot] }; }
   else if (h.object.userData.eq != null) { const q = N.eq[h.object.userData.eq]; pts = [q.p, q.p]; item = { col: '#0f172a', title: q.title, lines: q.lines };
-    const rel = N.cables.filter(c => q.k === 'st' ? c.b === q.b && (c.k === 'lv' || c.k === 'dcm') : q.k === 'msw' ? c.k === 'mv' : c.to === q.id || c.from === q.id || c.from.startsWith(q.id + ' ')); if (rel.length) item.lines = item.lines.concat(['الكوابل الواصلة: ' + rel.length + ' (' + rel.slice(0, 6).map(c => c.id).join('، ') + (rel.length > 6 ? '…' : '') + ')']); }
+    const rel = N.cables.filter(c => q.k === 'st' ? c.b === q.b && (c.k === 'lv' || c.k === 'dcm') : q.k === 'msw' ? c.k === 'mv' : c.to === q.id || c.to.startsWith(q.id + ' ') || c.from === q.id || c.from.startsWith(q.id + ' ')); if (rel.length) item.lines = item.lines.concat(['الكوابل الواصلة: ' + rel.length + ' (' + rel.slice(0, 6).map(c => c.id).join('، ') + (rel.length > 6 ? '…' : '') + ')']); }
   if (!item) return false;
   clearHL(S); const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#facc15' }); S.hl = g; S.scene.add(g);
   for (let j = 1; j < pts.length; j++) { const a = new THREE.Vector3(pts[j - 1][0], 0.3, -pts[j - 1][1]), b = new THREE.Vector3(pts[j][0], 0.3, -pts[j][1]), L = a.distanceTo(b); if (L < 0.01) continue;
