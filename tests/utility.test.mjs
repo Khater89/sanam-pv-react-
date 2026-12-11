@@ -48,3 +48,10 @@ test('LV board by hand: 4000 kVA, uk 7 %, 400 V', () => { const B = PE.lvBoard({
 test('adiabatic short-circuit check by hand', () => { const s = PE.scCheck({ A: 240, IkA: 25000, t: 0.5, al: true }); assert.equal(s.Smin, 188.1); assert.ok(s.ok); assert.ok(!PE.scCheck({ A: 120, IkA: 25000, t: 0.5, al: true }).ok); });
 test('project 65: block-size table and phase 2 details present', () => { const T = p65().utilPlan(); assert.ok(T.cmp.grid.length >= 10); assert.ok(T.cables.every(c => c.sc)); assert.ok(T.dcProt && T.invD && T.lvb);
   T.cables.filter(c => /^mv/.test(c.id)).forEach(c => assert.ok(c.A >= 188.1, c.id + ' ' + c.A)); });
+test('project 65: an overloaded transformer block never ranks best (review fix)', () => { const C = p65().utilPlan().cmp;
+  C.rows.filter(r => r.key !== 'A400').forEach(r => { const fe = C.grid.filter(g => g.key === r.key && g.ok); if (fe.length) assert.ok(r.ok, r.key + ' picked infeasible ' + r.blk); });
+  assert.ok(C.rows.find(r => r.key === C.best).ok); assert.ok(C.grid.some(g => g.ok === false && g.trLoad > 90)); });
+test('fault duty beyond 630 mm² keeps the plan and fails the SC check (review fix)', () => { const c = p65(); c.f.uIk = '63'; c.f.uTclr = '1'; c.UTC = null; const T = c.utilPlan(); assert.ok(T);
+  assert.ok(T.cables.filter(x => /^mv/.test(x.id)).every(x => x.A === 630 && !x.sc.ok)); });
+test('central inverter output gets an ACB feeder, not a null MCCB (review fix)', () => { const B = PE.lvBoard({ trKVA: 6300, uk: 8, vLV: 800, nInv: 2, Iinv: 3125000 / 0.95 / (Math.sqrt(3) * 800) });
+  assert.equal(B.outType, 'ACB'); assert.equal(B.mccb, 3200); }); // 1.25 × 2374 = 2968 A → ACB 3200 A
