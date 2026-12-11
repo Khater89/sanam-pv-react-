@@ -23,7 +23,7 @@ test('project 65: string inverters → no DC main cable, LV AC trunk instead', (
   T.cables.forEach(c => { assert.ok(c.ok, c.id + ' fails'); assert.ok(c.der && c.der.parts.length, c.id + ' has no derating'); assert.ok(c.Iz >= c.Ib, c.id + ' Iz < Ib'); }); });
 test('project 65: transformer ≤ 90 % after derating (next size up)', () => { const T = p65().utilPlan(); assert.equal(T.trKVA0, 3150); assert.ok(T.trLoad0 > 99); assert.equal(T.trKVA, 4000); assert.ok(T.trLoad <= 90, 'loading ' + T.trLoad); });
 test('project 65: 1500 V / 800 V and central options compared; 400 V is not the cheapest', () => { const C = p65().utilPlan().cmp; assert.ok(C);
-  assert.deepEqual(C.rows.map(r => r.key).sort(), ['A400', 'A800', 'B']); assert.notEqual(C.best, 'A400'); assert.equal(C.ns15, 28); // 28 × 48.89 × (1 + 0.25 % × 35) = 1488.7 V ≤ 1500 V
+  assert.deepEqual(C.rows.map(r => r.key).filter(k => k !== 'A400b').sort(), ['A400', 'A800', 'B']); assert.notEqual(C.best, 'A400'); assert.equal(C.ns15, 28); // 28 × 48.89 × (1 + 0.25 % × 35) = 1488.7 V ≤ 1500 V
   const a = C.rows.find(r => r.key === 'A400'), b = C.rows.find(r => r.key === 'A800'); assert.ok(b.kgCu < a.kgCu / 2, 'copper ' + b.kgCu + ' vs ' + a.kgCu); });
 test('project 65: HV 132 kV flagged above 25 MW; forcing 33 kV keeps the warning', () => { const c = p65(); let T = c.utilPlan(); assert.equal(T.grid, 'hv132'); assert.ok(/Grid Impact Study/.test(T.exp.flag));
   c.f.uGrid = 'mv33'; c.UTC = null; T = c.utilPlan(); assert.equal(T.grid, 'mv33'); assert.ok(/⚠/.test(T.exp.flag)); c.f.uGrid = ''; c.f.uHvMW = '50'; c.UTC = null; T = c.utilPlan(); assert.equal(T.grid, 'mv33'); assert.ok(!T.exp.flag); });
@@ -36,3 +36,22 @@ test('options connect all the modules (same kWp ± one string)', () => { const C
   C.rows.forEach(r => assert.ok(Math.abs(r.kWp - a.kWp) <= 28 * 0.615 + 0.1, r.key + ' kWp ' + r.kWp + ' vs ' + a.kWp)); });
 test('utility plan cache follows the simulation (new yield → new comparison)', () => { const c = p65(); c.repData = { id: 1, sim: { kWp: 100, year: { eOut: 200000 } } }; const a = c.utilPlan().cmp.Ysp;
   c.repData = { id: 2, sim: { kWp: 100, year: { eOut: 150000 } } }; const b = c.utilPlan().cmp.Ysp; assert.equal(a, 2000); assert.equal(b, 1500); });
+
+const PE = await import('../lib/engine/plantel.js');
+test('IEC 62548 fuse rule by hand: 2 strings no fuse, combiner of 20 needs gPV 25 A', () => {
+  const a = PE.stringFuse({ Np: 2, Isc: 16.02, fuseMax: 30 }); assert.equal(a.need, false); // (2−1) × 1.25 × 16.02 = 20 A ≤ 30 A
+  const b = PE.stringFuse({ Np: 20, Isc: 16.02, fuseMax: 30 }); assert.equal(b.need, true); assert.equal(b.In, 25); // 1.5 × 16.02 = 24 ≤ 25 ≤ min(2.4 × 16.02, 30)
+  const c = PE.stringFuse({ Np: 3, Isc: 16.02, fuseMax: 30, bif: 0.8, rear: 0.1 }); assert.equal(c.bifG, 1.08); assert.equal(c.need, true); assert.equal(c.In, 30); }); // 1.5 × 17.3 = 25.95 → 30
+test('LV board by hand: 4000 kVA, uk 7 %, 400 V', () => { const B = PE.lvBoard({ trKVA: 4000, uk: 7, vLV: 400, nInv: 27, Iinv: 167.1, SkGrid: Math.sqrt(3) * 33 * 25 });
+  // In = 4000 / (√3 × 0.4) = 5774 A; Ik = 1.05 × 5774 / (0.07 + 4 / 1428.9) / 1000 = 83.3 kA; + 1.2 × 27 × 167.1 = 5.4 kA
+  assert.equal(B.In, 5774); assert.equal(B.IkTr, 83.3); assert.equal(B.IkInv, 5.4); assert.equal(B.acb, null); assert.equal(B.ok, false); assert.equal(B.mccb, 250); });
+test('adiabatic short-circuit check by hand', () => { const s = PE.scCheck({ A: 240, IkA: 25000, t: 0.5, al: true }); assert.equal(s.Smin, 188.1); assert.ok(s.ok); assert.ok(!PE.scCheck({ A: 120, IkA: 25000, t: 0.5, al: true }).ok); });
+test('project 65: block-size table and phase 2 details present', () => { const T = p65().utilPlan(); assert.ok(T.cmp.grid.length >= 10); assert.ok(T.cables.every(c => c.sc)); assert.ok(T.dcProt && T.invD && T.lvb);
+  T.cables.filter(c => /^mv/.test(c.id)).forEach(c => assert.ok(c.A >= 188.1, c.id + ' ' + c.A)); });
+test('project 65: an overloaded transformer block never ranks best (review fix)', () => { const C = p65().utilPlan().cmp;
+  C.rows.filter(r => r.key !== 'A400').forEach(r => { const fe = C.grid.filter(g => g.key === r.key && g.ok); if (fe.length) assert.ok(r.ok, r.key + ' picked infeasible ' + r.blk); });
+  assert.ok(C.rows.find(r => r.key === C.best).ok); assert.ok(C.grid.some(g => g.ok === false && g.trLoad > 90)); });
+test('fault duty beyond 630 mm² keeps the plan and fails the SC check (review fix)', () => { const c = p65(); c.f.uIk = '63'; c.f.uTclr = '1'; c.UTC = null; const T = c.utilPlan(); assert.ok(T);
+  assert.ok(T.cables.filter(x => /^mv/.test(x.id)).every(x => x.A === 630 && !x.sc.ok)); });
+test('central inverter output gets an ACB feeder, not a null MCCB (review fix)', () => { const B = PE.lvBoard({ trKVA: 6300, uk: 8, vLV: 800, nInv: 2, Iinv: 3125000 / 0.95 / (Math.sqrt(3) * 800) });
+  assert.equal(B.outType, 'ACB'); assert.equal(B.mccb, 3200); }); // 1.25 × 2374 = 2968 A → ACB 3200 A
