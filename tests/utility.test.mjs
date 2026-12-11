@@ -60,3 +60,6 @@ test('ground plant: every string stays on one table, tables hold whole strings a
   Y.tables.forEach(t => { assert.equal(t.mods.length % ns, 0, 'T' + t.id); assert.ok(t.len < 40.5); t.mods.forEach(x => { const k = Math.floor(x.idx / ns); assert.ok(seen[k] == null || seen[k] === t.id, 'S' + (k + 1) + ' on two tables'); seen[k] = t.id; });
     assert.equal(t.s0, Math.floor(t.mods[0].idx / ns) + 1); });
   const RF = c.roofLayout && Y; assert.ok(RF); });
+test('shifted ground layout: clipped tables keep whole strings and correct string ranges (review fix)', () => { const c = p65(); const R = c.roof(); R.lay.shift = [6, 0]; c.f.roof = JSON.stringify(R); c.RC = null;
+  const Y = c.roofLayout(c.roof()), ns = c.num('ns'); assert.ok(Y.shiftDrop > 0 || Y.n > 0);
+  Y.tables.forEach(t => { assert.equal(t.mods.length % ns, 0); assert.equal(t.s0, Math.floor(t.mods[0].idx / ns) + 1); assert.equal(t.s1, Math.floor(t.mods[t.mods.length - 1].idx / ns) + 1); }); });
