@@ -38,3 +38,8 @@ test('off-grid with batteries: inverter ≥ 1.05 × the peak load, battery cost 
 test('budget constraint cuts every option above it', async () => { const c = home(); c.f.orBud = '3000'; const R = await offline(() => c.orRun()); assert.ok(!R.err, R.err); R.top.forEach(x => assert.ok(x.cost.capex <= 3000)); });
 test('apply writes the option into the design (module, inverter, Ns, strings, tilt) and the string check passes', async () => { const c = home(); const R = await offline(() => c.orRun()); const x = R.top[0];
   c.simLater = () => {}; c.syncLater = () => {}; c.orApply(0); assert.equal(c.f.modP, x.mod.key); assert.equal(c.f.invP, x.inv.key); assert.equal(+c.f.ns, x.ns); assert.equal(+c.f.nstr, x.k); assert.equal(+c.f.tilt, x.tilt); assert.equal(c.sysOk, 'ok'); });
+test('review fixes: off-grid keeps only inverters that take the bank voltage; apply writes the plant block size; EMRC allowance is the AC ceiling', async () => {
+  const c = home(); Object.assign(c.f, { stype: 'offgrid', invP: 'd:38', iPh: '3ph', batP: 'p:us5000', bN: '6' }); c.cmode = 'loads'; c.loads = [{ n: 'a', W: 3000, q: 1, a: 8, b: 18, f: 1 }]; c.setInv(); c.setBat(); c.lastC = c.sysCheck();
+  const R = await offline(() => c.orRun()); const bV = c.num('bV'); R.top.forEach(x => { const s = x.inv.s; assert.ok(!s.bVmin || (bV >= s.bVmin && bV <= s.bVmax), x.inv.name); });
+  const p = p65(); const Q = await offline(() => p.orRun()); p.simLater = () => {}; p.syncLater = () => {}; p.orApply(0); assert.equal(+p.f.uBlk, Q.top[0].blk.blk);
+  const h = home(); h.emrcSize = () => ({ kwAllowed: 5 }); h.kwAllowed = () => 5; const H = h.orCtx(); assert.ok(H.K.acMax < 5.01); });
