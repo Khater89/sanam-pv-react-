@@ -1,4 +1,5 @@
 'use client';
+import { elCards } from '@/lib/engine/elcards';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
@@ -102,7 +103,9 @@ export function el3Of(ctl, R, Yv) { const E = ctl.lastE, G = E && E.geo; if (!G)
     const dm = E.cab.find(x => x.id === 'dcm'), cbOf = []; if (E.cb) E.cb.boxes.forEach((b, i) => b.strs.forEach(k => { cbOf[k] = i; }));
     return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length, dcRuns: E.dcRuns || (E.routes || []).length * 2,
       cb: E.cb ? { boxes: E.cb.boxes.map(b => ({ id: b.id, c: b.c, n: b.strs.length, outs: b.outs })), of: cbOf, sec: sec(dm) } : null,
-      dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh() }; }
+      dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh(),
+      cards: elCards(ctl, E, Yv) }; }
+
 
 export default function Roof({ ctl, part }) {
   const AZ = part !== 'shade', MODES = AZ ? MODES_AZ : MODES_SH;
