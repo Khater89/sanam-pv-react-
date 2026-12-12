@@ -7,6 +7,7 @@ import { importRows, parseCSV, loadXLSX, TEMPLATE_CSV } from '@/lib/loadsImport'
 import { HELP } from '@/lib/help';
 import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
+import ORCard from './ORCard';
 export { FullDesign };
 
 /* system size typed before any drawing: the tool builds the closest real design (modules, strings, inverter) and the roof follows when drawn */
@@ -335,6 +336,7 @@ export function PSystem({ ctl }) {
     <Html html={ctl.out.price || ''} />
     {(ctl.stype() === 'offgrid' || ctl.stype() === 'hybrid') && <BatCard ctl={ctl} />}
     {ctl.stype() === 'offgrid' && <OptCard ctl={ctl} />}
+    <ORCard ctl={ctl} />
   </>);
 }
 
