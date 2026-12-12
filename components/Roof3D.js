@@ -90,6 +90,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (d.t === 'rot') { const ang = Math.round((e.clientX - d.x0) * 0.25 * 2) / 2; if (now - d.last > 90 && ang !== d.applied) { d.last = now; S.cb.onRotate && S.cb.onRotate(ang - d.applied); d.applied = ang; } return; }
       const p = planeHit(e, 0); if (!p) return; const dx = p.x - d.p0.x, dz = p.z - d.p0.z; if (Math.hypot(dx, dz) > 0.02) d.moved = true; d.o.position.set(d.start.x + dx, d.start.y, d.start.z + dz); };
     const up = e => { const d = S.drag, T = S.tool || 'select'; S.drag = null; ctr.enabled = true;
+      if (S.hand) { const c = S.click; S.click = null; if (c && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 4) netPick(S, ptr(e)) || elPick(S, ptr(e)); return; } // the hand only looks: a click opens what is under it, never an editing tool
       if (d && d.t === 'drg') { if (d.dx != null && Math.hypot(d.dx, d.dz) > 0.05) S.cb.onPoint && S.cb.onPoint(d.T, [Math.round((d.c0[0] + d.dx) * 100) / 100, Math.round((d.c0[1] - d.dz) * 100) / 100]); return; }
       if (d && d.t === 'sys') { S.cb.onShift && S.cb.onShift('end', d.dx, d.dy); return; }
       if (d && d.t === 'rect') { drawLine([]); if (d.p1 && Math.abs(d.p1[0] - d.p0[0]) > 0.3 && Math.abs(d.p1[1] - d.p0[1]) > 0.3) { const [a, c] = [d.p0, d.p1], q = [a, [c[0], a[1]], c, [a[0], c[1]]], f = d.n ? S.cb.onDrawN : S.cb.onDraw; f && f(q); } return; }
@@ -102,7 +103,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         S.poly.push(p); drawLine(S.poly); return; }
       if (d && d.moved) { const dx = d.o.position.x - d.start.x, dz = d.o.position.z - d.start.z; S.cb.onMove && S.cb.onMove(d.o.userData.kind, d.o.userData.idx, Math.round(dx * 100) / 100, Math.round(-dz * 100) / 100); }
       else if (!d && S.click && Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) < 4) { if (netPick(S, ptr(e)) || elPick(S, ptr(e))) { S.click = null; return; } S.cb.onSelect && S.cb.onSelect(null, null); } S.click = null; };
-    const dbl = e => { if ((S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; } if ((S.tool || 'select') !== 'select' && !S.hand) return;
+    const dbl = e => { if (!S.hand && (S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; } if ((S.tool || 'select') !== 'select' && !S.hand) return;
       const p = planeHit(e, 0); if (!p) return; const dv = p.clone().sub(ctr.target); dv.y = 0; ctr.target.add(dv); cam.position.add(dv); ctr.update(); }; // a double click brings that point to the middle of the view
     renderer.domElement.addEventListener('dblclick', dbl);
     const ctx = e => { e.preventDefault(); if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
