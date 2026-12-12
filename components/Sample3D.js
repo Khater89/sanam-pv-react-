@@ -22,9 +22,9 @@ export function buildChain(root, spec) { const pick = [], M = (c, o) => new THRE
   const box = (g, x, y, z, w, h, d, mat, card) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof mat === 'string' ? M(mat) : mat); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; if (card) { m.userData.card = card; pick.push(m); } g.add(m); return m; };
   const cyl = (g, x, y, z, r, h, col, card) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), M(col)); m.position.set(x, y + h / 2, z); if (card) { m.userData.card = card; pick.push(m); } g.add(m); return m; };
   const tube = (pts, col, r, card) => { const cu = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.05), m = new THREE.Mesh(new THREE.TubeGeometry(cu, Math.max(16, pts.length * 12), r, 8, false), M(col, { emissive: col, emissiveIntensity: 0.25 })); if (card) { m.userData.card = card; pick.push(m); } root.add(m); return m; };
-  const tag = (lines, x, y, z, o) => { const s = txtSprite(lines, o); s.position.set(x, y, z); root.add(s); return s; };
+  let into = root; const tag = (lines, x, y, z, o) => { const s = txtSprite(lines, o); s.position.set(x, y, z); into.add(s); return s; };
   let x = 0; const anch = []; // each node: { in: [x,y,z], out: [x,y,z] }
-  spec.nodes.forEach((n, i) => { const g = new THREE.Group(); root.add(g); const card = { title: n.title, lines: n.lines }; let a;
+  spec.nodes.forEach((n, i) => { const g = new THREE.Group(); root.add(g); into = g; const card = { title: n.title, lines: n.lines }; let a; const br = n.branch != null && anch[n.branch], xKeep = x; if (br) x = br.in[0];
     if (n.kind === 'table') { /* a fixed-tilt table: nStr rows of ns modules (portrait), the highlighted string in blue, its modules numbered */
       const mw = 0.55, mh = 1.0, tilt = 0.45, nR = Math.max(1, Math.min(4, n.nStr)), w = n.ns * (mw + 0.03), x0 = x; const legs = M('#9ca3af'), pv = M('#1e3a5f', { metalness: 0.3, roughness: 0.3 }), pvH = M('#2563eb', { emissive: '#1d4ed8', emissiveIntensity: 0.35 });
       for (let r = 0; r < nR; r++) for (let j = 0; j < n.ns; j++) { const hi = r === (n.hi % nR), z = -r * mh * Math.cos(tilt), y = 0.6 + r * mh * Math.sin(tilt), m = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.04, mh), hi ? pvH : pv);
@@ -50,7 +50,7 @@ export function buildChain(root, spec) { const pick = [], M = (c, o) => new THRE
       const wall = M('#e2e8f0', { transparent: true, opacity: 0.25, depthWrite: false }); box(g, x0 + L / 2, 0.15, -D / 2, L, 2.8, 0.1, wall); box(g, x0 + L / 2, 0.15, D / 2, L, 2.8, 0.1, wall); box(g, x0, 0.15, 0, 0.1, 2.8, D, wall); box(g, x0 + L, 0.15, 0, 0.1, 2.8, D, wall);
       for (let k = 0; k < nI; k++) box(g, x0 + 0.8 + k * (wI + 0.3) + wI / 2, 0.15, -D / 2 + 0.6, wI, n.big ? 2.3 : 1.0, n.big ? 1.2 : 0.4, '#f8fafc', card);
       if (n.nInv > nI) tag(['+ ' + (n.nInv - nI) + ' انفيرتر كمان'], x0 + L - 1, 1.6, -D / 2 + 0.6, { k: 0.7 });
-      tag(['🏠 ' + n.title].concat(n.lines.slice(0, 1)), x0 + L / 2, 4.2, 0, { big: true, k: 1.1, edge: '#22c55e' }); a = { in: [x0, 0.6, -D / 2 + 0.6], out: [x0 + L - 0.1, 0.9, 0], room: { x0, L, D } }; x = x0 + L + (spec.plant ? 1.5 : 5); }
+      tag(['🏠 ' + n.title].concat(n.lines.slice(0, 1)), x0 + L / 2, 4.2, 0, { big: true, k: 1.1, edge: '#22c55e' }); a = { in: [x0, 0.6, -D / 2 + 0.6], out: [x0 + L - 0.1, 0.9, 0], dc: [x0 + 1.2, 0.6, D / 2], room: { x0, L, D } }; x = x0 + L + (spec.plant ? 1.5 : 5); }
     else { const w = W_OF[n.kind] || 1.6, x0 = x;
       if (n.kind === 'inv') { box(g, x0 + w / 2, 0, 0, 0.08, 0.6, 0.08, '#78716c'); box(g, x0 + w / 2, 0.6, 0, w * 0.7, 1.0, 0.35, '#f8fafc', card); }
       else if (n.kind === 'lvb') box(g, x0 + w / 2, 0.15, 0, w, 2.1, 0.8, '#cbd5e1', card);
@@ -63,12 +63,13 @@ export function buildChain(root, spec) { const pick = [], M = (c, o) => new THRE
       else if (n.kind === 'bat') box(g, x0 + w / 2, 0, 0, w, 1.6, 0.7, '#1f2937', card);
       tag([n.title].concat(n.lines.slice(0, 1)), x0 + w / 2, n.kind === 'grid' ? 11.5 : n.kind === 'msw' ? 5 : 3.4 + (i % 2) * 1.3, 0, { big: true, k: 1, edge: '#94a3b8' });
       a = n.kind === 'grid' ? { in: [x0 + w / 2 - 0.2, 0.3, 0.1], out: [x0 + w, 0.6, 0.3] } : { in: [x0, 0.6, 0.3], out: [x0 + w, 0.6, 0.3] }; x = x0 + w + (spec.plant && (n.kind === 'lvb' || n.kind === 'tr') ? 3.5 : n.kind === 'rmu' ? 10 : 5); }
-    anch.push(a); });
+    if (br) { const dz = 7; g.position.z = dz; ['in', 'out'].forEach(k => { if (a[k]) a[k] = [a[k][0], a[k][1], a[k][2] + dz]; }); x = xKeep; } into = root; anch.push(a); });
   /* the cables between the nodes (a string: + red and − black from the string ends); a tag with size and current on each */
-  spec.links.forEach((l, i) => { const A = anch[i], B = anch[i + 1]; if (!A || !B) return; const card = { title: l.title, lines: l.lines }, r = l.kind === 'str' ? 0.04 : l.kind === 'mv' ? 0.12 : 0.08;
+  spec.links.forEach((l, i) => { const A = anch[l.from != null ? l.from : i], B = anch[l.to != null ? l.to : i + 1]; if (!A || !B) return; const card = { title: l.title, lines: l.lines }, r = l.kind === 'str' ? 0.04 : l.kind === 'mv' ? 0.12 : 0.08;
     if (l.kind === 'str' && A.p0) { const yb = 0.25, zc = 0.6; tube([A.p0, [A.p0[0], yb, A.p0[2] + 0.2], [A.p0[0], yb, zc], [B.in[0], yb, zc], B.in], '#dc2626', r, card); tube([A.p1, [A.p1[0], yb - 0.06, A.p1[2] + 0.2], [A.p1[0], yb - 0.06, zc + 0.12], [B.in[0], yb - 0.06, zc + 0.12], [B.in[0], B.in[1] - 0.1, B.in[2]]], '#111827', r, card); }
+    else if (l.from != null && A.dc) { const a = A.dc, b = B.in; tube([a, [a[0], 0.1, a[2]], [a[0], 0.1, b[2]], [b[0], 0.1, b[2]], b], COL[l.kind] || '#64748b', r, card); }
     else { const a = A.out, b = B.in, ym = l.kind === 'mv' || l.kind === 'dcm' ? 0.1 : a[1]; tube([a, [a[0] + 0.3, ym, a[2]], [b[0] - 0.3, ym, b[2]], b], COL[l.kind] || '#64748b', r, card); }
-    if (l.tag) { const xa = (l.kind === 'str' && A.p1 ? A.p1[0] : A.out[0]), xb = B.in[0]; tag([l.id + ' · ' + l.tag], (xa + xb) / 2, 1.4 + (i % 2) * 0.5, 1.2, { k: 0.85, bg: 'rgba(30,41,59,.9)', edge: COL[l.kind] }); } });
+    if (l.tag) { const xa = (l.kind === 'str' && A.p1 ? A.p1[0] : l.from != null && A.dc ? A.dc[0] : A.out[0]), xb = B.in[0]; tag([l.id + ' · ' + l.tag], (xa + xb) / 2, 1.4 + (i % 2) * 0.5, l.from != null ? (B.in[2] + (A.dc || A.out)[2]) / 2 : 1.2, { k: 0.85, bg: 'rgba(30,41,59,.9)', edge: COL[l.kind] }); } });
   return { pick, len: x }; }
 
 export default function Sample3D({ spec, height = 440 }) { const box = useRef(null), st = useRef(null), [info, setInfo] = useState(null), [err, setErr] = useState(''), key = spec ? JSON.stringify(spec) : '', sp = useRef(spec); sp.current = spec; // rebuilt only when the example's data change
