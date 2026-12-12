@@ -10,3 +10,5 @@ test('each relay trips at least CTI after the one below it at the fault both see
 test('a weak grid that cannot reach I>> is flagged', () => { const P = coord({ ...base, IkGrid: 1.2, IkGridMin: 0.5 }); assert.equal(P.ok, false); assert.ok(P.chk.some(c => /أطراف المحول/.test(c.k) && !c.ok)); });
 test('small system: Ib ≤ In ≤ Iz and the magnetic trip at the cable end', () => { const r = smallCoord({ In: 32, Iac: 22, Iz: 41, L: 25, A: 6, curve: 'C', Ik: 6, n: 2 });
   assert.equal(r.length, 3); assert.ok(r[0].ok && r[1].ok && r[2].ok); assert.equal(smallCoord({ In: 32, Iac: 22, Iz: 41, L: 400, A: 4, curve: 'C', Ik: 6 })[1].ok, false); });
+test('main breaker: big totals get an ACB, beyond 6300 A it fails', () => { const r = smallCoord({ In: 250, Iac: 200, Iz: 300, L: 10, A: 120, n: 10 })[2]; assert.match(r.res, /2500 A \(ACB\)/); assert.ok(r.ok);
+  assert.equal(smallCoord({ In: 250, Iac: 200, Iz: 300, L: 10, A: 120, n: 30 })[2].ok, false); });
