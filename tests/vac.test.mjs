@@ -11,3 +11,5 @@ test('empty Vac keeps the size rule; a datasheet Vac replaces it and the LV curr
   assert.equal(C.U.vLV, 690); assert.ok(!C.roomFlag); });
 test('the DB row carries vac_v into the inverter fields', () => { const c = load(); c.DB = c.DB || {}; c.DB.inverters = [{ id: 9001, brand: 'X', model: 'Y', kind: 'grid', phase: '3ph', pac_kw: 300, vmax_dc: 1500, vmpp_min: 500, vmpp_max: 1500, n_mppt: 6, imax_mppt: 65, isc_mppt: 115, vac_v: 800 }];
   const v = c.getInvSpec('d:9001'); assert.equal(v.Vac, 800); });
+test('a saved AC voltage survives reopening the project', () => { const c = load(); const r = { id: 9001, brand: 'X', model: 'Y', kind: 'grid', phase: '3ph', pac_kw: 300, vmax_dc: 1500, vmpp_min: 500, vmpp_max: 1500, n_mppt: 6, imax_mppt: 65, isc_mppt: 115, vac_v: 800 }; c.DB = c.DB || {}; c.DB.inverters = [r];
+  const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')); d.fields = Object.assign({}, d.fields, { invP: 'd:9001', iVac: '690' }); c.applyData(d); assert.equal(String(c.f.iVac), '690'); });
