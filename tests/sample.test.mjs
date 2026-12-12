@@ -9,3 +9,8 @@ test('plant: the chain runs from the module to the grid point, each step placed 
 test('rooftop: module → string cable → inverter → AC and its breaker → main board', () => { const c = load(); const R = c.roof(); R.pts = [[0, 0], [40, 0], [40, 25], [0, 25]]; R.lay.loadPos = null; R.lay.roomPos = null; R.hb = 6;
   c.f.roof = JSON.stringify(R); c.f.mount = 'roof'; c.f.uMode = '0'; c.f.nInv = '1'; c.f.nstr = '9'; c.f.ns = '15'; c.lastC = c.sysCheck(); c.elecUpd(c.lastC); const h = sampleChain(c, { esc });
   ['كابل السترينغ S1', 'الانفيرتر (جهة الـ DC)', 'كابل الـ AC وحماياته', 'القاطع', 'اللوحة الرئيسية ونقطة الربط'].forEach(k => assert.ok(h.includes(k), k)); assert.ok(!/محطة البلوك/.test(h)); });
+test('verdicts use the design limits: min(inverter Vmax, system Vmax) and Isc at 70 °C per MPPT', () => { const c = load(); c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
+  const m = c.mod(), v = c.inv(), mod = c.mod, inv = c.inv; c.f.vSys = '600'; let h = sampleChain(c, { esc });
+  assert.match(h, /أعلى جهد[^]*?V ≤ 600 V[^]*?⚠/);
+  c.f.vSys = '1500'; c.inv = () => ({ ...v, IscMPPT: m.Isc * 2 * 1.0001, ImaxMPPT: m.Isc * 2 * 1.0001 }); c.mod = () => ({ ...m, alphaIsc: 0.05 });
+  h = sampleChain(c, { esc }); assert.match(h, /Isc\(70°C\)/); const r = h.split('تيار الـ MPPT')[1].split('</tr>')[0]; assert.ok(r.includes('⚠'), r); c.mod = mod; c.inv = inv; });
