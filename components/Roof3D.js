@@ -120,7 +120,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: [el.cards.nS, el.cards.inv && el.cards.inv.lines.join(), el.cards.ac && el.cards.ac.lines.join(), el.cards.dcb && el.cards.dcb.lines.join(), el.cards.str[0] && el.cards.str[0].lines.join()] }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0]);
+  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -473,6 +473,8 @@ function elPick(S, xy) { const L = S.drg && S.drg.pick; if (!L || !L.length) ret
   [P[0], P[P.length - 1]].forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(P.length > 1 ? (i ? 0.16 : 0.12) : 0.25, 16, 12), new THREE.MeshBasicMaterial({ color: P.length > 1 ? (i ? '#16a34a' : '#dc2626') : '#facc15', transparent: P.length < 2, opacity: 0.6 })); m.position.copy(p); g.add(m); });
   const bb = new THREE.Box3().setFromPoints(P), cc = bb.getCenter(new THREE.Vector3()), ext = bb.getSize(new THREE.Vector3()).length(), dd = Math.max(3.5, ext * 1.1);
   S.ctr.target.copy(cc); S.cam.position.set(cc.x - dd * 0.5, cc.y + dd * 0.7, cc.z + dd * 0.8); S.ctr.update(); S.cb.onInfo && S.cb.onInfo({ col: '#0f172a', title: it.title, lines: it.lines }); return true; }
+/* a short signature of a long text (the spec cards change → the picked meshes are rebuilt with the new cards) */
+const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h + ':' + t.length; };
 function clearHL(S) { if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
 const f2 = x => (Math.round(x * 100) / 100).toLocaleString('en-US');
 function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.setFromCamera(xy, S.cam); const d = S.cam.position.distanceTo(S.ctr.target); S.ray.params.Line = { threshold: Math.max(0.15, d / 250) };
