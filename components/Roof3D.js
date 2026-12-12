@@ -261,7 +261,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
           runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } });
       if (big) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(Y.mU, 0.035, Y.mS), [sideM, sideM, modM, backM, sideM, sideM], mInst.length); mInst.forEach(([mx], i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; im.userData.keys = mInst.map(x => x[1]); S.mods.push(im); root.add(im);
         bars.forEach((L, mat) => { const ib = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
-      if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS); }
+      if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS, !!(ut && ut.net)); }
     if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
     S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
@@ -396,7 +396,7 @@ function takeShot(S, view) { if (!S || !S.centre) return null; const [cx, cy, sp
   else if (view === 'south') at(cx, span * 0.45 + 2, -cy + span * 1.8, cx, 0, -cy);
   else if (view === 'room') { if (!S.el || !S.el.G) return null; focusRoom(S, S.R || {}, S.el); }
   S.ctr.update(); S.renderer.render(S.scene, S.cam); try { return S.renderer.domElement.toDataURL('image/jpeg', 0.88); } catch (e) { return null; } }
-function drawStrings(root, smods, str, mS) { const nTot = str.nTot || Infinity, use = smods.filter(x => x.k < nTot); if (!use.length) return;
+function drawStrings(root, smods, str, mS, plant) { /* plant: the utility network marks each string's ends from its own cable data (drawNet), so they are not drawn twice */ const nTot = str.nTot || Infinity, use = smods.filter(x => x.k < nTot); if (!use.length) return;
   const up = new THREE.Vector3(0, 1, 0), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.004, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }), use.length), M4 = new THREE.Matrix4();
   use.forEach((x, i) => { const n = up.clone().applyQuaternion(x.q); M4.compose(x.p.clone().addScaledVector(n, 0.03), x.q, new THREE.Vector3(x.w * 0.8, 1, mS * 0.8)); im.setMatrixAt(i, M4); im.setColorAt(i, sColor(x.k)); });
   im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.userData.noPick = 1; im.renderOrder = 2; root.add(im);
@@ -406,11 +406,15 @@ function drawStrings(root, smods, str, mS) { const nTot = str.nTot || Infinity, 
       pos.push(a.x, a.y, a.z, b.x, b.y, b.z); col.push(c.r, c.g, c.b, c.r, c.g, c.b); } });
   if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: true })); ls.userData.noPick = 1; ls.renderOrder = 3; root.add(ls); }
-  const keys = Object.keys(by), every = Math.max(1, Math.ceil(keys.length / 160)); // at most ~160 labels
+  const keys = Object.keys(by), every = keys.length <= 400 ? 1 : Math.ceil(keys.length / 160); /* every string named; a big plant names each string in its block view (drawNet) */
   keys.forEach((k, i) => { if (i % every) return; const L = by[k], c = L.reduce((a, x) => a.add(x.p), new THREE.Vector3()).multiplyScalar(1 / L.length), l = label('S' + (+k + 1) + (str.invOf && str.invOf[+k] != null ? ' · INV' + (str.invOf[+k] + 1) : str.nstr ? ' · INV' + (Math.floor(+k / str.nstr) + 1) : ''));
     l.scale.multiplyScalar(0.5); l.position.copy(c).add(new THREE.Vector3(0, 0.6, 0)); root.add(l); });
   // + and − of each string (where its cable leaves): first and last module
-  if (keys.length <= 60) keys.forEach(k => { const L = by[k]; [[L[0], '+'], [L[L.length - 1], '−']].forEach(([x, t]) => { const l = label(t); l.scale.multiplyScalar(0.28); l.position.copy(x.p).add(new THREE.Vector3(0, 0.3, 0)); root.add(l); }); }); }
+  /* 🔴 start (+) and ⚫ end (−) of every string as small balls on its first and last module, with + / − tags while the count stays readable */
+  if (!plant) { const r = Math.max(0.06, Math.min(0.2, mS * 0.09)), im = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), keys.length * 2), RED = new THREE.Color('#dc2626'), BLK = new THREE.Color('#111827'); let n = 0;
+    keys.forEach(k => { const L = by[k]; [[L[0], RED], [L[L.length - 1], BLK]].forEach(([x, c]) => { M4.compose(x.p.clone().addScaledVector(up.clone().applyQuaternion(x.q), 0.12), x.q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(n, M4); im.setColorAt(n++, c); }); });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.userData.noPick = 1; im.renderOrder = 4; root.add(im); }
+  if (!plant && keys.length <= 200) keys.forEach(k => { const L = by[k]; [[L[0], 'S' + (+k + 1) + ' +'], [L[L.length - 1], 'S' + (+k + 1) + ' −']].forEach(([x, t]) => { const l = label(t); l.scale.multiplyScalar(0.28); l.position.copy(x.p).add(new THREE.Vector3(0, 0.35, 0)); root.add(l); }); }); }
 
 /* utility plant: roads, trenches (DC/LV brown, MV dark red), combiner boxes, inverter/MV stations, main 33 kV switchgear and the grid end */
 function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]), M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
@@ -500,6 +504,12 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
   const tb = (N.tabs || []).filter(t => !all && t.b === +zone);
   if (tb.length) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), prox, tb.length); tb.forEach((t, i) => { Q.setFromAxisAngle(up, t.a || 0); M4.compose(new THREE.Vector3(t.p[0], t.h / 2, -t.p[1]), Q, new THREE.Vector3(t.len, t.h, t.D)); im.setMatrixAt(i, M4); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.tab = tb; im.userData.noPick = 1; root.add(im); out.objs.push(im);
+    /* every string of the block: 🔴 start (+) and ⚫ end (−) where its cable leaves the table, its name over the middle */
+    const ss = []; tb.forEach(t => (t.ss || []).forEach(z => { const c = N.cables.find(q => q.k === 'str' && q.id === 'S' + z[0]); if (c && c.se) ss.push([z[0], c.se, t.h]); }));
+    if (ss.length) { const sm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), ss.length * 2), RED = new THREE.Color('#dc2626'), BLK = new THREE.Color('#111827'); let n = 0;
+      ss.forEach(([, se, h]) => se.forEach((p, i) => { M4.compose(new THREE.Vector3(p[0], h + 0.25, -p[1]), Q.identity(), V1); sm.setMatrixAt(n, M4); sm.setColorAt(n++, i ? BLK : RED); }));
+      sm.instanceMatrix.needsUpdate = true; if (sm.instanceColor) sm.instanceColor.needsUpdate = true; sm.computeBoundingSphere(); sm.userData.noPick = 1; root.add(sm);
+      if (ss.length <= 600) ss.forEach(([k, se, h]) => { const l = label('S' + k + '  + → −'); l.scale.multiplyScalar(0.8); l.position.set((se[0][0] + se[1][0]) / 2, h + 0.75, -(se[0][1] + se[1][1]) / 2); l.userData.noPick = 1; root.add(l); }); }
     if (!all) tb.forEach(t => { const l = label('T' + String(t.n).padStart(2, '0')); l.scale.multiplyScalar(Math.max(0.5, Math.min(1.2, t.len / 14))); l.position.set(t.p[0], t.h + 0.9, -t.p[1]); l.userData.noPick = 1; root.add(l); }); }
   /* power-flow arrows on the cables (the whole plant: DC mains / AC / MV; one block: its strings too) */
   const fk = all ? ['dcm', 'lv', 'mv'] : ['str', 'dcm', 'lv', 'mv'], FP = use.filter(([c]) => fk.indexOf(c.k) >= 0 && c.pts && c.pts.length > 1).map(([c]) => flowPath(c.pts, NETY[c.k] + 0.2)).filter(P => P.L > 0.5), TL = FP.reduce((a, P) => a + P.L, 0);
@@ -572,15 +582,22 @@ function netGo(S, id) { const N = S.net && S.net.N; if (!N) return false; let m;
   const q = N.eq.find(e => e.id === id); if (q) { showEq(S, q); return true; }
   const t = (N.tabs || []).find(x => x.lab === id); if (t) { showTab(S, t); return true; }
   const b = /^B(\d+)$/.exec(id); if (b && S.cb.onZone) { S.cb.onZone(+b[1] - 1); return true; } return false; }
-/* power flow: small arrows that slide along each cable from where it starts to where it ends (string → combiner → inverter → transformer → 33 kV → NEPCO) */
-function makeFlow(paths, sp, size, col) { const n = paths.map(P => Math.max(1, Math.floor(P.L / sp))), tot = n.reduce((a, b) => a + b, 0); if (!tot) return null;
-  const geo = new THREE.ConeGeometry(size * 0.45, size, 10); geo.rotateZ(-Math.PI / 2); const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: col || '#fde047', depthTest: false, transparent: true }), tot); im.renderOrder = 5; im.frustumCulled = false; im.userData.noPick = 1;
-  return { im, paths, n, sp, v: sp * 0.7 }; }
-const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _P = new THREE.Vector3(), _D = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _S1 = new THREE.Vector3(1, 1, 1), _S0 = new THREE.Vector3(0, 0, 0);
-function tickFlow(f, t, hide, d) { if (!f) return; let k = 0; _S1.setScalar(Math.max(0.12, Math.min(1, (d || 1e9) / (f.sp * 40)))); /* close up, the arrows shrink with the camera distance */ f.paths.forEach((P, i) => { const n = f.n[i], st = P.L / n;
-  for (let a = 0; a < n; a++) { const s = (a * st + t * f.v) % P.L; let lo = 1, hi = P.c.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (P.c[m] < s) lo = m + 1; else hi = m; } // the segment the arrow is on
-    const A = P.v[lo - 1], B = P.v[lo], l = P.c[lo] - P.c[lo - 1] || 1; _P.copy(A).lerp(B, (s - P.c[lo - 1]) / l); _D.copy(B).sub(A).normalize(); _Q.setFromUnitVectors(_X, _D); _M.compose(_P, _Q, hide ? _S0 : _S1); f.im.setMatrixAt(k++, _M); } });
-  f.im.instanceMatrix.needsUpdate = true; }
+/* power flow: small arrows that glide along each cable from where it starts to where it ends (string → combiner → inverter → transformer → 33 kV → NEPCO).
+   Moved on the GPU: each arrow belongs to one straight piece of cable, slides along it and fades in at its start and out at its end, so the motion stays smooth
+   (no jump when an arrow wraps round or turns a corner, and no per-frame work on the CPU even with thousands of arrows) */
+const FLOW_VS = 'attribute vec3 iA; attribute vec3 iB; attribute float iPh; uniform float uT; uniform float uV; uniform float uS; varying float vF;\n' +
+  'void main() { vec3 d = iB - iA; float L = max(length(d), 1e-3); vec3 dir = d / L; float u = fract(iPh + uT * uV / L); float e = min(0.45, uS * 1.2 / L);\n' +
+  '  vF = smoothstep(0.0, e, u) * smoothstep(1.0, 1.0 - e, u); vec3 up = abs(dir.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0); vec3 z = normalize(cross(dir, up)); vec3 y = cross(z, dir);\n' +
+  '  vec3 p = position * uS * (0.35 + 0.65 * vF); vec3 w = iA + d * u + dir * p.x + y * p.y + z * p.z; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }';
+const FLOW_FS = 'uniform vec3 uC; uniform float uO; varying float vF; void main() { gl_FragColor = vec4(uC, uO * vF); }';
+function makeFlow(paths, sp, size, col) { const A = [], B = [], Ph = [];
+  paths.forEach(P => { for (let j = 1; j < P.v.length; j++) { const a = P.v[j - 1], b = P.v[j], l = a.distanceTo(b); if (l < 0.05) continue; const n = Math.max(1, Math.round(l / sp)), o = ((sp - P.c[j - 1] % sp) % sp) / l; /* the phase carries on from the last piece, so the arrows look like one stream */
+    for (let k = 0; k < n; k++) { A.push(a.x, a.y, a.z); B.push(b.x, b.y, b.z); Ph.push((k / n + o) % 1); } } });
+  if (!Ph.length) return null; const cone = new THREE.ConeGeometry(0.45, 1, 10); cone.rotateZ(-Math.PI / 2); const geo = new THREE.InstancedBufferGeometry(); geo.index = cone.index; geo.setAttribute('position', cone.getAttribute('position'));
+  geo.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 3)); geo.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(B), 3)); geo.setAttribute('iPh', new THREE.InstancedBufferAttribute(new Float32Array(Ph), 1)); geo.instanceCount = Ph.length;
+  const mat = new THREE.ShaderMaterial({ vertexShader: FLOW_VS, fragmentShader: FLOW_FS, transparent: true, depthTest: false, depthWrite: false, uniforms: { uT: { value: 0 }, uV: { value: sp * 0.8 }, uS: { value: size }, uC: { value: new THREE.Color(col || '#fde047') }, uO: { value: 0.95 } } });
+  const im = new THREE.Mesh(geo, mat); im.renderOrder = 5; im.frustumCulled = false; im.userData.noPick = 1; im.raycast = () => {}; return { im, sp, size, n: Ph.length }; }
+function tickFlow(f, t, hide, d) { if (!f) return; const U = f.im.material.uniforms; U.uT.value = t; U.uO.value = hide ? 0 : 0.95; U.uS.value = f.size * Math.max(0.12, Math.min(1, (d || 1e9) / (f.sp * 40))); /* close up, the arrows shrink with the camera distance */ }
 const flowPath = (pts, y) => { const v = pts.map(p => new THREE.Vector3(p[0], y, -p[1])), c = [0]; for (let j = 1; j < v.length; j++) c.push(c[j - 1] + v[j].distanceTo(v[j - 1])); return { v, c, L: c[c.length - 1] || 0 }; };
 /* the device or cable drawn nearest to the click on the screen (in pixels), so a click from far away still finds it: a device within 18 px, a cable within 9 px */
 function screenPick(S, xy, withStr) { const N = S.net.N, el = S.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, cx = (xy.x + 1) / 2 * W, cy = (1 - xy.y) / 2 * H, V = new THREE.Vector3();

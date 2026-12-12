@@ -378,3 +378,12 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
  body.print-exec .exec-doc{border:0!important;padding:0!important;box-shadow:none!important}body.print-exec .x-sec{break-before:page}body.print-exec .x-cover{break-after:page}
  body.print-exec tr,body.print-exec figure,body.print-exec .x-dwg{break-inside:avoid}body.print-exec h3{break-after:avoid}
  body.print-exec .exec-doc th,body.print-exec .exec-doc .pk td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}
+/* 🏁 interactive execution plan */
+.xp-top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.xp-clock{background:#0f172a;color:#fff;border-radius:10px;padding:8px 14px;min-width:170px;text-align:center}.xp-clock b{font:700 26px ui-monospace,monospace;display:block}.xp-clock .mute{color:#cbd5e1}
+.xp-prog{flex:1;min-width:220px}.xp-bar{height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin:4px 0}.xp-bar i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);transition:width .4s}
+.xp-rates{margin:6px 0 10px}.xp-rates summary{cursor:pointer;font-weight:600}.xp-parts{display:flex;flex-direction:column;gap:6px}
+.xp-part{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}.xp-part.cur{border-color:#2563eb;box-shadow:0 0 0 2px #bfdbfe}.xp-part.done{background:#f0fdf4;border-color:#86efac}
+.xp-ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;cursor:pointer}.xp-n{background:#1e3a8a;color:#fff;border-radius:50%;width:22px;height:22px;display:inline-grid;place-items:center;font-size:12px}.xp-part.done .xp-n{background:#16a34a}
+.xp-pt{margin-inline-start:auto;font-size:12.5px}.xp-run{color:#dc2626}.xp-car{color:#64748b}.xp-ck{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:700;color:#166534;cursor:pointer}
+.xp-steps{margin:0;padding:6px 14px 10px 14px;list-style:none;border-top:1px solid #e2e8f0}.xp-steps>li{padding:8px 0;border-bottom:1px dashed #e2e8f0}.xp-steps>li.done{opacity:.72}.xp-steps>li.done b{text-decoration:line-through}
+.xp-sh{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.xp-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:6px;font-size:13px}.xp-g ul{margin:2px 0;padding-inline-start:18px}.xp-k{font-weight:700;color:#334155;margin-top:2px}
