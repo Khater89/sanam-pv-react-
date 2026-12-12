@@ -212,6 +212,7 @@ export function ProjectHeader({ ctl }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button className="bg-amber-500 text-white hover:bg-amber-600" title="مُحسِّن التصميم (بحوث العمليات): بيجرب كل لوح وانفيرتر وطول سلسلة وميل ومسافة صفوف وبيطلع أرخص 3 تصاميم للكيلوواط ساعة" onClick={() => ctl.orOpen()}><Gauge />⚙ أفضل تصميم</Button>
         <Button variant="outline" disabled={!ctl.canUndo()} title="تراجع عن آخر حركة (Ctrl+Z)" onClick={() => ctl.undo()}><Undo2 />تراجع</Button>
         <Button onClick={() => ctl.projSave(false)}><Save />حفظ</Button>
         <Button variant="outline" onClick={() => ctl.projSave(true)}><Copy />نسخة</Button>

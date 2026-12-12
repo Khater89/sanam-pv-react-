@@ -291,7 +291,10 @@ function PumpCard({ ctl }) {
 /* 4 · system & strings */
 export function PSystem({ ctl }) {
   const off = ctl.isOff();
+  const OR = ctl.orRes, ob = OR && OR.top && OR.top[0];
   return (<>
+    <div className="info" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>⚙ <b>مُحسِّن التصميم (بحوث العمليات)</b>: بيجرب كل لوح وانفيرتر بالقاعدة مع طول السلسلة والميل والمسافة بين الصفوف، وبيطلعلك أرخص 3 تصاميم للكيلوواط ساعة مع المعادلات.{ob && OR.base ? ' آخر نتيجة: الأفضل ' + fmt(ob.lcoe, 2) + ' فلس/kWh بدل ' + fmt(OR.base.lcoe, 2) + ' لتصميمك.' : ''}</span>
+      <button className="b pri" onClick={() => ctl.orOpen(!ob)}>{OR && OR.busy ? 'جاري التجريب…' : ob ? 'شوف النتيجة ↓' : '⚙ احسب أفضل تصميم'}</button></div>
     <div className="grid">
       <KwpCard ctl={ctl} />
       <div className="card"><h2>اللوح الشمسي <small>PV module — datasheet</small></h2>

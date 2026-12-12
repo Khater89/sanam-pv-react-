@@ -93,7 +93,15 @@ function Opt({ ctl, R, x, i }) { const base = R.base, est = !x.mod.priced || !x.
   </details>; }
 
 export default function ORCard({ ctl }) { const R = ctl.orRes;
-  return <div className="card"><h2>⚙ مُحسِّن التصميم <small>Operations Research — أقل كلفة للكيلوواط ساعة (LCOE)</small></h2>
+  const best = R && R.top && R.top[0], base = R && R.base, D = R && R.diff;
+  return <div className="card" id="or-card" style={{ scrollMarginTop: 80 }}><h2>⚙ مُحسِّن التصميم <small>Operations Research — أقل كلفة للكيلوواط ساعة (LCOE)</small></h2>
+    <div className="info"><b>كيف تستعمله؟</b> 1) صمّم النظام عادي (لوح، انفيرتر، strings) عشان يكون في نقطة مقارنة. 2) اضغط «⚙ احسب أفضل 3 تصاميم» (أو زر «⚙ أفضل تصميم» فوق جنب حفظ). 3) بيطلعلك جدول: سطر «الحالي» = تصميمك، و ⭐ 1 = الأرخص للكيلوواط ساعة. 4) افتح أي خيار تشوف ليش (كل قيد برقمه)، واضغط «طبّق هالخيار على التصميم»: الأداة بتغيّر اللوح والانفيرتر والعدد والـ strings والميل والمسافة بين الصفوف، وبتعيد الرسم والمحاكاة لحالها. 5) ما عجبك؟ زر «تراجع» فوق.</div>
+    {best && <div className="info" style={{ background: '#ecfdf5' }}><b>شو عمل؟</b> جرّب {fmt(R.tried, 0)} تركيبة ({R.nMods} لوح × {R.nInvs} انفيرتر × أطوال سلاسل × أعداد × {R.nCells} ميل/مسافة صفوف)، منها {fmt(R.feas, 0)} بتحقق كل القيود.
+      {base ? <> تصميمك الحالي بيكلّف <b>{fmt(base.lcoe, 2)} فلس/kWh</b>؛ الأفضل <b>{fmt(best.lcoe, 2)} فلس/kWh</b> ({best.lcoe < base.lcoe ? 'أوفر ' + fmt((1 - best.lcoe / base.lcoe) * 100, 1) + '٪' : 'تصميمك هو الأوفر'}) بـ {best.n} × {best.inv.name}، {best.ns} لوح بالسلسلة، ميل {best.tilt}°{best.gcr ? '، GCR ' + best.gcr : ''}.</> : <> الأفضل {fmt(best.lcoe, 2)} فلس/kWh.</>}
+      {R.applied != null ? ' ✓ طبّقت الخيار ' + (R.applied + 1) + '.' : ' لتطبيقه انزل لـ «الخيار 1» واضغط «طبّق».'}</div>}
+    {D && <div className="info"><b>شو تغيّر بالتصميم بعد التطبيق:</b><table><thead><tr><th></th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+      {[['اللوح', 'mod'], ['الانفيرتر', 'inv'], ['عدد الانفيرترات n', 'n'], ['ألواح بالسلسلة Ns', 'ns'], ['strings لكل انفيرتر k', 'k'], ['الميل β°', 'tilt'], ['المسافة بين الصفوف', 'pitch'], ['حجم البلوك MVA', 'blk']].filter(([, k]) => String(D.before[k] ?? '') !== String(D.after[k] ?? '')).map(([t, k]) => <tr key={k}><td>{t}</td><td>{D.before[k] || '—'}</td><td><b>{D.after[k] || '—'}</b></td></tr>)}
+    </tbody></table></div>}
     <div className="mute">بيجرب كل لوح وكل انفيرتر بالقاعدة، مع طول السلسلة وعدد السلاسل والانفيرترات والميل والمسافة بين الصفوف، وبيطلعلك أرخص 3 تصاميم للكيلوواط ساعة اللي بتحقق كل القيود (جهد وتيار الانفيرتر، حد الهيئة أو اتفاقية الشراء، DC/AC، الأرض، الظل، الطاقة المطلوبة، الميزانية). بيشتغل لكل أنواع الأنظمة.</div>
     <div className="r4" style={{ marginTop: 8 }}><Fd ctl={ctl} id="orBud" label="الميزانية JD (فاضي = بدون)" /><Fd ctl={ctl} id="orWacc" label="سعر الخصم i %" placeholder="8" step="0.5" /><Fd ctl={ctl} id="orYears" label="عمر المشروع (سنة)" placeholder="25" /><Fd ctl={ctl} id="orDeg" label="تراجع اللوح d %/سنة" placeholder="0.5" step="0.1" /></div>
     <button className="b pri" disabled={R && R.busy} onClick={() => ctl.orRun()}>{R && R.busy ? 'جاري التجريب…' : '⚙ احسب أفضل 3 تصاميم'}</button>
