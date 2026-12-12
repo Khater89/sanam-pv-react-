@@ -43,3 +43,6 @@ test('review fixes: off-grid keeps only inverters that take the bank voltage; ap
   const R = await offline(() => c.orRun()); const bV = c.num('bV'); R.top.forEach(x => { const s = x.inv.s; assert.ok(!s.bVmin || (bV >= s.bVmin && bV <= s.bVmax), x.inv.name); });
   const p = p65(); const Q = await offline(() => p.orRun()); p.simLater = () => {}; p.syncLater = () => {}; p.orApply(0); assert.equal(+p.f.uBlk, Q.top[0].blk.blk);
   const h = home(); h.emrcSize = () => ({ kwAllowed: 5 }); h.kwAllowed = () => 5; const H = h.orCtx(); assert.ok(H.K.acMax < 5.01); });
+test('apply on Ma\'an: the real layout holds the option, so the design stays as applied (no redesign by the roof sync)', async () => {
+  const c = p65(); const R = await offline(() => c.orRun()); const x = R.top[0]; assert.ok(x.fit >= x.N, 'fit ' + x.fit + ' < ' + x.N);
+  c.simLater = () => {}; c.syncLater = () => {}; c.orApply(0); c.lastC = c.sysCheck(); c.syncRoof(); assert.equal(+c.f.nInv, x.n); assert.equal(+c.f.ns, x.ns); assert.equal(+c.f.nstr, x.k); });
