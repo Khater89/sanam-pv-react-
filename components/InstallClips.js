@@ -15,12 +15,13 @@ function model(ctl) {
   const ST = RF.structure(Y, R.lay), U = ctl.utilOn && ctl.utilOn() ? ctl.utilPlan() : null, ns = Math.max(1, ctl.num('ns') || Y.nsT || 1), nstr = ctl.num('nstr') || 1;
   const F = Y.F, cb = Math.cos(Y.b), g = (Y.S - Y.nr * Y.mS) / Math.max(1, Y.nr - 1), dj = Y.mS + (Y.nr > 1 ? g : 0);
   const invOf = k => U && U.strInv && U.strInv[k] != null ? U.strInv[k] : Math.floor(k / nstr), blkOfInv = {}; if (U && U.invs) U.invs.forEach(x => { blkOfInv[x.i] = x.b; });
+  const TB = {}; if (U && U.net && U.net.tabs) U.net.tabs.forEach(q => { TB[q.id] = q; }); // build-order labels (B<block>-T<nn>) from the plan
   const tabs = Y.tables.map(t => { const k = Math.floor(t.mods[0].idx / ns), inv = invOf(k), c = RF.toW(F, (t.u0 + t.u1) / 2, t.vF - Y.D / 2);
-    return { t, id: t.id, k0: k, k1: Math.floor(t.mods[t.mods.length - 1].idx / ns), inv, b: U ? (blkOfInv[inv] != null ? blkOfInv[inv] : 0) : 0, c }; });
+    const q = TB[t.id]; return { t, id: t.id, lab: q ? q.lab : 'T' + t.id, n: q ? q.n : t.id, k0: k, k1: Math.floor(t.mods[t.mods.length - 1].idx / ns), inv, b: q ? q.b : U ? (blkOfInv[inv] != null ? blkOfInv[inv] : 0) : 0, c }; });
   const poc = U && U.poc ? U.poc : RF.toW(F, Y.tables[0].u0 - 10, Y.tables[0].vF);
   // blocks in build order: the one nearest the entrance / grid point first, then outwards
-  const bs = [...new Set(tabs.map(x => x.b))].map(b => { const ts = tabs.filter(x => x.b === b), c = [ts.reduce((a, x) => a + x.c[0], 0) / ts.length, ts.reduce((a, x) => a + x.c[1], 0) / ts.length]; return { b, ts, c, d: Math.hypot(c[0] - poc[0], c[1] - poc[1]) }; }).sort((a, c) => a.d - c.d);
-  bs.forEach((x, i) => { x.n = i + 1; x.ts.sort((a, c) => a.id - c.id); });
+  const ord = Object.keys(TB).length > 0, bs = [...new Set(tabs.map(x => x.b))].map(b => { const ts = tabs.filter(x => x.b === b), c = [ts.reduce((a, x) => a + x.c[0], 0) / ts.length, ts.reduce((a, x) => a + x.c[1], 0) / ts.length]; return { b, ts, c, d: ord ? b : Math.hypot(c[0] - poc[0], c[1] - poc[1]) }; }).sort((a, c) => a.d - c.d);
+  bs.forEach((x, i) => { x.n = ord ? x.b + 1 : i + 1; x.ts.sort((a, c) => a.n - c.n); }); // with a plant plan the blocks are already numbered in build order
   const box = (pts, pad) => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]; };
   const corners = t => [RF.toW(F, t.u0, t.vF), RF.toW(F, t.u1, t.vF), RF.toW(F, t.u1, t.vF - Y.D), RF.toW(F, t.u0, t.vF - Y.D)];
   const modRect = (t, m) => { const a = m.j * dj * cb; return { u0: m.u0, u1: m.u1, v0: t.vF - a - Y.mS * cb, v1: t.vF - a }; };
@@ -49,10 +50,10 @@ function clipStart(M) {
     if (t > 4 + tB + 2) b1.ts.slice(0, Math.min(inB1, b1.ts.length)).forEach(x => { poly(ctx, M.corners(x.t), T); ctx.fillStyle = C.tabOn; ctx.fill(); });
     const pp = [T.X(M.poc[0]), T.Y(M.poc[1])], pulse = 8 + 4 * Math.sin(t * 5); ctx.beginPath(); ctx.arc(pp[0], pp[1], pulse, 0, 7); ctx.fillStyle = C.poc; ctx.fill(); label(ctx, pp[0], pp[1] - 14, 'المدخل / نقطة الربط', C.poc, 13);
     M.bs.forEach((x, i) => { if (t < 4 || i >= Math.max(1, done)) return; label(ctx, T.X(x.c[0]), T.Y(x.c[1]) + 5, M.U ? 'بلوك ' + x.n : 'المجموعة ' + x.n, C.ink, 15); });
-    if (t > 4 + tB + 2) { const k = Math.min(inB1, b1.ts.length) - 1; if (k >= 0) { const x = b1.ts[k]; label(ctx, T.X(x.c[0]), T.Y(x.c[1]) - 8, 'T' + x.id, '#1d4ed8', 14); } }
+    if (t > 4 + tB + 2) { const k = Math.min(inB1, b1.ts.length) - 1; if (k >= 0) { const x = b1.ts[k]; label(ctx, T.X(x.c[0]), T.Y(x.c[1]) - 8, x.lab, '#1d4ed8', 14); } }
     const s = steps(t, [[0, 'ابدأ من المدخل ونقطة الربط (النقطة الحمرا)', 'هون بتوصل المواد والرافعات، ومنها بيطلع خط الـ MV للشبكة'],
       [4, 'ترتيب البلوكات: الأقرب للمدخل أول، وبعدين لبرّا', nb > 1 ? nb + ' بلوك. كل بلوك بيخلص (هيكل، ألواح، سترينغات، محطة) قبل اللي بعده' : 'طاولة طاولة بنفس الترتيب'],
-      [4 + tB + 2, 'داخل البلوك الأول: الطاولات بالترتيب من T' + b1.ts[0].id + ' لـ T' + b1.ts[b1.ts.length - 1].id, 'الرقم مكتوب على كل طاولة بالمخطط، وكل طاولة إلها سترينغاتها لحالها']]);
+      [4 + tB + 2, 'داخل البلوك الأول: الطاولات بالترتيب من ' + b1.ts[0].lab + ' لـ ' + b1.ts[b1.ts.length - 1].lab, 'الرقم مكتوب على كل طاولة بالمخطط، وكل طاولة إلها سترينغاتها لحالها']]);
     caption(ctx, s[1], s[2]); } };
 }
 
@@ -94,14 +95,14 @@ function tableView(M, x) { const t = x.t, pad = 1.5, w = t.u1 - t.u0 + 2 * pad, 
 /* ---------- clip 3: modules on the table in their numbered order ---------- */
 function clipModules(M) {
   const x = M.bs[0].ts[0], t = x.t, V = tableView(M, x), mods = t.mods.slice().sort((a, c) => a.idx - c.idx), per = Math.min(0.5, 12 / mods.length), dur = 3 + mods.length * per + 4, ST = M.ST.tables.find(q => q.id === t.id);
-  return { id: 'mods', t: 'تركيب الألواح على الطاولة T' + t.id, dur, draw(ctx, tt) {
-    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 3, 'الألواح على الطاولة T' + t.id + ' (منظر من فوق)');
+  return { id: 'mods', t: 'تركيب الألواح على الطاولة ' + x.lab, dur, draw(ctx, tt) {
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 3, 'الألواح على الطاولة ' + x.lab + ' (منظر من فوق)');
     if (ST) for (let i = 0; i < ST.nf; i++) { const u = t.u0 + M.ST.ov + i * ST.sp; ctx.strokeStyle = C.steel; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(V.X(u), V.V(t.vF - M.Y.D) - 6); ctx.lineTo(V.X(u), V.V(t.vF) + 6); ctx.stroke(); ctx.lineWidth = 1; }
     const n = Math.floor(Math.max(0, tt - 3) / per);
     mods.forEach((m, i) => { const r = M.modRect(t, m), x0 = V.X(r.u0), y0 = V.V(r.v0), w = (r.u1 - r.u0) * V.s, h = (r.v1 - r.v0) * V.s; ctx.strokeStyle = '#94a3b8'; ctx.strokeRect(x0, y0, w, h);
       if (i < n) { ctx.fillStyle = i === n - 1 ? '#3b82f6' : C.mod; ctx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2); if (w > 16) label(ctx, x0 + w / 2, y0 + h / 2 + 4, String(i + 1), '#fff', Math.min(12, w / 2.4)); } });
     label(ctx, V.X((t.u0 + t.u1) / 2), V.V(t.vF) + 28, 'الحافة الأمامية (الجنوب)', C.mute, 12);
-    const s0 = steps(tt, [[0, 'الطاولة T' + t.id + ': ' + t.mods.length + ' لوح على ' + M.Y.nr + ' صف، طولها ' + fmt(t.len, 1) + ' m', 'الخطوط الرمادية العمودية هي الإطارات'],
+    const s0 = steps(tt, [[0, 'الطاولة ' + x.lab + ': ' + t.mods.length + ' لوح على ' + M.Y.nr + ' صف، طولها ' + fmt(t.len, 1) + ' m', 'الخطوط الرمادية العمودية هي الإطارات'],
       [3, 'ركّب الألواح بنفس ترتيب الأرقام', 'الترقيم صف صف: الصف الأمامي من طرف للطرف الثاني، واللي فوقه راجع، فكل سترينغ بيمشي على صف واحد'],
       [3 + mods.length * per, 'خلصت الطاولة: افحص الاستقامة والملاقط قبل التوصيل', 'العزم حسب دليل اللوح، وما في لوح مكسور أو مخدوش']]);
     caption(ctx, s0[1], s0[2]); } };
@@ -112,16 +113,16 @@ function clipStrings(M) {
   const x = M.bs[0].ts[0], t = x.t, V = tableView(M, x), ks = []; for (let k = x.k0; k <= x.k1; k++) ks.push(k); const per = 3.2, dur = 2 + ks.length * per + 4;
   const byK = {}; t.mods.forEach(m => { const k = Math.floor(m.idx / M.ns); (byK[k] = byK[k] || []).push(m); }); Object.values(byK).forEach(a => a.sort((p, q) => p.idx - q.idx));
   const ctr = m => { const r = M.modRect(t, m); return [V.X((r.u0 + r.u1) / 2), V.V((r.v0 + r.v1) / 2)]; };
-  return { id: 'str', t: 'توصيل سترينغات الطاولة T' + t.id, dur, draw(ctx, tt) {
-    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 4, 'توصيل السترينغات على الطاولة T' + t.id);
+  return { id: 'str', t: 'توصيل سترينغات الطاولة ' + x.lab, dur, draw(ctx, tt) {
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 4, 'توصيل السترينغات على الطاولة ' + x.lab);
     t.mods.forEach(m => { const r = M.modRect(t, m); ctx.fillStyle = '#dbeafe'; ctx.fillRect(V.X(r.u0) + 1, V.V(r.v0) + 1, (r.u1 - r.u0) * V.s - 2, (r.v1 - r.v0) * V.s - 2); });
     ks.forEach((k, i) => { const p = seg(tt, 2 + i * per, 2 + i * per + per * 0.75); if (p <= 0) return; const ms = byK[k] || [], col = RF.strCol(k), n = Math.max(1, Math.ceil(ms.length * p));
       ms.slice(0, n).forEach(m => { const r = M.modRect(t, m); ctx.fillStyle = col; ctx.globalAlpha = 0.55; ctx.fillRect(V.X(r.u0) + 1, V.V(r.v0) + 1, (r.u1 - r.u0) * V.s - 2, (r.v1 - r.v0) * V.s - 2); ctx.globalAlpha = 1; });
       ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ms.slice(0, n).forEach((m, j) => { const c = ctr(m); if (j) ctx.lineTo(c[0], c[1]); else ctx.moveTo(c[0], c[1]); }); ctx.stroke(); ctx.lineWidth = 1;
       const a = ctr(ms[0]); label(ctx, a[0], a[1] - 10, '+', '#dc2626', 18); if (p >= 1) { const b = ctr(ms[ms.length - 1]); label(ctx, b[0], b[1] - 10, '−', '#111', 20); label(ctx, (a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 16, 'S' + (k + 1) + ' → INV' + (M.invOf(k) + 1), col, 14); } });
-    const inv = M.invOf(x.k0) + 1, s0 = steps(tt, [[0, 'الطاولة T' + t.id + ' فيها ' + ks.length + ' سترينغ: S' + (x.k0 + 1) + (ks.length > 1 ? ' لـ S' + (x.k1 + 1) : ''), 'كل سترينغ ' + M.ns + ' لوح، على صف واحد، وما بيطلع من الطاولة'],
+    const TBx = M.U && M.U.net && M.U.net.tabs ? M.U.net.tabs.find(q => q.id === t.id) : null, inv = M.invOf(x.k0) + 1, s0 = steps(tt, [[0, 'الطاولة ' + x.lab + ' فيها ' + ks.length + ' سترينغ: S' + (x.k0 + 1) + (ks.length > 1 ? ' لـ S' + (x.k1 + 1) : ''), 'كل سترينغ ' + M.ns + ' لوح، على صف واحد، وما بيطلع من الطاولة'],
       [2, 'وصّل الألواح ببعض (MC4): + اللوح بـ − اللي بعده، بالترتيب', 'الطرف + (أحمر) والطرف − بيطلعوا من نفس الطاولة لكابل الـ string'],
-      [2 + ks.length * per, 'افحص كل سترينغ قبل ما توصله: Voc ≈ ' + fmt(M.vS, 0) + ' V والقطبية صح', 'بعدها وصّل للانفيرتر INV' + inv + ' (الأرقام على المخطط وجدول السترينغات)']]);
+      [2 + ks.length * per, 'افحص كل سترينغ قبل ما توصله: Voc ≈ ' + fmt(M.vS, 0) + ' V والقطبية صح', (TBx ? 'بعدها: ' + TBx.ss.map(z => 'S' + z[0] + ' → ' + z[1] + (M.U.U.topo === 'central' ? ' مدخل ' : ' MPPT') + z[2]).join('، ') : 'بعدها وصّل للانفيرتر INV' + inv) + ' (الأرقام على المخطط وجدول السترينغات)']]);
     caption(ctx, s0[1], s0[2]); } };
 }
 
@@ -133,11 +134,11 @@ function clipBlock(M) {
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 5, (M.U ? 'البلوك ' + b1.n : 'الطاولات') + ' بالترتيب');
     const n = Math.floor(Math.max(0, tt - 3) / per);
     ts.forEach((x, i) => { poly(ctx, M.corners(x.t), T); ctx.fillStyle = i < n ? (i === n - 1 ? C.tabOn : '#86efac') : C.tab; ctx.fill(); ctx.strokeStyle = '#94a3b8'; ctx.stroke();
-      const w = (x.t.u1 - x.t.u0) * T.s; if (w > 46 || i === n - 1) label(ctx, T.X(x.c[0]), T.Y(x.c[1]) + 4, 'T' + x.id + (w > 90 ? ' · S' + (x.k0 + 1) + '–' + (x.k1 + 1) : ''), i === n - 1 ? '#1d4ed8' : C.ink, Math.max(9, Math.min(13, w / 7))); });
+      const w = (x.t.u1 - x.t.u0) * T.s; if (w > 46 || i === n - 1) label(ctx, T.X(x.c[0]), T.Y(x.c[1]) + 4, x.lab + (w > 90 ? ' · S' + (x.k0 + 1) + '–' + (x.k1 + 1) : ''), i === n - 1 ? '#1d4ed8' : C.ink, Math.max(9, Math.min(13, w / 7))); });
     invs.forEach(v => { const p = [T.X(v.p[0]), T.Y(v.p[1])]; ctx.fillStyle = '#f59e0b'; ctx.fillRect(p[0] - 5, p[1] - 5, 10, 10); });
     if (blk) { const p = [T.X(blk.p[0]), T.Y(blk.p[1])]; ctx.fillStyle = '#7c3aed'; ctx.fillRect(p[0] - 10, p[1] - 10, 20, 20); label(ctx, p[0], p[1] - 14, 'محطة البلوك (محول)', '#7c3aed', 13); }
     const s0 = steps(tt, [[0, (M.U ? 'البلوك ' + b1.n : 'الموقع') + ': ' + b1.ts.length + ' طاولة' + (invs.length ? '، ' + invs.length + ' انفيرتر (مربعات برتقالية)' : ''), 'الأخضر خلص، الأزرق الطاولة الحالية'],
-      [3, 'اشتغل طاولة طاولة بالترتيب: من T' + ts[0].id + ' لـ T' + ts[ts.length - 1].id, 'كل طاولة: هيكل ← ألواح ← سترينغات ← فحص، وبعدين اللي بعدها'],
+      [3, 'اشتغل طاولة طاولة بالترتيب: من ' + ts[0].lab + ' لـ ' + ts[ts.length - 1].lab, 'كل طاولة: هيكل ← ألواح ← سترينغات ← فحص، وبعدين اللي بعدها'],
       [3 + ts.length * per, 'خلص البلوك: وصّل الانفيرترات بلوحة الـ LV والمحول', 'بعدها البلوك اللي بعده بنفس الطريقة']]);
     caption(ctx, s0[1], s0[2]); } };
 }

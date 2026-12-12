@@ -70,3 +70,13 @@ test('project 65: cable network has every cable with its route, size and checks'
 test('central topology: strings to combiners, DC mains to the station, combiner protections', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const N = c.utilPlan().net;
   assert.ok(N.cables.some(x => x.k === 'dcm') && !N.cables.some(x => x.k === 'lv')); assert.ok(N.cables.filter(x => x.k === 'str').every(x => /^CB/.test(x.to)));
   const cb = N.eq.find(q => q.k === 'cb'); assert.ok(cb && cb.lines.some(l => /gPV/.test(l))); });
+test('project 65: tables numbered block by block in build order, every string has its protection point', () => { const T = p65().utilPlan(), N = T.net;
+  assert.equal(N.tabs.length, 1320); assert.equal(new Set(N.tabs.map(t => t.lab)).size, 1320); assert.deepEqual(N.tabs.map(t => t.ord).sort((a, b) => a - b), N.tabs.map((t, i) => i + 1));
+  const byB = {}; N.tabs.forEach(t => (byB[t.b] = byB[t.b] || []).push(t.n)); Object.values(byB).forEach(ns => assert.deepEqual(ns.sort((a, b) => a - b), ns.map((x, i) => i + 1)));
+  const st = N.eq.filter(e => e.k === 'st'), msw = N.eq.find(e => e.k === 'msw'), d = e => Math.abs(e.p[0] - msw.p[0]) + Math.abs(e.p[1] - msw.p[1]); // block 1 is near the entrance
+  assert.ok(d(st[0]) <= d(st[st.length - 1]), 'block 1 nearer than the last');
+  assert.equal(N.fh.length, T.nStr); const per = {}; N.fh.forEach(f => { const k = f.host + ':' + f.mp; per[k] = (per[k] || 0) + 1; }); assert.ok(Math.max(...Object.values(per)) <= 2);
+  assert.equal(N.fhC.need, false); assert.deepEqual(N.fh.map(f => f.k).sort((a, b) => a - b), N.fh.map((f, i) => i + 1)); N.fh.slice(0, 50).forEach(f => { const c = N.cables.find(q => q.id === 'S' + f.k); assert.ok(c && c.to.startsWith(f.host + ' ')); }); assert.ok(/MPPT\d/.test(N.cables.find(c => c.k === 'str').to)); });
+test('central topology: one fused input per string in its combiner', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const T = c.utilPlan(); assert.equal(T.U.topo, 'central');
+  const N = T.net; assert.equal(N.fhC.need, true); assert.equal(N.fh.length, T.nStr); assert.ok(N.fh.every(f => /^CB\d+$/.test(f.host)));
+  const byH = {}; N.fh.forEach(f => (byH[f.host] = byH[f.host] || []).push(f.j)); Object.values(byH).forEach(js => assert.deepEqual(js.sort((a, b) => a - b), js.map((x, i) => i + 1))); });
