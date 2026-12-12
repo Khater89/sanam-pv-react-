@@ -44,7 +44,7 @@ function linkify(t, go) { const s = String(t), out = []; let last = 0, m; ID_RE.
 export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, onZone = null, locate = null, shot = null }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
-  const [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
+  const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
   if (fatal) throw fatal; // the lightest settings lost the GPU too: hand over to the error box (it has a retry button) instead of looping
   // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -53,7 +53,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const scene = new THREE.Scene(); scene.background = skyTex(); // daylight sky, and a soft reflection environment for the glass and the steel
     try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); } catch (e) { } // reflections are a nice-to-have
     const cam = new THREE.PerspectiveCamera(45, W / height, 0.1, 2000); cam.position.set(-25, 30, 35);
-    const ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.49;
+    const ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.49; ctr.zoomToCursor = true; ctr.screenSpacePanning = false; // the wheel zooms towards the point under the cursor
     scene.add(new THREE.HemisphereLight('#cfe3ff', '#8a7a62', 0.85));
     const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; { const ms = Math.min(cfg.shadow, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048); sunL.shadow.mapSize.set(ms, ms); } sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
@@ -66,7 +66,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], S.drawY + 0.03, -p[1]))); helper.add(new THREE.Line(g, lineMat)); };
     const snap = v => S.snap ? Math.round(v / S.snap) * S.snap : Math.round(v * 100) / 100, hitW = e => { const p = planeHit(e, S.drawY || 0); return p ? [snap(p.x), snap(-p.z)] : null; };
     const pick = (e, list) => { S.ray.setFromCamera(ptr(e), cam); const h = S.ray.intersectObjects(list, true)[0]; if (!h) return null; if (h.object.userData.keys && h.instanceId != null) return { userData: { mod: h.object.userData.keys[h.instanceId] } }; let o = h.object; while (o && o.userData.kind == null && o.userData.mod == null) o = o.parent; return o; };
-    const down = e => { const T = S.tool || 'select';  if (e.button === 2) return;
+    const down = e => { const T = S.tool || 'select';  if (e.button === 2) return; if (S.hand) { S.click = { x: e.clientX, y: e.clientY }; return; } // the hand: drag moves the view, a click still opens what is under it
       if (T === 'sys') { const o = pick(e, (S.mods || []).filter(m => !m.userData.ghost)); if (!o) return; const y = S.modY || 0, p0 = planeHit(e, y); if (!p0) return;
         S.drag = { t: 'sys', p0, y, last: 0, dx: 0, dy: 0 }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); S.cb.onShift && S.cb.onShift('start'); return; }
       if (T === 'rect' || T === 'nrect') { const p = hitW(e); if (!p) return; S.drag = { t: 'rect', p0: p, n: T === 'nrect' }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
@@ -102,14 +102,15 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         S.poly.push(p); drawLine(S.poly); return; }
       if (d && d.moved) { const dx = d.o.position.x - d.start.x, dz = d.o.position.z - d.start.z; S.cb.onMove && S.cb.onMove(d.o.userData.kind, d.o.userData.idx, Math.round(dx * 100) / 100, Math.round(-dz * 100) / 100); }
       else if (!d && S.click && Math.hypot(e.clientX - S.click.x, e.clientY - S.click.y) < 4) { if (netPick(S, ptr(e)) || elPick(S, ptr(e))) { S.click = null; return; } S.cb.onSelect && S.cb.onSelect(null, null); } S.click = null; };
-    const dbl = () => { if ((S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); } };
+    const dbl = e => { if ((S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; } if ((S.tool || 'select') !== 'select' && !S.hand) return;
+      const p = planeHit(e, 0); if (!p) return; const dv = p.clone().sub(ctr.target); dv.y = 0; ctr.target.add(dv); cam.position.add(dv); ctr.update(); }; // a double click brings that point to the middle of the view
     renderer.domElement.addEventListener('dblclick', dbl);
     const ctx = e => { e.preventDefault(); if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
       if (o && o.userData.mod != null) S.cb.onContext('mods', 0, e.clientX, e.clientY, p); else if (o && o.userData.kind === 'building') S.cb.onContext('roof', 0, e.clientX, e.clientY, p); else if (o) S.cb.onContext(o.userData.kind, o.userData.idx, e.clientX, e.clientY, p); else S.cb.onContext('empty', 0, e.clientX, e.clientY, p); };
     renderer.domElement.addEventListener('contextmenu', ctx);
     const el2 = renderer.domElement; el2.addEventListener('pointerdown', down); el2.addEventListener('pointermove', move); el2.addEventListener('pointerup', up);
     const ro = new ResizeObserver(() => { const w = el.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }); ro.observe(el);
-    let raf; const loop = () => { raf = requestAnimationFrame(loop); if (S.lost) return; ctr.update(); renderer.render(scene, cam); }; loop();
+    let raf; const loop = () => { raf = requestAnimationFrame(loop); if (S.lost) return; ctr.update(); const fo = S.flowOn !== false, t = performance.now() / 1000; if (S.net && S.net.flow) { S.net.flow.im.visible = fo; if (fo) tickFlow(S.net.flow, t, !!S.dim); } if (S.hlFlow) { S.hlFlow.im.visible = fo; if (fo) tickFlow(S.hlFlow, t); } renderer.render(scene, cam); }; loop();
     /* the GPU dropped the context (driver reset, too heavy a scene, another tab): wait for it to come back, else restart on lighter settings */
     let lostT = null;
     const onLost = e => { e.preventDefault(); S.lost = true; setLost(1); try { console.warn('3D: WebGL context lost (tier ' + cfg.name + ')'); } catch (x) { } clearTimeout(lostT);
@@ -270,12 +271,21 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S || !locate || !locate.pts) return; locateAt(S, locate); }, [locate && locate.k]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S || !look || !look.p) return; const [x, y] = look.p, d = look.d || 30; S.ctr.target.set(x, 6, -y); S.cam.position.set(x - d * 0.75, d * 0.6, -y + d * 0.95); S.ctr.update(); }, [look && look.k]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
+  useEffect(() => { const S = st.current; if (!S) return; S.hand = hand; S.flowOn = flow; S.ctr.mouseButtons.LEFT = hand ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; S.ctr.touches.ONE = hand ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE; S.renderer.domElement.style.cursor = hand ? 'grab' : ''; }, [hand, flow, boot.n]); // eslint-disable-line
   return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
     {info ? <div className="rf-info" dir="rtl" style={{ position: 'absolute', top: 8, right: 8, maxWidth: 380, maxHeight: height - 16, overflow: 'auto', background: 'rgba(255,255,255,.97)', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', boxShadow: '0 6px 20px rgba(15,23,42,.18)', fontSize: 13, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}><b style={{ color: info.col || '#0f172a' }}>{info.title}</b><button className="sm" onClick={() => { setInfo(null); if (st.current) clearHL(st.current); }}>✕</button></div>
       {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0' }}>{linkify(l, id => { const S = st.current; if (S && S.net) netGo(S, id); })}</div>)}</div> : null}
     {lost ? <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.55)', color: '#fff', textAlign: 'center', padding: 16, borderRadius: 12 }}>
-      <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}</div>;
+      <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}
+    <div dir="rtl" style={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: 4 }}>
+        <button className="sm" title="اليد: اسحب الرسمة بالماوس لأي مكان (الكبسة اليمين أو Shift كمان بتسحب). دبل كليك على نقطة بيجيبها للنص، والعجلة بتقرّب على مكان الماوس" style={{ background: hand ? '#1d4ed8' : '#fff', color: hand ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setHand(h => !h)}>✋ {hand ? 'اليد شغالة' : 'اليد (سحب)'}</button>
+        {ut && utNet ? <button className="sm" title="أسهم بتمشي على الكوابل باتجاه الطاقة" style={{ background: flow ? '#ca8a04' : '#fff', color: flow ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button> : null}
+      </div>
+      {ut && utNet && flow ? <div style={{ background: 'rgba(15,23,42,.85)', color: '#fff', borderRadius: 8, padding: '4px 8px', fontSize: 12, lineHeight: 1.5 }}>
+        ⚡ الأسهم الصفرا بتمشي باتجاه الطاقة: <span style={{ color: '#fdba74' }}>String</span> ← {ut.U && ut.U.topo === 'central' ? <><span style={{ color: '#fca5a5' }}>كومباينر ← DC رئيسي</span> ← انفيرتر بغرفة الكهرباء</> : <>انفيرتر ← <span style={{ color: '#93c5fd' }}>AC</span></>} ← محول ← <span style={{ color: '#c4b5fd' }}>33 kV</span> ← NEPCO</div> : null}
+    </div></div>;
 }
 
 function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.centre, el = Math.max(2, sun ? sun.el : 45) * Math.PI / 180, az = (sun ? sun.az : 0) * Math.PI / 180, d = span * 5;
@@ -487,6 +497,9 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
   if (tb.length) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), prox, tb.length); tb.forEach((t, i) => { Q.setFromAxisAngle(up, t.a || 0); M4.compose(new THREE.Vector3(t.p[0], t.h / 2, -t.p[1]), Q, new THREE.Vector3(t.len, t.h, t.D)); im.setMatrixAt(i, M4); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.tab = tb; im.userData.noPick = 1; root.add(im); out.objs.push(im);
     if (!all) tb.forEach(t => { const l = label('T' + String(t.n).padStart(2, '0')); l.scale.multiplyScalar(Math.max(0.5, Math.min(1.2, t.len / 14))); l.position.set(t.p[0], t.h + 0.9, -t.p[1]); l.userData.noPick = 1; root.add(l); }); }
+  /* power-flow arrows on the cables (the whole plant: DC mains / AC / MV; one block: its strings too) */
+  const fk = all ? ['dcm', 'lv', 'mv'] : ['str', 'dcm', 'lv', 'mv'], FP = use.filter(([c]) => fk.indexOf(c.k) >= 0 && c.pts && c.pts.length > 1).map(([c]) => flowPath(c.pts, NETY[c.k] + 0.2)).filter(P => P.L > 0.5), TL = FP.reduce((a, P) => a + P.L, 0);
+  if (TL) { const sp = Math.max(all ? 12 : 3, TL / 2500); out.flow = makeFlow(FP, sp, sp * 0.3); if (out.flow) root.add(out.flow.im); }
   return out; }
 /* the execution report asks to show an item: its cable / device card when the plant network has it, else its name; yellow highlight and the camera flies there */
 function locateAt(S, L) { const N = S.net && S.net.N, id = (L.t || '').replace(/^(كابل|خط) /, '').split(' ')[0], c = N && N.cables.find(q => q.id === id), q = !c && N && N.eq.find(e => e.id === id || e.title === L.t);
@@ -509,7 +522,7 @@ function elPick(S, xy) { const L = S.drg && S.drg.pick; if (!L || !L.length) ret
   S.ctr.target.copy(cc); S.cam.position.set(cc.x - dd * 0.5, cc.y + dd * 0.7, cc.z + dd * 0.8); S.ctr.update(); S.cb.onInfo && S.cb.onInfo({ col: '#0f172a', title: it.title, lines: it.lines }); return true; }
 /* a short signature of a long text (the spec cards change → the picked meshes are rebuilt with the new cards) */
 const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h + ':' + t.length; };
-function clearHL(S) { if (S && S.dim) dimNet(S, false); if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
+function clearHL(S) { if (S && S.dim) dimNet(S, false); if (S) S.hlFlow = null; if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
 const f2 = x => (Math.round(x * 100) / 100).toLocaleString('en-US');
 /* ---------- the plant network: click → card, highlight and fly; drill-down block → tables → strings → one string's whole way to the grid ---------- */
 const hlTubes = (g, pts, r, y, col) => { const mat = new THREE.MeshBasicMaterial({ color: col || '#facc15' }); for (let j = 1; j < pts.length; j++) { const a = new THREE.Vector3(pts[j - 1][0], y, -pts[j - 1][1]), b = new THREE.Vector3(pts[j][0], y, -pts[j][1]), L = a.distanceTo(b); if (L < 0.01) continue;
@@ -538,6 +551,7 @@ function showTab(S, t) { const N = S.net.N, g = hlStart(S), cd = tabCard(N, t), 
 function showPath(S, k) { const N = S.net.N, ids = pathOf(N, k); if (!ids.length) return false; const g = hlStart(S), all = [], steps = [];
   const P0 = []; ids.forEach(id => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id); (c ? c.pts : q ? [q.p] : []).forEach(p => P0.push(p)); });
   const ext = P0.length ? Math.max(Math.max(...P0.map(p => p[0])) - Math.min(...P0.map(p => p[0])), Math.max(...P0.map(p => p[1])) - Math.min(...P0.map(p => p[1]))) : 50, R = Math.max(0.12, ext / 300), TK = Math.max(0.55, ext / 120); // seen from far: thicker line, bigger tags
+  { const FP2 = ids.map(id => N.cables.find(q => q.id === id)).filter(c => c && c.pts && c.pts.length > 1).map(c => flowPath(c.pts, 0.35 + R * 2.2)).filter(P => P.L > 0.2); S.hlFlow = makeFlow(FP2, Math.max(1.5, ext / 40), Math.max(0.6, R * 6), '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); } // the energy running along this string's way
   ids.forEach((id, i) => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id);
     if (c) { hlTubes(g, c.pts, R, 0.35 + R, c.k === 'str' ? '#facc15' : '#fde047'); c.pts.forEach(p => all.push(p)); const mp = c.pts[Math.floor(c.pts.length / 2)]; hlTag(g, (i + 1) + ' · ' + c.id + ' · ' + c.A + ' mm² · ' + f2(c.Ib) + ' A', mp, 2.4 + TK * 1.5, TK);
       steps.push((i + 1) + '. ' + c.id + ': ' + (c.mat || 'Cu') + ' ' + c.A + ' mm²' + (c.np > 1 ? ' × ' + c.np : '') + ' · ' + f2(c.L) + ' m · Ib ' + f2(c.Ib) + ' A · Iz ' + f2(c.Iz) + ' A · ΔV ' + f2(c.dv) + '٪'); }
@@ -554,8 +568,31 @@ function netGo(S, id) { const N = S.net && S.net.N; if (!N) return false; let m;
   const q = N.eq.find(e => e.id === id); if (q) { showEq(S, q); return true; }
   const t = (N.tabs || []).find(x => x.lab === id); if (t) { showTab(S, t); return true; }
   const b = /^B(\d+)$/.exec(id); if (b && S.cb.onZone) { S.cb.onZone(+b[1] - 1); return true; } return false; }
+/* power flow: small arrows that slide along each cable from where it starts to where it ends (string → combiner → inverter → transformer → 33 kV → NEPCO) */
+function makeFlow(paths, sp, size, col) { const n = paths.map(P => Math.max(1, Math.floor(P.L / sp))), tot = n.reduce((a, b) => a + b, 0); if (!tot) return null;
+  const geo = new THREE.ConeGeometry(size * 0.45, size, 10); geo.rotateZ(-Math.PI / 2); const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: col || '#fde047', depthTest: false, transparent: true }), tot); im.renderOrder = 5; im.frustumCulled = false; im.userData.noPick = 1;
+  return { im, paths, n, sp, v: sp * 0.7 }; }
+const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _P = new THREE.Vector3(), _D = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _S1 = new THREE.Vector3(1, 1, 1), _S0 = new THREE.Vector3(0, 0, 0);
+function tickFlow(f, t, hide) { if (!f) return; let k = 0; f.paths.forEach((P, i) => { const n = f.n[i], st = P.L / n;
+  for (let a = 0; a < n; a++) { const s = (a * st + t * f.v) % P.L; let lo = 1, hi = P.c.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (P.c[m] < s) lo = m + 1; else hi = m; } // the segment the arrow is on
+    const A = P.v[lo - 1], B = P.v[lo], l = P.c[lo] - P.c[lo - 1] || 1; _P.copy(A).lerp(B, (s - P.c[lo - 1]) / l); _D.copy(B).sub(A).normalize(); _Q.setFromUnitVectors(_X, _D); _M.compose(_P, _Q, hide ? _S0 : _S1); f.im.setMatrixAt(k++, _M); } });
+  f.im.instanceMatrix.needsUpdate = true; }
+const flowPath = (pts, y) => { const v = pts.map(p => new THREE.Vector3(p[0], y, -p[1])), c = [0]; for (let j = 1; j < v.length; j++) c.push(c[j - 1] + v[j].distanceTo(v[j - 1])); return { v, c, L: c[c.length - 1] || 0 }; };
+/* the device or cable drawn nearest to the click on the screen (in pixels), so a click from far away still finds it: a device within 18 px, a cable within 9 px */
+function screenPick(S, xy, withStr) { const N = S.net.N, el = S.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, cx = (xy.x + 1) / 2 * W, cy = (1 - xy.y) / 2 * H, V = new THREE.Vector3();
+  const px = (x, y, z) => { V.set(x, y, z).project(S.cam); return V.z > 1 || V.z < -1 ? null : [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H]; };
+  const all = S.net.all, TOL = all ? { mv: 6, lv: 3, dcm: 3, str: 0 } : { mv: 9, lv: 8, dcm: 8, str: 6 }; // the whole plant: tighter, so a click between the lines still opens the block
+  let eq = null, de = all ? 14 : 18, cab = null, dc = 1e9, dcr = 0;
+  let der = 1; S.net.objs.forEach(o => { if (o.userData.eq == null) return; const p = px(o.position.x, o.position.y, o.position.z), q = p && px(o.position.x + 1, o.position.y, o.position.z); if (!p || !q) return; const pr = o.geometry.parameters || {}, tl = Math.min(de, Math.max(3, Math.hypot(q[0] - p[0], q[1] - p[1]) * Math.max(pr.width || 1, pr.depth || 1) * 1.2)), d = Math.hypot(p[0] - cx, p[1] - cy); /* its own size on the screen, a few pixels at least */ if (d < tl && d / tl < der) { der = d / tl; eq = o.userData.eq; } });
+  S.net.objs.forEach(o => { const sg = o.userData.seg; if (!sg || !sg.length || (!withStr && N.cables[sg[0]].k === 'str')) return; const P = o.geometry.attributes.position.array;
+    for (let j = 0; j < sg.length; j++) { const a = px(P[j * 6], P[j * 6 + 1], P[j * 6 + 2]), b = a && px(P[j * 6 + 3], P[j * 6 + 4], P[j * 6 + 5]); if (!a || !b) continue;
+      const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((cx - a[0]) * vx + (cy - a[1]) * vy) / l2)), d = Math.hypot(a[0] + u * vx - cx, a[1] + u * vy - cy), k = N.cables[sg[j]].k, wl = Math.hypot(P[j * 6 + 3] - P[j * 6], P[j * 6 + 5] - P[j * 6 + 2]) || 1, tl = Math.min(TOL[k] || 6, Math.max(2, Math.sqrt(l2) / wl * (NETW[k] || 0.3) * 6)); /* pixels per metre × a few band widths: from far the lines are dense, so the band itself must be hit */ if (d < tl && d / tl < (dcr || 1)) { dcr = d / tl; dc = d; cab = sg[j]; } } });
+  if (eq != null && (cab == null || der <= dcr * 1.5)) { showEq(S, N.eq[eq]); return true; }
+  if (cab != null) { const c = N.cables[cab]; if (c.k === 'str') return showPath(S, +c.id.slice(1)); showCable(S, c); return true; }
+  return false; }
 function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.setFromCamera(xy, S.cam); const d = S.cam.position.distanceTo(S.ctr.target); S.ray.params.Line = { threshold: Math.max(0.15, d / 250) };
-  const hs = S.ray.intersectObjects(S.net.objs, false); if (!hs.length) return false; const N = S.net.N;
+  if (S.net.all && screenPick(S, xy, false)) return true; // the whole plant: a device or cable under the cursor wins over the block around it
+  const hs = S.ray.intersectObjects(S.net.objs, false); if (!hs.length) return screenPick(S, xy, true); const N = S.net.N;
   /* nearest hit, but a cable, device or input point just behind a table / device box wins over the box (they sit under or inside it) */
   const near = f => hs.find(x => f(x.object.userData) && x.distance < hs[0].distance + 3), u0 = hs[0].object.userData;
   const small = () => hs.find(x => x.object.userData.eq != null && N.eq[x.object.userData.eq].k !== 'st' && x.distance < hs[0].distance + 16);

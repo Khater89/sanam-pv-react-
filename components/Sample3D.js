@@ -18,10 +18,10 @@ function txtSprite(lines, opt) { opt = opt || {}; const c = document.createEleme
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })), k = (opt.k || 1) * 0.011; s.scale.set(w * k, H * k, 1); s.renderOrder = 10; return s; }
 
 /* builds the chain; returns the click targets (meshes with userData.card) */
-export function buildChain(root, spec) { const pick = [], M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, metalness: 0.1 }, o || {}));
+export function buildChain(root, spec) { const flows = [], pick = [], M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, metalness: 0.1 }, o || {}));
   const box = (g, x, y, z, w, h, d, mat, card) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof mat === 'string' ? M(mat) : mat); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; if (card) { m.userData.card = card; pick.push(m); } g.add(m); return m; };
   const cyl = (g, x, y, z, r, h, col, card) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), M(col)); m.position.set(x, y + h / 2, z); if (card) { m.userData.card = card; pick.push(m); } g.add(m); return m; };
-  const tube = (pts, col, r, card) => { const cu = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.05), m = new THREE.Mesh(new THREE.TubeGeometry(cu, Math.max(16, pts.length * 12), r, 8, false), M(col, { emissive: col, emissiveIntensity: 0.25 })); if (card) { m.userData.card = card; pick.push(m); } root.add(m); return m; };
+  const tube = (pts, col, r, card) => { const cu = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.05), m = new THREE.Mesh(new THREE.TubeGeometry(cu, Math.max(16, pts.length * 12), r, 8, false), M(col, { emissive: col, emissiveIntensity: 0.25 })); flows.push({ cu, L: cu.getLength(), r }); if (card) { m.userData.card = card; pick.push(m); } root.add(m); return m; };
   let into = root; const tag = (lines, x, y, z, o) => { const s = txtSprite(lines, o); s.position.set(x, y, z); into.add(s); return s; };
   let x = 0; const anch = []; // each node: { in: [x,y,z], out: [x,y,z] }
   spec.nodes.forEach((n, i) => { const g = new THREE.Group(); root.add(g); into = g; const card = { title: n.title, lines: n.lines }; let a; const br = n.branch != null && anch[n.branch], xKeep = x; if (br) x = br.in[0];
@@ -70,29 +70,37 @@ export function buildChain(root, spec) { const pick = [], M = (c, o) => new THRE
     else if (l.from != null && A.dc) { const a = A.dc, b = B.in; tube([a, [a[0], 0.1, a[2]], [a[0], 0.1, b[2]], [b[0], 0.1, b[2]], b], COL[l.kind] || '#64748b', r, card); }
     else { const a = A.out, b = B.in, ym = l.kind === 'mv' || l.kind === 'dcm' ? 0.1 : a[1]; tube([a, [a[0] + 0.3, ym, a[2]], [b[0] - 0.3, ym, b[2]], b], COL[l.kind] || '#64748b', r, card); }
     if (l.tag) { const xa = (l.kind === 'str' && A.p1 ? A.p1[0] : l.from != null && A.dc ? A.dc[0] : A.out[0]), xb = B.in[0]; tag([l.id + ' · ' + l.tag], (xa + xb) / 2, 1.4 + (i % 2) * 0.5, l.from != null ? (B.in[2] + (A.dc || A.out)[2]) / 2 : 1.2, { k: 0.85, bg: 'rgba(30,41,59,.9)', edge: COL[l.kind] }); } });
-  return { pick, len: x }; }
+  return { pick, len: x, flows }; }
 
-export default function Sample3D({ spec, height = 440 }) { const box = useRef(null), st = useRef(null), [info, setInfo] = useState(null), [err, setErr] = useState(''), key = spec ? JSON.stringify(spec) : '', sp = useRef(spec); sp.current = spec; // rebuilt only when the example's data change
+export default function Sample3D({ spec, height = 440 }) { const box = useRef(null), st = useRef(null), [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [info, setInfo] = useState(null), [err, setErr] = useState(''), key = spec ? JSON.stringify(spec) : '', sp = useRef(spec); sp.current = spec; // rebuilt only when the example's data change
   useEffect(() => { const spec = sp.current; if (!spec || !box.current) return; const el = box.current, W = el.clientWidth || 900; let R; try { R = makeRenderer(savedTier()); } catch (e) { setErr(e.message || 'WebGL'); return; }
     const { renderer, cfg } = R; renderer.setPixelRatio(Math.min(cfg.pr, window.devicePixelRatio || 1)); renderer.setSize(W, height); renderer.shadowMap.enabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef2f7'); scene.add(new THREE.HemisphereLight('#ffffff', '#a8a29e', 1.1)); const sun = new THREE.DirectionalLight('#fff7e6', 1.8); sun.position.set(20, 40, 25); sun.castShadow = true; scene.add(sun);
     const root = new THREE.Group(); scene.add(root); const B = buildChain(root, spec), ground = new THREE.Mesh(new THREE.PlaneGeometry(B.len + 40, 40), new THREE.MeshStandardMaterial({ color: '#e7dcc6', roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(B.len / 2, 0, 0); ground.receiveShadow = true; scene.add(ground);
     const cam = new THREE.PerspectiveCamera(45, W / height, 0.1, 1000), ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.49;
     const home = () => { const x0 = Math.min(B.len, 18) / 2 + 0.5; ctr.target.set(x0, 1, 0); cam.position.set(x0 - 1.5, 7.5, 13.5); ctr.update(); }; home();
-    const ray = new THREE.Raycaster(), S = { renderer, scene, cam, ctr, B, home, hl: null }; st.current = S; let alive = true;
-    const loop = () => { if (!alive) return; ctr.update(); renderer.render(scene, cam); requestAnimationFrame(loop); }; loop();
+    ctr.zoomToCursor = true; const ray = new THREE.Raycaster(), S = { renderer, scene, cam, ctr, B, home, hl: null }; st.current = S; let alive = true;
+    /* power flow: yellow arrows slide along every cable, from the string towards the grid */
+    const FL = B.flows.map(f => ({ ...f, n: Math.max(2, Math.round(f.L / 0.9)) })), nA = FL.reduce((a, f) => a + f.n, 0), ag = new THREE.ConeGeometry(0.09, 0.26, 8); ag.rotateZ(-Math.PI / 2);
+    const am = new THREE.InstancedMesh(ag, new THREE.MeshBasicMaterial({ color: '#facc15', depthTest: false, transparent: true }), Math.max(1, nA)); am.renderOrder = 5; am.frustumCulled = false; scene.add(am); S.flow = am;
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), X1 = new THREE.Vector3(1, 0, 0), ONE = new THREE.Vector3(1, 1, 1), ZERO = new THREE.Vector3(0, 0, 0);
+    const tick = t => { let k = 0; FL.forEach(f => { const sc = f.r > 0.1 ? ONE.clone().multiplyScalar(1.6) : ONE; for (let a = 0; a < f.n; a++) { const u = ((a / f.n) + t * 0.6 / f.L) % 1, p = f.cu.getPointAt(u), d = f.cu.getTangentAt(u); Q.setFromUnitVectors(X1, d.normalize()); M4.compose(p, Q, S.flowOn === false ? ZERO : sc); am.setMatrixAt(k++, M4); } }); am.instanceMatrix.needsUpdate = true; };
+    const loop = () => { if (!alive) return; ctr.update(); tick(performance.now() / 1000); renderer.render(scene, cam); requestAnimationFrame(loop); }; loop();
     const onClick = e => { const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(v, cam);
       const h = ray.intersectObjects(B.pick, false)[0]; if (!h) return; const o = h.object; if (S.hl) { S.hl.material.emissive && S.hl.material.emissive.set(S.hl.userData.e0 || '#000000'); } if (o.material.emissive) { o.userData.e0 = o.userData.e0 || '#' + o.material.emissive.getHexString(); o.material = o.material.clone(); o.material.emissive.set('#facc15'); o.material.emissiveIntensity = 0.6; S.hl = o; }
       const p = h.point; ctr.target.copy(p); cam.position.set(p.x - 3, p.y + 4, p.z + 7); setInfo(o.userData.card); };
     renderer.domElement.addEventListener('click', onClick);
     const onR = () => { const w = el.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }; window.addEventListener('resize', onR);
     return () => { alive = false; window.removeEventListener('resize', onR); renderer.domElement.removeEventListener('click', onClick); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); freeRenderer(renderer); if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement); st.current = null; }; }, [key, height]);
+  useEffect(() => { const S = st.current; if (!S) return; S.flowOn = flow; S.ctr.mouseButtons.LEFT = hand ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; S.ctr.touches.ONE = hand ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE; S.renderer.domElement.style.cursor = hand ? 'grab' : ''; }, [hand, flow, key]); // eslint-disable-line
   const go = k => { const S = st.current; if (!S) return; const x = Math.max(0, Math.min(S.B.len, k)); S.ctr.target.set(x, 1, 0); S.cam.position.set(x - 3, 7, 12); S.ctr.update(); };
   if (!spec) return null;
   return <div className="x-s3d noprint" style={{ position: 'relative' }}>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0' }}><button className="sm" onClick={() => st.current && st.current.home()}>🏠 من البداية</button>
       <button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) * 0.35)}>⏩ النص</button><button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) - 10)}>⏭ لنقطة الربط</button>
-      <span className="mute" style={{ fontSize: 12 }}>لف بالماوس، وقرّب بالعجلة. اضغط على أي لوح أو فيوز أو كابل أو جهاز لمواصفاته.</span></div>
+      <button className="sm" style={{ background: hand ? '#1d4ed8' : '', color: hand ? '#fff' : '' }} onClick={() => setHand(h => !h)}>✋ {hand ? 'اليد شغالة' : 'اليد (سحب)'}</button>
+      <button className="sm" style={{ background: flow ? '#ca8a04' : '', color: flow ? '#fff' : '' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button>
+      <span className="mute" style={{ fontSize: 12 }}>لف بالماوس (أو ✋ اسحب)، وقرّب بالعجلة على مكان الماوس. الأسهم الصفرا بتمشي باتجاه الطاقة من الـ String لحد NEPCO. اضغط على أي لوح أو فيوز أو كابل أو جهاز لمواصفاته.</span></div>
     {err ? <div className="mute">ما قدرت أشغّل الـ 3D هون ({err}).</div> : <div ref={box} style={{ width: '100%', height, borderRadius: 10, overflow: 'hidden', border: '1px solid #cbd5e1' }} />}
     {info ? <div style={{ position: 'absolute', top: 40, insetInlineEnd: 8, maxWidth: 420, background: 'rgba(15,23,42,.92)', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 13, lineHeight: 1.6 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: '#fde68a' }}>{info.title}</b><button className="sm" onClick={() => setInfo(null)}>✕</button></div>
