@@ -3,6 +3,7 @@
    its two cables into the combiner box (opened: a fuse holder on + and − for every string, busbars, SPD, load-break switch), the DC main
    through the wall of the electrical room into its inverter, the LV board, the transformer, the RMU, the 33 kV line, the main switchgear and the grid.
    Every box and cable carries its size and current; a click opens its full card. Data: lib/engine/sample3d.js. */
+import { glossFor } from '@/lib/engine/gloss';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -102,7 +103,9 @@ export default function Sample3D({ spec, height = 440 }) { const box = useRef(nu
       <button className="sm" style={{ background: flow ? '#ca8a04' : '', color: flow ? '#fff' : '' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button>
       <span className="mute" style={{ fontSize: 12 }}>لف بالماوس (أو ✋ اسحب)، وقرّب بالعجلة على مكان الماوس. الأسهم الصفرا بتمشي باتجاه الطاقة من الـ String لحد NEPCO. اضغط على أي لوح أو فيوز أو كابل أو جهاز لمواصفاته.</span></div>
     {err ? <div className="mute">ما قدرت أشغّل الـ 3D هون ({err}).</div> : <div ref={box} style={{ width: '100%', height, borderRadius: 10, overflow: 'hidden', border: '1px solid #cbd5e1' }} />}
-    {info ? <div style={{ position: 'absolute', top: 40, insetInlineEnd: 8, maxWidth: 420, background: 'rgba(15,23,42,.92)', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 13, lineHeight: 1.6 }}>
+    {info ? <div style={{ position: 'absolute', top: 40, insetInlineEnd: 8, maxWidth: 440, maxHeight: 'calc(100% - 50px)', overflow: 'auto', background: 'rgba(15,23,42,.92)', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 13, lineHeight: 1.6 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: '#fde68a' }}>{info.title}</b><button className="sm" onClick={() => setInfo(null)}>✕</button></div>
-      {(info.lines || []).filter(Boolean).map((t, i) => <div key={i} dir="auto">{t}</div>)}</div> : null}
+      {(info.lines || []).filter(Boolean).map((t, i) => <div key={i} dir="auto">{t}</div>)}
+      {(() => { const G = glossFor([info.title].concat(info.lines || [])); return G.length ? <details open style={{ marginTop: 6, borderTop: '1px solid #475569', paddingTop: 4 }}><summary style={{ cursor: 'pointer', fontWeight: 700 }}>📖 شو يعني كل اختصار ورقم هون</summary>
+        {G.map((g, i) => <div key={i} style={{ padding: '3px 0', borderTop: i ? '1px dotted #475569' : 'none', fontSize: 12.5 }}><b>{g.k}</b>: {g.d}{g.eq ? <div dir="ltr" style={{ textAlign: 'right', opacity: 0.85 }}>📐 {g.eq}</div> : null}{g.src ? <div style={{ opacity: 0.7 }}>📚 {g.src}</div> : null}</div>)}</details> : null; })()}</div> : null}
   </div>; }
