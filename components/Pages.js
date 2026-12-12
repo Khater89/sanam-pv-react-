@@ -304,7 +304,7 @@ export function PSystem({ ctl }) {
         <Picker ctl={ctl} id="invP" />
         <div className="r4"><Fd ctl={ctl} id="iP" label="Pnom AC kW" step="0.01" /><Sel ctl={ctl} id="iPh" label="الطور" options={[['3ph', '3 فاز'], ['1ph', '1 فاز']]} /><Fd ctl={ctl} id="iVmax" label="Vmax DC V" /><Fd ctl={ctl} id="iN" label="عدد MPPT" /></div>
         <div className="r4"><Fd ctl={ctl} id="iVmin" label="Vmpp min V" /><Fd ctl={ctl} id="iVmpp" label="Vmpp max V" /><Fd ctl={ctl} id="iI" label="Imax/MPPT A" step="0.1" /><Fd ctl={ctl} id="iIsc" label="Isc max/MPPT A" step="0.1" /></div>
-        <div className="r2"><Fd ctl={ctl} id="iMx" label="Max eff %" step="0.1" /><Fd ctl={ctl} id="iEu" label="EURO eff %" step="0.1" /></div>
+        <div className="r3"><Fd ctl={ctl} id="iMx" label="Max eff %" step="0.1" /><Fd ctl={ctl} id="iEu" label="EURO eff %" step="0.1" /><Fd ctl={ctl} id="iVac" label="جهد AC V" /></div>
       </div>
       {ctl.stype() === 'offgrid_nb' && !ctl.isPump() && <div className="card nobat-card"><h2>البطاريات <small>غير مستخدمة بهذا النوع</small></h2>
         <div className="nobat">🔋 النوع المختار <b>منفصل بدون بطاريات</b>، فحساب البطاريات (العدد، السعة، SOC، أيام الاستقلالية) متوقف ومش داخل بالمحاكاة ولا بالتكلفة. الأحمال بتشتغل من الألواح وقت الشمس بس.</div>
