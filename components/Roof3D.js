@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as RF from '@/lib/engine/roof';
+import { glossFor } from '@/lib/engine/gloss';
 import { tabCard, cableCalc, pathOf } from '@/lib/engine/utility';
 import { presetOf } from '@/lib/engine/objects';
 import { tr } from '@/lib/i18n';
@@ -111,7 +112,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     renderer.domElement.addEventListener('contextmenu', ctx);
     const el2 = renderer.domElement; el2.addEventListener('pointerdown', down); el2.addEventListener('pointermove', move); el2.addEventListener('pointerup', up);
     const ro = new ResizeObserver(() => { const w = el.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }); ro.observe(el);
-    let raf; const loop = () => { raf = requestAnimationFrame(loop); if (S.lost) return; ctr.update(); const fo = S.flowOn !== false, t = performance.now() / 1000; if (S.net && S.net.flow) { S.net.flow.im.visible = fo; if (fo) tickFlow(S.net.flow, t, !!S.dim); } if (S.hlFlow) { S.hlFlow.im.visible = fo; if (fo) tickFlow(S.hlFlow, t); } renderer.render(scene, cam); }; loop();
+    let raf; const loop = () => { raf = requestAnimationFrame(loop); if (S.lost) return; ctr.update(); const fo = S.flowOn !== false, t = performance.now() / 1000; if (S.net && S.net.flow) { S.net.flow.im.visible = fo; if (fo) tickFlow(S.net.flow, t, !!S.dim, cam.position.distanceTo(ctr.target)); } if (S.hlFlow) { S.hlFlow.im.visible = fo; if (fo) tickFlow(S.hlFlow, t, false, cam.position.distanceTo(ctr.target)); } renderer.render(scene, cam); }; loop();
     /* the GPU dropped the context (driver reset, too heavy a scene, another tab): wait for it to come back, else restart on lighter settings */
     let lostT = null;
     const onLost = e => { e.preventDefault(); S.lost = true; setLost(1); try { console.warn('3D: WebGL context lost (tier ' + cfg.name + ')'); } catch (x) { } clearTimeout(lostT);
@@ -276,7 +277,9 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
     {info ? <div className="rf-info" dir="rtl" style={{ position: 'absolute', top: 8, right: 8, maxWidth: 380, maxHeight: height - 16, overflow: 'auto', background: 'rgba(255,255,255,.97)', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', boxShadow: '0 6px 20px rgba(15,23,42,.18)', fontSize: 13, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}><b style={{ color: info.col || '#0f172a' }}>{info.title}</b><button className="sm" onClick={() => { setInfo(null); if (st.current) clearHL(st.current); }}>✕</button></div>
-      {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0' }}>{linkify(l, id => { const S = st.current; if (S && S.net) netGo(S, id); })}</div>)}</div> : null}
+      {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0' }}>{linkify(l, id => { const S = st.current; if (S && S.net) netGo(S, id); })}</div>)}
+      {(() => { const G = glossFor([info.title].concat(info.lines || [])); return G.length ? <details open style={{ marginTop: 6, borderTop: '1px solid #e2e8f0', paddingTop: 4 }}><summary style={{ cursor: 'pointer', fontWeight: 700 }}>📖 شو يعني كل اختصار ورقم هون</summary>
+        {G.map((g, i) => <div key={i} style={{ padding: '3px 0', borderTop: i ? '1px dotted #e2e8f0' : 'none', fontSize: 12.5 }}><b>{g.k}</b>: {g.d}{g.eq ? <div dir="ltr" style={{ textAlign: 'right', opacity: 0.85 }}>📐 {g.eq}</div> : null}{g.src ? <div style={{ opacity: 0.7 }}>📚 {g.src}</div> : null}</div>)}</details> : null; })()}</div> : null}
     {lost ? <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.55)', color: '#fff', textAlign: 'center', padding: 16, borderRadius: 12 }}>
       <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}
     <div dir="rtl" style={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
@@ -536,7 +539,7 @@ const dimNet = (S, on) => { (S.net && S.net.objs || []).forEach(o => { if (o.isL
 function cableItem(N, c) { const ok = c.Iz >= c.Ib, lim = c.k === 'str' ? 1 : c.k === 'mv' ? 1.5 : 1.5;
   return { col: NETC[c.k], title: NETN[c.k] + ' ' + c.id, lines: ['من: ' + c.from, 'لـ: ' + c.to, 'النوع: ' + c.type, 'الطول: ' + f2(c.L) + ' m' + (c.pair ? ' (كابل + وكابل −، المجموع ' + f2(2 * c.L) + ' m)' : ''),
     ...(c.se && c.k === 'str' ? ['🔴 البداية (+): اللوح 1 بالطاولة ' + c.tl + ' · ⚫ النهاية (−): اللوح ' + c.ns + ' بنفس الطاولة (السترينغ ما بيطلع من طاولته)'] : []),
-    'Ib ' + f2(c.Ib) + ' A · Iz ' + f2(c.Iz) + ' A ' + (ok ? '✓' : '⚠') + ' · هبوط ' + f2(c.dv) + '٪ ' + (c.dv <= lim ? '✓' : '⚠'), 'الحماية: ' + c.prot].concat(cableCalc(N, c)) }; }
+    'التيار التصميمي Ib ' + f2(c.Ib) + ' A · تحمّل الكابل Iz ' + f2(c.Iz) + ' A ' + (ok ? '✓' : '⚠') + ' · هبوط الجهد ΔV ' + f2(c.dv) + '٪ ' + (c.dv <= lim ? '✓' : '⚠'), 'الحماية: ' + c.prot].concat(cableCalc(N, c)) }; }
 function showCable(S, c) { const N = S.net.N, g = hlStart(S); hlTubes(g, c.pts, 0.12, 0.3); [c.pts[0], c.pts[c.pts.length - 1]].forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(i ? 0.6 : 0.4, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#16a34a' : '#dc2626' })); m.position.set(p[0], 0.5, -p[1]); g.add(m); });
   flyTo(S, c.pts); S.cb.onInfo && S.cb.onInfo(cableItem(N, c)); }
 function showEq(S, q) { const N = S.net.N, g = hlStart(S); const m = new THREE.Mesh(new THREE.TorusGeometry(q.k === 'st' || q.k === 'msw' ? 9 : 1.2, 0.12, 8, 40), new THREE.MeshBasicMaterial({ color: '#facc15' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.4, -q.p[1]); g.add(m);
@@ -574,7 +577,7 @@ function makeFlow(paths, sp, size, col) { const n = paths.map(P => Math.max(1, M
   const geo = new THREE.ConeGeometry(size * 0.45, size, 10); geo.rotateZ(-Math.PI / 2); const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: col || '#fde047', depthTest: false, transparent: true }), tot); im.renderOrder = 5; im.frustumCulled = false; im.userData.noPick = 1;
   return { im, paths, n, sp, v: sp * 0.7 }; }
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _P = new THREE.Vector3(), _D = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _S1 = new THREE.Vector3(1, 1, 1), _S0 = new THREE.Vector3(0, 0, 0);
-function tickFlow(f, t, hide) { if (!f) return; let k = 0; f.paths.forEach((P, i) => { const n = f.n[i], st = P.L / n;
+function tickFlow(f, t, hide, d) { if (!f) return; let k = 0; _S1.setScalar(Math.max(0.12, Math.min(1, (d || 1e9) / (f.sp * 40)))); /* close up, the arrows shrink with the camera distance */ f.paths.forEach((P, i) => { const n = f.n[i], st = P.L / n;
   for (let a = 0; a < n; a++) { const s = (a * st + t * f.v) % P.L; let lo = 1, hi = P.c.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (P.c[m] < s) lo = m + 1; else hi = m; } // the segment the arrow is on
     const A = P.v[lo - 1], B = P.v[lo], l = P.c[lo] - P.c[lo - 1] || 1; _P.copy(A).lerp(B, (s - P.c[lo - 1]) / l); _D.copy(B).sub(A).normalize(); _Q.setFromUnitVectors(_X, _D); _M.compose(_P, _Q, hide ? _S0 : _S1); f.im.setMatrixAt(k++, _M); } });
   f.im.instanceMatrix.needsUpdate = true; }
