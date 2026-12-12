@@ -7,6 +7,7 @@ import { fmt, CITIES } from '@/lib/controller';
 import { load3D, el3Of, sunAt, Safe3D } from './Roof';
 import { PumpSketch } from './Pages';
 import InstallClips from './InstallClips';
+const Sample3D = dynamic(() => import('./Sample3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 440, display: 'grid', placeItems: 'center' }}>جاري تحميل الرسمة الثلاثية…</div> });
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
 const VIEWS = [['iso', 'منظر عام من الجنوب الغربي'], ['iso2', 'منظر من الشمال الشرقي (خلف الألواح والهيكل)'], ['top', 'منظر من فوق (مخطط)'], ['south', 'واجهة جنوبية'], ['room', 'غرفة الكهرباء والكوابل']];
@@ -14,7 +15,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 function Shots3D({ ctl, shots, setShots, paused, loc }) {
   const R0 = ctl.roof(), R = R0 && ctl.f.mount === 'ground' ? Object.assign({}, R0, { hb: 0.02, hp: 0 }) : R0, Y = R0 && R0.pts.length > 2 ? ctl.roofLayout(R0) : null;
-  const shot = useRef(null), [xray, setXray] = useState(false), [gimg, setGimg] = useState(true), [busy, setBusy] = useState(false), ran = useRef('');
+  const shot = useRef(null), [zone, setZone] = useState('all'), [xray, setXray] = useState(false), [gimg, setGimg] = useState(true), [busy, setBusy] = useState(false), ran = useRef('');
   const el = R0 ? el3Of(ctl, R0, Y) : null, U = ctl.utilPlan(), lat = ctl.num('lat') || 32;
   const str = ctl.num('ns') > 0 ? { ns: ctl.num('ns'), nstr: ctl.num('nstr') || 0, nTot: (ctl.num('nstr') || 0) * (ctl.num('nInv') || 1) || null, invOf: (U || {}).strInv || null } : null;
   const auto = async () => { if (busy) return; setBusy(true); try {
@@ -33,7 +34,7 @@ function Shots3D({ ctl, shots, setShots, paused, loc }) {
       <button className="sm" disabled={busy} onClick={() => { const u = shot.current && shot.current.take('cur'); if (u) setShots(s => s.concat([{ v: 'cur', t: 'زاوية مختارة ' + (s.filter(x => x.v === 'cur').length + 1), u }])); else ctl.toast('ما قدرت آخذ صورة', 'bad'); }}>➕ أضف الزاوية الحالية</button>
       {el && <button className={'sm' + (xray ? ' on' : '')} onClick={() => setXray(!xray)}>{xray ? '🏠 رجّع المبنى' : '🔎 المبنى شفاف (غرفة الكهرباء)'}</button>}
     </div>
-    {paused ? <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>الـ 3D موقّف لحد ما يخلص تسجيل الفيديو…</div> : <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} locate={loc} onSelect={() => { }} onMove={() => { }} /></Safe3D>}
+    {paused ? <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>الـ 3D موقّف لحد ما يخلص تسجيل الفيديو…</div> : <>{U && U.blocks && U.blocks.length ? <div className="noprint" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0' }}><select value={zone} onChange={e => setZone(e.target.value)}><option value="all">📍 كل المحطة (البلوكات)</option>{U.blocks.map(b => <option key={b.b} value={b.b}>بلوك {b.b + 1}</option>)}</select><span className="mute" style={{ fontSize: 12 }}>اضغط على بلوك ← طاولاته مرقمة · على طاولة ← سترينغاتها · على سترينغ ← خطه كامل لنقطة الربط مع NEPCO</span></div> : null}<Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} utZone={zone} onZone={b => setZone(String(b))} shot={shot} height={460} locate={loc} onSelect={() => { }} onMove={() => { }} /></Safe3D></>}
     {!el && <div className="mute" style={{ marginTop: 6 }}>📍 حدد مكان الأحمال على الرسمة (تبويب الخسائر أو الـ 3D) عشان تنرسم غرفة الكهرباء والكوابل وتطلع صورتها.</div>}
   </div>;
 }
@@ -75,6 +76,7 @@ export default function ExecPage({ ctl }) {
       </div>
       {X.sections.map((s, i) => <section key={s.id} id={'x-' + s.id} className="x-sec">
         <h2>{i + 1}. {s.t}</h2>
+        {s.react === 'smp3d' && X.smp3d ? <><h3>الرسمة التوضيحية ثلاثية الأبعاد (المثال نفسه)</h3><Safe3D><Sample3D spec={X.smp3d} /></Safe3D></> : null}
         <div dangerouslySetInnerHTML={{ __html: s.html }} />
         {s.react === 'pump' && <><h3>2.7 رسمة البير والمضخة</h3><div className="x-dwg"><PumpSketch r={X.PP} well={+ctl.f.pWell || 0} /></div></>}
         {s.react === 'shots' && (shots.length ? <div className="x-shots">{shots.map((p, k) => <figure key={k}><img src={p.u} alt={p.t} /><figcaption>{p.t}{p.v !== 'cur' ? '' : <button className="sm noprint" style={{ marginInlineStart: 8 }} onClick={() => setShots(a => a.filter(x => x !== p))}>✕</button>}</figcaption></figure>)}</div>
