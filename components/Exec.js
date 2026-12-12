@@ -12,7 +12,7 @@ const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute
 const VIEWS = [['iso', 'منظر عام من الجنوب الغربي'], ['iso2', 'منظر من الشمال الشرقي (خلف الألواح والهيكل)'], ['top', 'منظر من فوق (مخطط)'], ['south', 'واجهة جنوبية'], ['room', 'غرفة الكهرباء والكوابل']];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function Shots3D({ ctl, shots, setShots, paused }) {
+function Shots3D({ ctl, shots, setShots, paused, loc }) {
   const R0 = ctl.roof(), R = R0 && ctl.f.mount === 'ground' ? Object.assign({}, R0, { hb: 0.02, hp: 0 }) : R0, Y = R0 && R0.pts.length > 2 ? ctl.roofLayout(R0) : null;
   const shot = useRef(null), [xray, setXray] = useState(false), [gimg, setGimg] = useState(true), [busy, setBusy] = useState(false), ran = useRef('');
   const el = R0 ? el3Of(ctl, R0, Y) : null, U = ctl.utilPlan(), lat = ctl.num('lat') || 32;
@@ -27,19 +27,24 @@ function Shots3D({ ctl, shots, setShots, paused }) {
   const sig = JSON.stringify([ctl.f.puid || ctl.f.pname, R0 && R0.pts, R0 && R0.lay && [R0.lay.loadPos, R0.lay.roomPos], Y && Y.n, str && [str.ns, str.nTot], ctl.f.mount]); // a new project or a changed design → new pictures
   useEffect(() => { if (ran.current === sig || !Y || !Y.n) return; ran.current = sig; setShots([]); const t = setTimeout(auto, 300); return () => clearTimeout(t); }, [sig]); // eslint-disable-line
   if (!R0 || !Y || !Y.n) return <div className="warn">ارسم السطح/الأرض بتبويب «الاتجاه والرسم» عشان تطلع صور الـ 3D.</div>;
-  return <div className="noprint card"><h2>📸 صور الـ 3D للتقرير <small>لف الكاميرا بالماوس وأضف أي زاوية</small></h2>
+  return <div className="noprint card" id="x-3d"><h2>📸 صور الـ 3D للتقرير <small>لف الكاميرا بالماوس وأضف أي زاوية</small></h2>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
       <button className={'b pri' + (busy ? ' busy' : '')} disabled={busy} onClick={auto}>🔄 صوّر الزوايا القياسية من جديد</button>
       <button className="sm" disabled={busy} onClick={() => { const u = shot.current && shot.current.take('cur'); if (u) setShots(s => s.concat([{ v: 'cur', t: 'زاوية مختارة ' + (s.filter(x => x.v === 'cur').length + 1), u }])); else ctl.toast('ما قدرت آخذ صورة', 'bad'); }}>➕ أضف الزاوية الحالية</button>
       {el && <button className={'sm' + (xray ? ' on' : '')} onClick={() => setXray(!xray)}>{xray ? '🏠 رجّع المبنى' : '🔎 المبنى شفاف (غرفة الكهرباء)'}</button>}
     </div>
-    {paused ? <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>الـ 3D موقّف لحد ما يخلص تسجيل الفيديو…</div> : <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} onSelect={() => { }} onMove={() => { }} /></Safe3D>}
+    {paused ? <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>الـ 3D موقّف لحد ما يخلص تسجيل الفيديو…</div> : <Safe3D onSave={() => ctl.projSave(false)}><Roof3D R={R} img={ctl.f.roofImg} Y={Y} sun={sunAt(lat, 80, 10)} sel={null} tool="select" groundImg={gimg} el={el} xray={xray} str={str} ut={U} shot={shot} height={460} locate={loc} onSelect={() => { }} onMove={() => { }} /></Safe3D>}
     {!el && <div className="mute" style={{ marginTop: 6 }}>📍 حدد مكان الأحمال على الرسمة (تبويب الخسائر أو الـ 3D) عشان تنرسم غرفة الكهرباء والكوابل وتطلع صورتها.</div>}
   </div>;
 }
 
 export default function ExecPage({ ctl }) {
-  const [shots, setShots] = useState([]), [, bump] = useState(0), [recV, setRecV] = useState(false);
+  const [shots, setShots] = useState([]), [, bump] = useState(0), [recV, setRecV] = useState(false), [loc, setLoc] = useState(null), from = useRef(null);
+  /* interactive report: a click on any row / step that has a place in the drawing shows it in the 3D above (zoom + highlight + its card), with a way back */
+  const onDoc = e => { const t = e.target.closest && e.target.closest('[data-loc]'); if (!t || e.target.closest('a')) return; let L = null; try { L = JSON.parse(t.getAttribute('data-loc')); } catch (er) { return; }
+    document.querySelectorAll('.x-locon').forEach(x => x.classList.remove('x-locon')); t.classList.add('x-locon'); from.current = t; setLoc(Object.assign({ k: Date.now() }, L));
+    const v = document.getElementById('x-3d'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const back = () => { if (from.current) from.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   const val = k => ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : XDEF[k];
   const X = buildExec(ctl, val);
   const print = () => { document.body.classList.add('print-exec'); const off = () => { document.body.classList.remove('print-exec'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); setTimeout(() => window.print(), 300); };
@@ -54,9 +59,10 @@ export default function ExecPage({ ctl }) {
       <div className="card"><h2>معدلات البرنامج الزمني <small>افتراضات، بتنحفظ مع المشروع</small></h2>
         <div className="r4">{In('xMpd', 'ألواح باليوم', 5)}{In('xKgd', 'kg حديد باليوم', 50)}{In('xSpd', 'strings باليوم', 1)}{In('xCrew', 'عدد الفريق', 1)}</div></div>
     </div>
-    <Shots3D ctl={ctl} shots={shots} setShots={setShots} paused={recV} />
+    <Shots3D ctl={ctl} shots={shots} setShots={setShots} paused={recV} loc={loc} />
+    {loc ? <div className="noprint" style={{ position: 'sticky', bottom: 8, zIndex: 20, display: 'flex', justifyContent: 'center' }}><button className="b pri" onClick={back}>↩ رجوع للبند بالتقرير ({loc.t})</button></div> : null}
     <InstallClips ctl={ctl} onRec={setRecV} />
-    <div className="card exec-doc" id="exec-doc">
+    <div className="card exec-doc" id="exec-doc" onClick={onDoc}>
       <div className="x-cover">
         <div className="x-brand">{ctl.f.qCo || 'Sanam PV'}</div>
         <h1>تقرير التنفيذ والتركيب</h1>

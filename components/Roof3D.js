@@ -36,7 +36,7 @@ const skyTex = () => { const c = document.createElement('canvas'); c.width = 2; 
   g.addColorStop(0, '#5b8fd6'); g.addColorStop(0.55, '#a9c8ec'); g.addColorStop(0.8, '#e6eef6'); g.addColorStop(1, '#f1ece2'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
 
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, shot = null }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, locate = null, shot = null }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
   const [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
@@ -262,6 +262,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     placeSun(S, sun);
   }, [key]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S || !focus || !el || !el.G) return; focusRoom(S, R, el); }, [focus]); // eslint-disable-line
+  useEffect(() => { const S = st.current; if (!S || !locate || !locate.pts) return; locateAt(S, locate); }, [locate && locate.k]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S || !look || !look.p) return; const [x, y] = look.p, d = look.d || 30; S.ctr.target.set(x, 6, -y); S.cam.position.set(x - d * 0.75, d * 0.6, -y + d * 0.95); S.ctr.update(); }, [look && look.k]); // eslint-disable-line
   useEffect(() => { if (st.current) placeSun(st.current, sun); }, [sun && sun.el, sun && sun.az]); // eslint-disable-line
   return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
@@ -465,6 +466,17 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.tab = tb; im.userData.noPick = 1; root.add(im); out.objs.push(im);
     if (!all) tb.forEach(t => { const l = label('T' + String(t.n).padStart(2, '0')); l.scale.multiplyScalar(Math.max(0.5, Math.min(1.2, t.len / 14))); l.position.set(t.p[0], t.h + 0.9, -t.p[1]); l.userData.noPick = 1; root.add(l); }); }
   return out; }
+/* the execution report asks to show an item: its cable / device card when the plant network has it, else its name; yellow highlight and the camera flies there */
+function locateAt(S, L) { const N = S.net && S.net.N, id = (L.t || '').replace(/^(كابل|خط) /, '').split(' ')[0], c = N && N.cables.find(q => q.id === id), q = !c && N && N.eq.find(e => e.id === id || e.title === L.t);
+  let item = { col: '#1d4ed8', title: L.t, lines: ['📍 مكانه بالرسمة (الأصفر). لف الكاميرا بالماوس، واضغط على أي كابل أو جهاز لمواصفاته.'] };
+  if (c) item = { col: NETC[c.k], title: NETN[c.k] + ' ' + c.id, lines: ['من: ' + c.from, 'لـ: ' + c.to, 'النوع: ' + c.type, 'الطول: ' + f2(c.L) + ' m', 'Ib ' + f2(c.Ib) + ' A · Iz ' + f2(c.Iz) + ' A (k ' + c.kd + ') · هبوط ' + f2(c.dv) + '٪', 'الحماية: ' + c.prot] };
+  else if (q) item = { col: '#0f172a', title: q.title, lines: q.lines };
+  const y = L.y == null ? 0.3 : L.y, P = L.pts.map(p => new THREE.Vector3(p[0], y, -p[1])); clearHL(S); const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.9 }); S.hl = g; S.scene.add(g);
+  for (let j = 1; j < P.length; j++) { const A = P[j - 1], B = P[j], d = A.distanceTo(B); if (d < 0.01) continue; const m = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, d, 8), mat); m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); g.add(m); }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(P.length > 1 ? 0.5 : 1.2, 0.08, 8, 32), new THREE.MeshBasicMaterial({ color: '#dc2626' })); ring.rotation.x = Math.PI / 2; ring.position.copy(P[0]); g.add(ring);
+  if (P.length > 1) { const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), new THREE.MeshBasicMaterial({ color: '#16a34a' })); e2.position.copy(P[P.length - 1]); g.add(e2); }
+  const bb = new THREE.Box3().setFromPoints(P), cc = bb.getCenter(new THREE.Vector3()), ext = bb.getSize(new THREE.Vector3()).length(), dd = Math.max(8, ext * 1.15);
+  S.ctr.target.copy(cc); S.cam.position.set(cc.x - dd * 0.5, cc.y + dd * 0.75, cc.z + dd * 0.8); S.ctr.update(); S.cb.onInfo && S.cb.onInfo(item); }
 /* rooftop / small systems: a click on a cable, device or string input of the electrical drawing shows its card, highlights it and flies to it */
 function elPick(S, xy) { const L = S.drg && S.drg.pick; if (!L || !L.length) return false; S.ray.setFromCamera(xy, S.cam); S.ray.params.Line = { threshold: Math.max(0.05, S.cam.position.distanceTo(S.ctr.target) / 300) };
   const h = S.ray.intersectObjects(L, false).find(x => x.object.userData.item || x.object.userData.segs); if (!h) return false;
