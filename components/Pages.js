@@ -8,6 +8,7 @@ import { HELP } from '@/lib/help';
 import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
 import ORCard from './ORCard';
+import ORPlus from './ORPlus';
 export { FullDesign };
 
 /* system size typed before any drawing: the tool builds the closest real design (modules, strings, inverter) and the roof follows when drawn */
@@ -340,6 +341,7 @@ export function PSystem({ ctl }) {
     {(ctl.stype() === 'offgrid' || ctl.stype() === 'hybrid') && <BatCard ctl={ctl} />}
     {ctl.stype() === 'offgrid' && <OptCard ctl={ctl} />}
     <ORCard ctl={ctl} />
+    <ORPlus ctl={ctl} />
   </>);
 }
 
