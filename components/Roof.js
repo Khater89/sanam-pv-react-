@@ -591,6 +591,7 @@ export default function Roof({ ctl, part }) {
         <button className={'sm' + (tool3 === 'delmod' && view3 ? ' on' : '')} onClick={() => { setView3(true); setTool3('delmod'); }}>🗑➕ احذف/أضف ألواح بالنقر</button>{(L.off || []).length > 0 && <button className="sm" onClick={() => set('off', [])}>استرجع المحذوفة ({(L.off || []).length})</button>}</div>
       {rcMsg && <div className={rcMsg[0] === '✓' ? 'info' : 'warn'}>{rcMsg}</div>}
       {ctl.out.syncMsg && <div className={/⚠/.test(ctl.out.syncMsg) ? 'warn' : 'info'}>🔗 {ctl.out.syncMsg}</div>}
+      {!(ctl.out.syncMsg && /وسّعنا/.test(ctl.out.syncMsg)) && ctl.growNote() && <div className="warn">📐 {ctl.growNote()}</div>}
       {Yv.single && !Yv.split && <div className="mute">🏗 هيكل واحد مرفوع فوق السطح: {Yv.nr} لوح فوق بعض × {Yv.tables[0].cols} عمود ({fmt(Yv.tables[0].len, 1)} × {fmt(Yv.D, 1)} m). الهيكل بيتخطى بس الأماكن اللي فيها جسم أعلى منه أو منور.</div>}
       {Yv.gridCapN > 0 && (() => { const g = ctl.mod().Pmax ? ctl.gridCap(ctl.mod().Pmax) : null, mA = (J.MECH[ctl.f.mech] || {}).ar || '';
         if (g && g.by === 'inverter') return <div className="info">⚡ الألواح وقفت عند {Yv.gridCapN} لوح بسبب <b>الانفيرترات المختارة</b> مش السطح: قدرتها {fmt(g.ac, 2)} kW AC، والألواح بتوصل لحد {g.dc} × قدرة الانفيرتر. آلية الربط «{mA}» بتسمح لحد <b>{fmt(g.kw, 2)} kW AC</b>، فإذا اخترت انفيرترات مجموعها أقرب لهالرقم (بدون ما تتجاوزه) بتقدر تحط ألواح أكثر.</div>;

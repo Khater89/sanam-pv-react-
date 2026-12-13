@@ -24,6 +24,8 @@ export const OR2_GLOSS = [
   ['LB', 'Lower Bound', 'الحد الأدنى المستحيل تنزل تحته = أكبر من (المسار الحرج، مجموع الشغل ÷ عدد الطواقم). الفرق بينه وبين برنامجنا بيبين قديش الحل قريب من الأمثل.'],
   ['Lead time', 'lead time', 'مدة التوريد: من يوم الطلب ليوم وصول المادة للموقع (أيام عمل).'],
   ['kWp', 'kilowatt peak', 'قدرة الألواح الاسمية.'],
+  ['bb', 'buy-back price', 'سعر شراء الفائض: الشركة بتشتري الك.و.س الزيادة آخر السنة بـ 50 فلس للمنزلي و40 لغيره (نظام 58/2024 جدول 3).'],
+  ['Wheeling', 'wheeling (off-site net value)', 'الوشاح: النظام بموقع والعداد بموقع ثاني؛ كل ك.و.س بيدفع بدل نقل وبيضيع منه فاقد الخط (جدول 1: توزيع 6 فلس و7٪).'],
   ['Zero export', 'zero export', 'التصدير الصفري: جهاز تحديد (limiter) بيقص إنتاج الألواح لحتى ما يطلع ولا واط للشبكة، فاللي بينفع هو بس اللي بيستهلكه المبنى بنفس الساعة.'],
 ];
 
@@ -127,23 +129,33 @@ function Sch({ ctl, R }) {
         <b>طلب المادة:</b> <code dir="ltr">order day = أول يوم بتلزم − lead time</code>؛ إذا طلع سالب يعني لازم تطلبها قبل البدء.</div></details></>}
   </details>; }
 
-function Zero({ ctl, R }) {
-  const b = R && R.best;
-  return <details className="or-eq" open={!!(R && R.rows)}><summary><b>4) التصدير الصفري: أكبر نظام بيربح</b> — مع قص الإنتاج ساعة بساعة</summary>
-    <div className="info">بالتصدير الصفري كل kWh زيادة عن استهلاك المبنى بنفس الساعة بينقص (curtailment). كل ما كبّرت النظام بيزيد القص، فبنجرّب كل حجم من صغير لأكبر اللي بيوسعه السطح، وبنختار اللي بيعطي <b>أعلى NPV</b>.</div>
-    <Btn ctl={ctl} k="zero" R={R} label="⚙ احسب الحجم الأمثل للتصدير الصفري" /><Err R={R} />
-    {b && <>
-      <div className="info" style={{ background: '#ecfdf5' }}><b>الأمثل: {fmt(b.P, 2)} kWp</b> — بينتج {fmt(b.prod, 0)} kWh/سنة، بنستعمل منها {fmt(b.used, 0)} (القص {fmt(b.curt, 1)}٪)، بيغطي {fmt(b.cover, 1)}٪ من الاستهلاك، NPV = {fmt(b.npv, 0)} JD، LCOE {fmt(b.lcoe, 1)} فلس/kWh.
-        الحالي {fmt(R.cur.P, 2)} kWp (بنستعمل منه {fmt(R.cur.used, 0)} kWh). {R.last && R.last.P > b.P ? 'آخر حجم لسا بيربح (NPV > 0): ' + fmt(R.last.P, 1) + ' kWp.' : ''}{R.cap ? ' أكبر اللي بيوسعه السطح: ' + fmt(R.cap, 1) + ' kWp.' : ''}</div>
-      <button className="b pri" onClick={() => ctl.or2ZeroApply()}>{R.applied ? '✓ انطبق' : 'صمّم على ' + fmt(b.P, 2) + ' kWp بتصدير صفري'}</button>
+/* 4) the best size for the scheme the project uses: each scheme is valued its own way, and only the chosen scheme is shown */
+const MECH_HOW = {
+  zero: ['التصدير الصفري', 'جهاز تحديد (limiter) بيقص كل kWh زيادة عن استهلاك المبنى بنفس الساعة، فكل ما كبر النظام بيزيد القص.', <code dir="ltr">value = price × Σ_h min(P × pv1_h, load_h)</code>, 'م6/ب'],
+  netOn: ['صافي القيمة — نفس الموقع', 'الزيادة بتطلع عالشبكة وبتتقاص مع استهلاكك متل الفاتورة بالضبط: كل شهر وكل فترة تعرفة (5–17، 17–23، 23–5) لحالها، والفائض بأي فترة بينباع بسعر الشراء (جدول 3). الحجم ما بيتعدى حد الهيئة لهالاشتراك.', <code dir="ltr">per month m, period p: d = imp − exp; value = price × (load − Σ max(0, d)) + bb × Σ max(0, −d)</code>, 'م5'],
+  netOff: ['صافي القيمة — خارج الموقع (الوشاح)', 'الإنتاج كله بينتقل على الشبكة لعداد العميل: كل kWh منتج بيدفع بدل نقل (جدول 1) وبيضيع منه فاقد الخط، والباقي بيتقاص مع الاستهلاك كل شهر وفترة تعرفة، والفائض بسعر الشراء.', <code dir="ltr">exp = pv × (1 − loss), imp = load, netted per month and period; value = price × used + bb × surplus − wheel × prod</code>, 'م4'],
+  sellAll: ['تصدير الكل', 'كل الإنتاج بينباع وكل الاستهلاك بينشرى، فالقيمة = الإنتاج × سعر البيع، وما في رسم خدمة شبكة (م9/أ).', <code dir="ltr">value = sell × prod</code>, 'م7'],
+};
+function Size({ ctl, R }) {
+  const mech = ctl.f.mech || 'netOn', H = MECH_HOW[mech] || MECH_HOW.netOn, b = R && R.best, stale = R && R.mech && R.mech !== mech;
+  return <details className="or-eq" open={!!(R && R.rows && !stale)}><summary><b>4) الحجم الأمثل لآلية الربط: {H[0]}</b> — أكبر NPV ضمن حدود الهيئة لهالآلية</summary>
+    <div className="info">{H[1]} بنجرّب كل حجم من صغير لأكبر اللي بيسمح فيه {R && R.capE ? 'حد الهيئة' : 'السطح'}، وبنختار اللي بيعطي <b>أعلى NPV</b>.{ctl.stype() === 'hybrid' ? ' (هجين: الحساب هون على الألواح بس، والبطارية من البند 2.)' : ''}</div>
+    <Btn ctl={ctl} k="size" R={R} label={'⚙ احسب الحجم الأمثل (' + H[0] + ')'} /><Err R={R} />
+    {stale && <div className="warn">آلية الربط تغيّرت بعد آخر حساب: احسب من جديد.</div>}
+    {b && !stale && <>
+      <div className="info" style={{ background: '#ecfdf5' }}><b>الأمثل: {fmt(b.P, 2)} kWp</b> — بينتج {fmt(b.prod, 0)} kWh/سنة{mech === 'sellAll' ? '' : <>، بيغطي {fmt(b.used, 0)} kWh من الاستهلاك ({fmt(b.cover, 1)}٪)</>}{mech === 'zero' ? <> (القص {fmt(b.curt, 1)}٪)</> : null}{b.sur > 0 ? <>، فائض {fmt(b.sur, 0)} kWh بسعر الشراء</> : null}، NPV = {fmt(b.npv, 0)} JD، LCOE {fmt(b.lcoe, 1)} فلس/kWh.
+        الحالي {fmt(R.cur.P, 2)} kWp. {R.last && R.last.P > b.P ? 'آخر حجم لسا بيربح (NPV > 0): ' + fmt(R.last.P, 1) + ' kWp.' : ''}{R.capE ? ' حد الهيئة لهالآلية: ' + fmt(R.aMax, 2) + ' kW AC × ' + R.dc + ' = ' + fmt(R.capE, 1) + ' kWp.' : ''}{R.cap ? ' أكبر اللي بيوسعه السطح: ' + fmt(R.cap, 1) + ' kWp.' : ''}</div>
+      <button className="b pri" onClick={() => ctl.or2SizeApply()}>{R.applied ? '✓ انطبق' : 'صمّم على ' + fmt(b.P, 2) + ' kWp'}</button>
       <Zc R={R} />
       {R.day && <><b>يوم صيفي بالحجم الأمثل: الخط = اللي بيسمح فيه الـ limiter</b><Day rows={R.day} line="set" lineLab="الإنتاج بعد القص kW" /></>}
-      <details><summary><b>المعادلات بالأرقام</b></summary><div className="info"><b>دالة الهدف:</b> <code dir="ltr">max over P: NPV(P) = price × DF × Σ_h min(P × pv1_h, load_h) − CAPEX(P) × (1 + O&M × PVF)</code><br />
-        • pv1_h = إنتاج 1 kWp بالساعة h من المحاكاة الساعية (السنة {fmt(R.Y, 0)} kWh/kWp)، load_h = الحمل من الفواتير أو جدول الأحمال (السنة {fmt(R.Eload, 0)} kWh)<br />
-        • القيد: <code dir="ltr">export_h = 0 → used_h = min(P × pv1_h, load_h)</code>، و P ≤ اللي بيوسعه السطح<br />
-        • price = {fmt(R.price, 3)} JD/kWh (كل kWh مستعمل بيوفّر شراءه)، DF = {fmt(R.DF, 2)}، PVF = {fmt(R.PVF, 2)}، O&M 1.5٪/سنة<br />
+      <details><summary><b>المعادلات بالأرقام</b></summary><div className="info"><b>دالة الهدف:</b> <code dir="ltr">max over P: NPV(P) = value(P) × DF − fee × P/(DC/AC) × 12 × PVF − CAPEX(P) × (1 + O&M × PVF)</code><br />
+        • القيمة السنوية ({H[3]}، نظام 58/2024): {H[2]}<br />
+        • pv1_h = إنتاج 1 kWp بالساعة h من المحاكاة الساعية (السنة {fmt(R.Y, 0)} kWh/kWp){R.Eload ? <>، load = الحمل من الفواتير أو جدول الأحمال (السنة {fmt(R.Eload, 0)} kWh)</> : null}<br />
+        • price = {fmt(R.price, 3)} JD/kWh{mech === 'netOn' || mech === 'netOff' ? <>، bb (سعر الشراء) = {fmt(R.bb, 3)}</> : null}{mech === 'netOff' ? <>، wheel = {fmt(R.wheel.fils, 1)} فلس/kWh، loss = {fmt(R.wheel.loss * 100, 1)}٪ ({R.wheel.ar})</> : null}{mech === 'sellAll' ? <>، sell = {fmt(R.sell, 3)} JD/kWh</> : null}<br />
+        • fee = {mech === 'sellAll' ? '0 (تصدير الكل معفى، م9/أ)' : fmt(R.fee, 2) + ' JD/kW AC/شهر (جدول 4)'}، DF = {fmt(R.DF, 2)}، PVF = {fmt(R.PVF, 2)}، O&M 1.5٪/سنة<br />
+        • القيد: P ≤ {R.capE ? 'حد الهيئة ' + fmt(R.capE, 1) + ' kWp' : 'بلا حد هيئة (محطة)'}{R.cap ? ' و P ≤ السطح ' + fmt(R.cap, 1) + ' kWp' : ''}<br />
         • CAPEX(P){est} = سعر المنظومة النموذجي حسب الحجم (جدول الأسعار التقديري للأردن) لحد ما توصل قائمة الأسعار<br />
-        <b>طريقة الحل:</b> تعداد كامل على 60 حجم من 0 لأكبر حجم، ومع كل حجم محاكاة 8760 ساعة للـ limiter. الحد الأمثل لما يصير آخر kWp بيضيف توفير أقل من كلفته.</div></details></>}
+        <b>طريقة الحل:</b> تعداد كامل على 60 حجم{mech === 'zero' ? '، ومع كل حجم محاكاة 8760 ساعة للـ limiter' : ''}. الحد الأمثل لما يصير آخر kWp بيضيف قيمة أقل من كلفته.</div></details></>}
   </details>; }
 
 function Zc({ R }) { const rows = R.rows, W = 480, H = 140, mx = Math.max(1, ...rows.map(r => r.npv)), mn = Math.min(0, ...rows.map(r => r.npv)), P = rows[rows.length - 1].P || 1, x = p => 30 + p / P * (W - 40), y = v => 10 + (mx - v) / (mx - mn) * (H - 30);
@@ -154,11 +166,11 @@ function Zc({ R }) { const rows = R.rows, W = 480, H = 140, mx = Math.max(1, ...
 
 export default function ORPlus({ ctl }) {
   const R = ctl.or2 || {}, st = ctl.stype(), off = ctl.isOff();
-  return <div className="card" id="or2-card"><h2>⚙ تحسينات إضافية <small>Operations Research — الكوابل، البطارية، التنفيذ، التصدير الصفري</small></h2>
+  return <div className="card" id="or2-card"><h2>⚙ تحسينات إضافية <small>Operations Research — الكوابل، البطارية، التنفيذ، الحجم حسب آلية الربط</small></h2>
     <div className="warn" style={{ background: '#fffbeb' }}>الأسعار المعلّمة بـ * تقديرية (كوابل، بطاريات بدون سعر بالقاعدة، كلفة المنظومة، مدد التوريد). أول ما توصل قائمة الأسعار بتنحط بالقاعدة وبتتحدث النتائج لحالها.</div>
     <Cab ctl={ctl} R={R.cab} />
-    {(st === 'hybrid' || off) ? <Bat ctl={ctl} R={R.bat} /> : <div className="mute" style={{ margin: '6px 0' }}>2) البطارية: للنظام الهجين أو المنفصل (غيّر نوع النظام بتبويب 1 إذا بدك تجرّبها).</div>}
+    {ctl.hasBat() ? <Bat ctl={ctl} R={R.bat} /> : <div className="mute" style={{ margin: '6px 0' }}>2) البطارية: {st === 'offgrid_nb' ? 'النظام بدون بطاريات، فما في حجم بطارية نحسّنه (غيّر النوع لـ "منفصل + بطاريات" إذا بدك تجرّب).' : 'للنظام الهجين أو المنفصل مع بطاريات (غيّر نوع النظام بتبويب 1 إذا بدك تجرّبها).'}</div>}
     <Sch ctl={ctl} R={R.sch} />
-    {!off ? <Zero ctl={ctl} R={R.zero} /> : null}
+    {!off ? <Size ctl={ctl} R={R.size} /> : <div className="mute" style={{ margin: '6px 0' }}>4) الحجم الأمثل لآلية الربط: للأنظمة المربوطة على الشبكة بس. {ctl.isPump() ? 'المضخة' : 'المنفصل'} بيتحجّم على {ctl.isPump() ? 'المي المطلوبة وأسوأ شهر' : 'أسوأ شهر'}{ctl.hasBat() ? ' والبطارية (البند 2)' : ''}.</div>}
     <details className="or-gl"><summary><b>شو يعني كل اختصار؟</b></summary><table><tbody>{OR2_GLOSS.map(g => <tr key={g[0]}><td><b>{g[0]}</b></td><td dir="ltr">{g[1]}</td><td>{g[2]}</td></tr>)}</tbody></table></details>
   </div>; }
