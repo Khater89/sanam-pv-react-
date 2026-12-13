@@ -209,6 +209,9 @@ export function ProjectHeader({ ctl }) {
           {ctl.isPump() ? <Badge tone="blue">💧 ضخ مي{ctl.hasBat() ? ' + بطاريات' : ''}</Badge> : <TypeBadge t={ctl.stype()} />}
           <select value={st} onChange={e => ctl.input('status', e.target.value)} className="h-7 w-auto appearance-auto rounded-full border border-slate-200 bg-white bg-none px-3 py-0 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>
           {!ctl.curPid && <Badge tone="amber">غير محفوظ</Badge>}
+          {(() => { const a = ctl.out.autoSave || ''; if (!a) return null; if (a === 'nolog') return <span className="text-xs text-amber-700" title="المشاريع بتنحفظ على قاعدة البيانات: سجّل دخول من «قاعدة البيانات» وبيصير الحفظ تلقائي بعد كل تعديل">💾 الحفظ التلقائي بده تسجيل دخول</span>;
+            if (a.indexOf('ok:') === 0) return <span className="text-xs text-emerald-700" title="كل تعديل بينحفظ لحاله بعد ثانيتين ونص من آخر تغيير">💾 انحفظ تلقائياً {a.slice(3)}</span>;
+            return <span className="text-xs text-red-700" title={a.slice(4)}>💾 ما انحفظ تلقائياً، اضغط «حفظ»</span>; })()}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
