@@ -132,8 +132,8 @@ function Sch({ ctl, R }) {
 /* 4) the best size for the scheme the project uses: each scheme is valued its own way, and only the chosen scheme is shown */
 const MECH_HOW = {
   zero: ['التصدير الصفري', 'جهاز تحديد (limiter) بيقص كل kWh زيادة عن استهلاك المبنى بنفس الساعة، فكل ما كبر النظام بيزيد القص.', <code dir="ltr">value = price × Σ_h min(P × pv1_h, load_h)</code>, 'م6/ب'],
-  netOn: ['صافي القيمة — نفس الموقع', 'الزيادة بتطلع عالشبكة وبترجع تنحسب مقابل استهلاكك (ك.و.س مقابل ك.و.س على السنة)، وأي فائض آخر السنة بينباع بسعر الشراء (جدول 3). الحجم ما بيتعدى حد الهيئة لهالاشتراك.', <code dir="ltr">value = price × min(prod, load) + bb × max(0, prod − load)</code>, 'م5'],
-  netOff: ['صافي القيمة — خارج الموقع (الوشاح)', 'الإنتاج بينتقل على الشبكة لعداد العميل: بيضيع منه فاقد الخط وبيدفع بدل نقل لكل kWh (جدول 1)، والباقي بيتقاص مع الاستهلاك، والفائض بسعر الشراء.', <code dir="ltr">cred = prod × (1 − loss); value = (price − wheel) × min(cred, load) + bb × max(0, cred − load)</code>, 'م4'],
+  netOn: ['صافي القيمة — نفس الموقع', 'الزيادة بتطلع عالشبكة وبتتقاص مع استهلاكك متل الفاتورة بالضبط: كل شهر وكل فترة تعرفة (5–17، 17–23، 23–5) لحالها، والفائض بأي فترة بينباع بسعر الشراء (جدول 3). الحجم ما بيتعدى حد الهيئة لهالاشتراك.', <code dir="ltr">per month m, period p: d = imp − exp; value = price × (load − Σ max(0, d)) + bb × Σ max(0, −d)</code>, 'م5'],
+  netOff: ['صافي القيمة — خارج الموقع (الوشاح)', 'الإنتاج كله بينتقل على الشبكة لعداد العميل: كل kWh منتج بيدفع بدل نقل (جدول 1) وبيضيع منه فاقد الخط، والباقي بيتقاص مع الاستهلاك كل شهر وفترة تعرفة، والفائض بسعر الشراء.', <code dir="ltr">exp = pv × (1 − loss), imp = load, netted per month and period; value = price × used + bb × surplus − wheel × prod</code>, 'م4'],
   sellAll: ['تصدير الكل', 'كل الإنتاج بينباع وكل الاستهلاك بينشرى، فالقيمة = الإنتاج × سعر البيع، وما في رسم خدمة شبكة (م9/أ).', <code dir="ltr">value = sell × prod</code>, 'م7'],
 };
 function Size({ ctl, R }) {

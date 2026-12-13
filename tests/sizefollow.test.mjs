@@ -38,6 +38,9 @@ test('size optimizer: each scheme valued its own way', () => {
   const z = O2.sizeOpt(pv1, load, Object.assign({ mode: 'zero' }, o)), n = O2.sizeOpt(pv1, load, Object.assign({ mode: 'netOn' }, o)), w = O2.sizeOpt(pv1, load, Object.assign({ mode: 'netOff' }, o)), s = O2.sizeOpt(pv1, load, Object.assign({ mode: 'sellAll' }, o));
   const at = (R, P) => R.rows.find(r => r.P === P); assert.ok(at(n, 20).val >= at(z, 20).val, 'net metering is never worth less than zero export'); assert.ok(at(w, 20).val < at(n, 20).val, 'wheeling pays charges and loss');
   assert.equal(at(s, 20).fee, 0); assert.ok(at(n, 20).fee > 0); assert.ok(n.best.P >= z.best.P, 'net metering takes a bigger size than zero export'); assert.ok(at(z, 40).curt > 0);
+  const per = Array.from({ length: H }, (_, h) => { const x = h % 24; return x >= 5 && x < 17 ? 1 : x >= 17 && x < 23 ? 2 : 3; }), mon = Array.from({ length: H }, (_, h) => Math.min(11, Math.floor(h / 730))), night = Array.from({ length: H }, (_, h) => (h % 24) === 20 ? 48 : 0);
+  const nt = O2.sizeOpt(pv1, night, Object.assign({ mode: 'netOn', per, mon }, o)), r = nt.rows.find(x => x.P === 20); assert.ok(r.used < 0.2 * nt.Eload && r.sur > r.used, 'noon PV against an 8 pm load: no offset, surplus at buy-back (as the bill)');
+  const wo = O2.sizeOpt(pv1, load, Object.assign({ mode: 'netOff', per, mon }, o, { bb: 0, price: 0 })), rw = wo.rows.find(x => x.P === 20); assert.ok(Math.abs(rw.val + rw.prod * o.wheel) <= 1, 'wheeling charged on every PV kWh');
   const old = O2.zeroExport(pv1, load, o), nz = O2.sizeOpt(pv1, load, Object.assign({ mode: 'zero', fee: 0 }, o, { fee: 0 })); assert.equal(old.best.P, nz.best.P, 'zero export without a fee = the old result'); });
 
 test('home on net metering: the size card stays under the scheme cap and applies without changing the scheme', async () => {
