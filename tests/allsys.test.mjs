@@ -16,3 +16,12 @@ test('every cable and protection says its phases / poles, on the tables, the SLD
     const t = c.elecTables(); assert.ok((t.match(/class="phz"/g) || []).length >= E.cab.length + E.prot.length); assert.ok(c.sldSmall().includes(E.cab.find(x => x.id === 'ac').phS)); } });
 test('plant: LV / MV / DC phases on the SLD', () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
   const h = c.sldFull(); assert.match(h, /DC \+\/-/); assert.match(h, /3~ L1 L2 L3 PE/); assert.match(h, /VCB 3P/); assert.match(c.lastE.cab.find(x => x.id === 'mv_feeder_1').ph, /3 كوابل مفردة/); });
+test('detailed SLD: every string with its length to the end, every block of a plant, all system types', async () => { const PS = await import('../lib/engine/plantsld.js');
+  const c = roof('grid'), Ms = c.sheetModels(); assert.equal(Ms.length, 1); const M = Ms[0](); assert.equal(M.strs.length, Math.min(c.lastE.routes.length, 9), 'every string of the design (9 × 1 inverter)'); M.strs.forEach(s => assert.ok(s.L > 0 && /^S\d+$/.test(s.id) && s.port));
+  const r = PS.sheetOut(M); assert.ok(r.svg.includes('S9 ') || r.svg.includes('>S9')); assert.match(r.svg, /m · H1Z2Z2-K/); assert.match(c.sldFull(), /data-sheetdxf/);
+  for (const topo of ['string', 'central']) { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), p = new Controller(); p.emit = () => {}; p.toast = () => {}; Object.assign(p.f, d.fields); p.f.uTopo = topo; p.lastC = p.sysCheck(); p.elecUpd(p.lastC);
+    const T = p.utilPlan(), Bs = p.sheetModels().map(f => f()); assert.equal(Bs.length, T.nB); assert.equal(Bs.reduce((a, B) => a + B.strs.length, 0), T.net.cables.filter(x => x.k === 'str').length, 'every string of the plant is on a sheet');
+    Bs.forEach((B, b) => assert.ok(B.tail.some(t => /feeder MV\d/.test(t.title)), 'block ' + (b + 1) + ' reaches its MV feeder'));
+    if (topo === 'central') assert.ok(Object.values(Bs[0].hosts).every(h => h.inv && h.out.L > 0), 'combiner → inverter cable with its length');
+    else assert.ok(Object.values(Bs[0].hosts).every(h => h.out.L > 0 && /3~ L1 L2 L3 PE/.test(h.out.lab)), 'inverter → LV board cable with its length');
+    const dx = PS.sheetsDXF(Bs.slice(0, 2)); assert.ok(dx.endsWith('0\nEOF') && (dx.match(/\nTEXT\n/g) || []).length > Bs[0].strs.length * 2); } });
