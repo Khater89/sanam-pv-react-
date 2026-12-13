@@ -25,3 +25,5 @@ test('detailed SLD: every string with its length to the end, every block of a pl
     if (topo === 'central') assert.ok(Object.values(Bs[0].hosts).every(h => h.inv && h.out.L > 0), 'combiner → inverter cable with its length');
     else assert.ok(Object.values(Bs[0].hosts).every(h => h.out.L > 0 && /3~ L1 L2 L3 PE/.test(h.out.lab)), 'inverter → LV board cable with its length');
     const dx = PS.sheetsDXF(Bs.slice(0, 2)); assert.ok(dx.endsWith('0\nEOF') && (dx.match(/\nTEXT\n/g) || []).length > Bs[0].strs.length * 2); } });
+test('svgToDXF keeps a group scale (small string labels on big plans)', () => { const d = svgToDXF('<svg viewBox="0 0 100 100"><g transform="translate(10,20) scale(0.5)"><rect x="4" y="4" width="10" height="6"/><text x="2" y="2" font-size="10">S1</text></g></svg>');
+  assert.match(d, /\nLINE\n[\s\S]*?\n10\n12\n20\n78\n30\n0\n11\n17\n21\n78\n/); assert.match(d, /\n40\n4\n1\nS1\n/); });
