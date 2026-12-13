@@ -1,0 +1,18 @@
+// What was built for the plant also holds for every other system: DXF of the SLD, string marks, execution plan with places, cables from the real calc
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+const { default: Controller } = await import('../lib/controller.js'); const { svgToDXF } = await import('../lib/engine/plantsld.js'); const { buildPlan } = await import('../lib/engine/xplan.js'); const RF = await import('../lib/engine/roof.js');
+const roof = (stype, extra) => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields);
+  const R = c.roof(); R.pts = [[0, 0], [40, 0], [40, 25], [0, 25]]; R.lay.loadPos = null; R.lay.roomPos = null; R.hb = 6; c.f.roof = JSON.stringify(R); c.f.mount = 'roof'; c.f.uMode = '0'; c.f.nInv = '1'; c.f.nstr = '9'; c.f.ns = '15'; c.f.stype = stype; Object.assign(c.f, extra || {}); c.lastC = c.sysCheck(); c.elecUpd(c.lastC); return c; };
+for (const st of ['grid', 'hybrid', 'offgrid']) test(st + ': SLD has a DXF, plan names every string, execution plan points to the drawing', () => { const c = roof(st, st === 'grid' ? {} : { bN: '4', bK: '5' });
+  const h = c.sldFull(); assert.match(h, /data:application\/dxf;base64,/); const d = svgToDXF(c.sldSmall()); assert.ok((d.match(/\nLINE\n/g) || []).length > 20 && (d.match(/\nTEXT\n/g) || []).length > 10); assert.ok(d.endsWith('0\nEOF'));
+  const dc = c.lastE.cab.find(x => x.id === 'dc'); assert.ok(h.includes(dc.spec.split('،')[0].replace(' (+ و −)', '').replace(/&/g, '&amp;')), 'the SLD shows the cable from the calculation');
+  const Y = c.roofLayout(c.roof()), p = RF.planSVG(c.roof(), Y, { strings: c.strOpt() }); assert.equal((p.match(/fill="#dc2626" stroke="#fff"/g) || []).length, 9);
+  const X = buildPlan(c); assert.ok(X.parts[1].steps.some(s => s.loc && /S1|الانفيرتر/.test(s.loc.t)), 'string / inverter steps have a place on the drawing'); });
+test('svgToDXF: translate groups, paths and text', () => { const d = svgToDXF('<svg viewBox="0 0 100 50"><g transform="translate(10,5)"><line x1="0" y1="0" x2="10" y2="0" stroke="#f59e0b"/><path d="M0 0 L5 5 H8 V9 Z"/><text x="1" y="2" text-anchor="middle">Hi</text></g></svg>');
+  assert.equal((d.match(/\nLINE\n/g) || []).length, 5); assert.match(d, /\n10\n10\n20\n45\n/); assert.match(d, /\n8\nDC\n/); assert.match(d, /\n1\nHi\n/); });
+test('every cable and protection says its phases / poles, on the tables, the SLD and the cards (1 phase and 3 phase)', async () => { const { elCards } = await import('../lib/engine/elcards.js');
+  for (const [ph, want] of [['1ph', /1~ L N PE/], ['3ph', /3~ L1 L2 L3 N PE/]]) { const c = roof('grid', { sPh: ph, iPh: ph }); const E = c.lastE; if ((c.subPh() === '3ph') !== (ph === '3ph')) continue;
+    E.cab.forEach(x => assert.ok(x.ph && x.phS, x.id)); E.prot.forEach(x => assert.ok(x.ph && x.phS, x.k)); assert.match(E.cab.find(x => x.id === 'ac').phS, want); assert.equal(E.cab.find(x => x.id === 'dc').phS, 'DC +/−');
+    const t = c.elecTables(); assert.ok((t.match(/class="phz"/g) || []).length >= E.cab.length + E.prot.length); assert.ok(c.sldSmall().includes(E.cab.find(x => x.id === 'ac').phS)); } });
+test('plant: LV / MV / DC phases on the SLD', () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
+  const h = c.sldFull(); assert.match(h, /DC \+\/-/); assert.match(h, /3~ L1 L2 L3 PE/); assert.match(h, /VCB 3P/); assert.match(c.lastE.cab.find(x => x.id === 'mv_feeder_1').ph, /3 كوابل مفردة/); });
