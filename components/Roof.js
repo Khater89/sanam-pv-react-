@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
 import * as EL from '@/lib/engine/elec';
+import J from '@/lib/engine/jo-rules';
 import * as DR from '@/lib/engine/derate';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
@@ -163,7 +164,9 @@ export default function Roof({ ctl, part }) {
     n.trees.forEach(t => { const q = r([t.x, t.y]); t.x = q[0]; t.y = q[1]; }); if (n.lay.invPos) n.lay.invPos = r(n.lay.invPos); if (n.lay.loadPos) n.lay.loadPos = r(n.lay.loadPos); if (n.lay.roomPos) n.lay.roomPos = r(n.lay.roomPos); if (n.lay.dbPos) n.lay.dbPos = r(n.lay.dbPos); });
   const sys3 = useRef(null);
   const onShift = (ph, dx, dy) => { if (ph === 'start') { sys3.current = { R0: JSON.parse(JSON.stringify(R)), s0: ((R.lay && R.lay.shift) || [0, 0]).slice() }; return; } const d = sys3.current; if (!d) return;
-    const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.s0[0] + dx) / st) * st, Math.round((d.s0[1] + dy) / st) * st].map(x => Math.round(x * 100) / 100); delete n.lay.nUse; ctl.roofSet(n); setShd(null); if (ph === 'end') sys3.current = null; };
+    if (Math.hypot(+dx || 0, +dy || 0) < 0.3) { if (ph === 'end') { if (d.moved) { ctl.roofSet(d.R0); setShd(null); } sys3.current = null; } return; } // a click or a hand tremor (< 30 cm) never moves the array
+    const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.s0[0] + dx) / st) * st, Math.round((d.s0[1] + dy) / st) * st].map(x => Math.round(x * 100) / 100); delete n.lay.nUse; d.moved = true; ctl.roofSet(n); setShd(null);
+    if (ph === 'end') { sys3.current = null; setTool3('select'); setVmsg('✥ المنظومة انزاحت (' + fmt(n.lay.shift[0], 1) + ' m شرق، ' + fmt(n.lay.shift[1], 1) + ' m شمال). الأداة رجعت للاختيار عشان تدوير الكاميرا ما يحرّكها بالغلط.'); } };
   const onDrawN = pts => { commit(n => { n.bld.push(nbrOf(n, pts.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]))); fixH(n); setSel(['bld', n.bld.length - 1]); }); setVmsg('🏙 انضاف مبنى مجاور بارتفاع طابقين (6.4 m من الأرض). عدّل طوابقه أو ارتفاعه من لوحة الجسم.'); };
   const onModule = k => commit(n => { const off = new Set(n.lay.off || []); if (off.has(k)) off.delete(k); else off.add(k); n.lay.off = [...off]; });
   const addPicked = () => { const rows = Object.entries(pick || {}).filter(([, x]) => x.on && +x.q > 0); if (!rows.length) return;
@@ -207,7 +210,7 @@ export default function Roof({ ctl, part }) {
   const hdPos = b => { const r = b.rect, a = (+r.rot || 0) * Math.PI / 180, xd = [Math.cos(a), -Math.sin(a)], yd = [Math.sin(a), Math.cos(a)], k = 14 / v.s;
     return { rot: [r.cx + yd[0] * (r.l / 2 + 2 * k), r.cy + yd[1] * (r.l / 2 + 2 * k)], size: [r.cx + xd[0] * (r.w / 2 + k) - yd[0] * (r.l / 2 + k), r.cy + xd[1] * (r.w / 2 + k) - yd[1] * (r.l / 2 + k)], top: [r.cx + yd[0] * r.l / 2, r.cy + yd[1] * r.l / 2] }; };
   const handleAt = p => { if (mode !== 'move' || !SB0) return null; const H = hdPos(SB0); for (const k of ['rot', 'size']) if (Math.hypot(H[k][0] - p[0], H[k][1] - p[1]) * v.s < 11) return k; return null; };
-  const down = e => { if (e.button === 2) return; e.currentTarget.setPointerCapture(e.pointerId); const p = toW(e); const hd = handleAt(p); if (hd) { drag.current = { x: e.clientX, y: e.clientY, moved: false, hd, i: sel[1] }; return; } const vt = mode === 'move' ? nearVert(p, 12) : null, ob = mode === 'move' && !vt ? objAt(p) : null; const tb = (mode === 'sys' && Yv && Yv.n) || (mode === 'move' && !vt && !ob && onMods(p)) ? ((R.lay && R.lay.shift) || [0, 0]).slice() : null; // grab the whole array as one block
+  const down = e => { if (e.button === 2) return; e.currentTarget.setPointerCapture(e.pointerId); const p = toW(e); const hd = handleAt(p); if (hd) { drag.current = { x: e.clientX, y: e.clientY, moved: false, hd, i: sel[1] }; return; } const vt = mode === 'move' ? nearVert(p, 12) : null, ob = mode === 'move' && !vt ? objAt(p) : null; const tb = mode === 'sys' && Yv && Yv.n && onMods(p) ? ((R.lay && R.lay.shift) || [0, 0]).slice() : null; // grab the whole array as one block: only with ✥ and only on the modules, so dragging to pan or move an object never shifts the array by itself
     const G2 = ctl.lastE && ctl.lastE.geo, elG = G2 && (mode === 'pan' || mode === 'eroom' || mode === 'load') ? (() => { const dL = Math.hypot(p[0] - G2.loads[0], p[1] - G2.loads[1]) * v.s, dR = Math.hypot(p[0] - G2.room.c[0], p[1] - G2.room.c[1]) * v.s, inR = RF.inside(G2.room.corners, p[0], p[1]) || dR < 26; return inR && dR <= dL ? 'roomPos' : dL < 24 ? 'loadPos' : inR ? 'roomPos' : null; })() : null; // grab the room or the loads board and slide it
     if (elG) { drag.current = { x: e.clientX, y: e.clientY, cx: v.cx, cy: v.cy, moved: false, elG, p0: p, c0: (elG === 'loadPos' ? G2.loads : G2.room.c).slice() }; return; }
     drag.current = { x: e.clientX, y: e.clientY, cx: v.cx, cy: v.cy, moved: false, vert: vt, obj: ob, p0: p, R0: ob || tb ? JSON.parse(JSON.stringify(R)) : null, box: (mode === 'bld' || mode === 'nbr') && !draft.length, tb, n0: Yv ? Yv.n : 0 }; };
@@ -219,11 +222,12 @@ export default function Roof({ ctl, part }) {
     if (d.box) { setBrect(rectFrom(d.p0, p)); return; }
     if (d.elG) { const R1 = ctl.roof() || R, n = JSON.parse(JSON.stringify(R1)), q = [d.c0[0] + p[0] - d.p0[0], d.c0[1] + p[1] - d.p0[1]].map(x => Math.round(x * 4) / 4); n.lay[d.elG] = q; ctl.roofSet(n); return; }
     if (d.obj) { const n = JSON.parse(JSON.stringify(d.R0)); shift(n, d.obj[0], d.obj[1], p[0] - d.p0[0], p[1] - d.p0[1]); if (d.obj[0] === 'bld') snapEdge(n.bld[d.obj[1]], n.pts); ctl.roofSet(n); setShd(null); return; }
-    if (d.tb) { const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.tb[0] + p[0] - d.p0[0]) / st) * st, Math.round((d.tb[1] + p[1] - d.p0[1]) / st) * st].map(x => Math.round(x * 100) / 100); // the whole array moves rigidly
+    if (d.tb) { if (Math.hypot(p[0] - d.p0[0], p[1] - d.p0[1]) < 0.3) return; const n = JSON.parse(JSON.stringify(d.R0)), st = 0.1; n.lay.shift = [Math.round((d.tb[0] + p[0] - d.p0[0]) / st) * st, Math.round((d.tb[1] + p[1] - d.p0[1]) / st) * st].map(x => Math.round(x * 100) / 100); // the whole array moves rigidly
       delete n.lay.nUse; ctl.roofSet(n); setShd(null); return; }
     if (d.vert) { const V = d.vert; commit(n => { if (V.kind === 'roof') n.pts[V.j] = p; else if (V.kind === 'bld') n.bld[V.i].pts[V.j] = p; else { n.trees[V.i].x = p[0]; n.trees[V.i].y = p[1]; } }); return; }
     const r = svg.current.getBoundingClientRect(), k = Wpx / r.width; setV(o => ({ ...o, cx: d.cx - dx * k / o.s, cy: d.cy + dy * k / o.s })); };
   const up = e => { const d = drag.current; drag.current = null; if (d && d.hd) return; if (d && d.obj) setSel(d.obj);
+    if (d && d.tb) { const s2 = ((ctl.roof() || R).lay || {}).shift || [0, 0]; if (d.moved && (Math.abs((+s2[0] || 0) - (+d.tb[0] || 0)) > 0.01 || Math.abs((+s2[1] || 0) - (+d.tb[1] || 0)) > 0.01)) { setMode('pan'); setVmsg('✥ المنظومة انزاحت (' + fmt(+s2[0] || 0, 1) + ' m شرق، ' + fmt(+s2[1] || 0, 1) + ' m شمال). الأداة رجعت ✋ تحريك عشان ما تنزاح بالغلط. «↺ رجّع المنظومة لمكانها» بترجّعها.'); } return; }
     if (d && d.elG) { if (d.moved) setVmsg(d.elG === 'roomPos' ? '⚡ غرفة الكهرباء انحطت بالمكان اللي سحبتها عليه، والكوابل انحسبت من جديد. «↺ غرفة الكهرباء تلقائي» (كليك يمين) بترجّعها لأرخص مكان.' : '📍 الأحمال انحطت هون، والغرفة والكوابل انحسبوا من جديد.'); else if (mode === 'pan') setSel(null); if (d.moved || mode === 'pan') return; }
     if (d && d.box && d.moved && mode === 'nbr') { const r = rectFrom(d.p0, toW(e)); setBrect(null); if (r.w < 0.5 || r.l < 0.5) return;
       commit(n => { n.bld.push(nbrOf(n, rectPts(r), r)); fixH(n); setSel(['bld', n.bld.length - 1]); });
@@ -588,7 +592,9 @@ export default function Roof({ ctl, part }) {
       {rcMsg && <div className={rcMsg[0] === '✓' ? 'info' : 'warn'}>{rcMsg}</div>}
       {ctl.out.syncMsg && <div className={/⚠/.test(ctl.out.syncMsg) ? 'warn' : 'info'}>🔗 {ctl.out.syncMsg}</div>}
       {Yv.single && !Yv.split && <div className="mute">🏗 هيكل واحد مرفوع فوق السطح: {Yv.nr} لوح فوق بعض × {Yv.tables[0].cols} عمود ({fmt(Yv.tables[0].len, 1)} × {fmt(Yv.D, 1)} m). الهيكل بيتخطى بس الأماكن اللي فيها جسم أعلى منه أو منور.</div>}
-      {Yv.gridCapN > 0 && <div className="info">⚡ نظام مربوط على الشبكة: الألواح وقفت عند الحد المسموح من الهيئة لهالاشتراك ({Yv.gridCapN} لوح، {ctl.subPh() === '1ph' ? 'سنغل فيز' : '3 فاز'}). السطح بيساع أكثر، بس الزيادة ممنوعة.</div>}
+      {Yv.gridCapN > 0 && (() => { const g = ctl.mod().Pmax ? ctl.gridCap(ctl.mod().Pmax) : null, mA = (J.MECH[ctl.f.mech] || {}).ar || '';
+        if (g && g.by === 'inverter') return <div className="info">⚡ الألواح وقفت عند {Yv.gridCapN} لوح بسبب <b>الانفيرترات المختارة</b> مش السطح: قدرتها {fmt(g.ac, 2)} kW AC، والألواح بتوصل لحد {g.dc} × قدرة الانفيرتر. آلية الربط «{mA}» بتسمح لحد <b>{fmt(g.kw, 2)} kW AC</b>، فإذا اخترت انفيرترات مجموعها أقرب لهالرقم (بدون ما تتجاوزه) بتقدر تحط ألواح أكثر.</div>;
+        return <div className="info">⚡ نظام مربوط على الشبكة: الألواح وقفت عند الحد المسموح من الهيئة ({Yv.gridCapN} لوح، {ctl.subPh() === '1ph' ? 'سنغل فيز' : '3 فاز'}{g && g.by !== 'amp' ? '، آلية «' + mA + '» بتسمح بـ ' + fmt(g.kw, 2) + ' kW AC' : ''}). السطح بيساع أكثر، بس الزيادة ممنوعة.</div>; })()}
       {L.fill === 'count' && +L.nReq > +L.nMan && +L.nReq - (L.off || []).length > Yv.n ? <div className="warn">بهالاتجاه/الوضع السطح بيساع {Yv.n} لوح بس من {+L.nReq - (L.off || []).length}، فالتصميم نزل مؤقتاً. رجّع التدوير (أو مكان الجسم) وبيرجع العدد لحاله، أو اضغط +/− لتثبّت عدد جديد.</div>
         : L.fill === 'count' && +L.nMan - (L.off || []).length > Yv.n && <div className="warn">بهالارتفاع ({fmt(+L.h1 || 0, 2)} m) السطح بيساع {Yv.n} لوح بس من {+L.nMan - (L.off || []).length}: في أجسام أعلى من الهيكل. ارفعه، أو اضغط "⬆ ارفع وكبّر فوق الأجسام".</div>}
       {Yv.cap > 0 && <div className="warn">السطح ما بيساع أكثر من {Yv.cap} لوح على هيكل واحد بهالارتفاع. ارفع الهيكل ليمرّ فوق الأجسام، أو احذف عوائق.</div>}
@@ -654,7 +660,7 @@ export default function Roof({ ctl, part }) {
       {L.shift && (+L.shift[0] || +L.shift[1]) ? it('↺ رجّع المنظومة لمكانها', () => commit(n => { delete n.lay.shift; delete n.lay.nUse; })) : null}
       {it('🗑➕ احذف/أضف ألواح بالنقر', () => { setView3(true); setTool3('delmod'); })}
       {(L.off || []).length > 0 && it('↩ استرجع المحذوفة (' + (L.off || []).length + ')', () => commit(n => { n.lay.off = []; }))}
-      {it('⬛ املأ السطح كامل', () => commit(n => { n.lay.fill = 'max'; delete n.lay.nMan; delete n.lay.nReq; }))}
+      {it('⬛ املأ السطح كامل', () => commit(n => { n.lay.fill = 'max'; delete n.lay.nMan; delete n.lay.nReq; delete n.lay.shift; delete n.lay.nUse; }))}
       {it('🔲 افتح إعدادات الألواح والهيكل', () => setSecS('mods'))}</>;
     else body = <>
       <div className="rf-cmh">{cm.k === 'roof' ? '🏠 السطح · ' + fmt(Math.abs(RF.area(R.pts)), 1) + ' m²' : '➕ هون'}</div>
