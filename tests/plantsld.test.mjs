@@ -11,7 +11,7 @@ for (const topo of ['string', 'central']) test('plant (' + topo + '): string cab
   assert.ok(c.diagram(c.lastC).includes('psldw'), 'system tab diagram is the plant SLD'); });
 test('plant SLD: every feeder and station, protco settings, valid DXF', () => { const c = load(), T = c.utilPlan(), r = plantSLD(T, { m: c.mod(), ns: c.num('ns'), kWp: c.lastC.kWp });
   const mv = T.cables.filter(x => /^mv_feeder/.test(x.id)); mv.forEach((x, i) => assert.ok(r.svg.includes('F' + (i + 1) + ' VCB'))); const nST = (r.svg.match(/>ST\d+</g) || []).length; assert.equal(nST, T.nB);
-  const tr = T.prot.devs.find(d => d.id === 'TR'); assert.ok(r.svg.includes('I&gt; ' + Math.round(tr.Is) + ' A')); assert.ok(r.svg.includes('ACB ' + T.prot.devs.find(d => d.id === 'ACB').In.toLocaleString('en-US')));
+  const tr = T.prot.devs.find(d => d.id === 'TR'); assert.ok(r.svg.includes('I&gt; ' + Math.round(tr.Is) + ' A')); assert.ok(/ACB [34]P [\d,]+/.test(r.svg) && r.svg.includes(T.prot.devs.find(d => d.id === 'ACB').In.toLocaleString('en-US')));
   const d = r.dxf(); assert.ok(d.startsWith('0\nSECTION\n2\nENTITIES')); assert.ok(d.endsWith('0\nEOF')); assert.ok((d.match(/\nLINE\n/g) || []).length > 100); assert.ok(!/[^\x00-\x7e]/.test(d), 'DXF is ASCII (unicode escaped)'); });
 test('rooftop keeps its own cable sizing', () => { const c = load(), R = c.roof(); R.pts = [[0, 0], [40, 0], [40, 25], [0, 25]]; R.lay.loadPos = null; R.lay.roomPos = null; R.hb = 6; c.f.roof = JSON.stringify(R); c.f.mount = 'roof'; c.f.uMode = '0'; c.f.nInv = '1'; c.f.nstr = '9'; c.f.ns = '15'; c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
   assert.ok(!c.lastE.util && !c.lastE.plant); assert.ok(!c.sldFull().includes('psldw')); });
