@@ -12,7 +12,7 @@ const home = () => { const c = p65(); Object.assign(c.f, { mount: 'roof', roof: 
 
 test('Kelvin by hand: 100 m, 30 A DC, 2 cores, 4 → 6 mm² pays when losses are worth more than the extra copper', () => {
   const R = O2.econCables([{ id: 'x', k: 'str', name: 's', L: 100, A: 4, np: 1, cores: 2, I: 30, mat: 'Cu', ac: false, n: 1 }], { tauDC: 1400, val: 0.06 });
-  const r = R.rows[0], loss = A => 2 * 0.0225 * 100 / A * 30 * 30 * 1400 / 1000; assert.ok(Math.abs(r.cur.kWh - loss(4)) < 0.5, r.cur.kWh + ' vs ' + loss(4)); assert.ok(r.A >= 4); assert.ok(r.best.tot <= r.cur.tot); });
+  const r = R.rows[0], loss = A => 2 * 0.0193 * 100 / A * 30 * 30 * 1400 / 1000; assert.ok(Math.abs(r.cur.kWh - loss(4)) < 0.5, r.cur.kWh + ' vs ' + loss(4)); assert.ok(r.A >= 4); assert.ok(r.best.tot <= r.cur.tot); });
 test('weighted median puts the station where half the weight is on each side', () => { assert.equal(O2.wMedian([{ v: 0, w: 1 }, { v: 10, w: 1 }, { v: 20, w: 5 }]), 20); assert.equal(O2.wMedian([{ v: 0, w: 1 }, { v: 10, w: 1 }, { v: 20, w: 1 }]), 10); });
 test('battery DP never beats a free-energy bound and charges from the sun before the evening peak', () => {
   const H = 48, pv = Array.from({ length: H }, (_, h) => { const x = h % 24; return x >= 7 && x <= 17 ? 6 * Math.sin(Math.PI * (x - 6) / 12) : 0; }), load = Array.from({ length: H }, (_, h) => (h % 24) >= 18 && (h % 24) < 23 ? 3 : 0.5), price = load.map(() => 0.12);

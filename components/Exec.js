@@ -9,6 +9,7 @@ import { PumpSketch } from './Pages';
 import InstallClips from './InstallClips';
 import ExecPlan from './ExecPlan';
 import Puzzle from './Puzzle';
+const Wiring3D = dynamic(() => import('./Wiring3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل رسمة التوصيلات…</div> });
 const Sample3D = dynamic(() => import('./Sample3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 440, display: 'grid', placeItems: 'center' }}>جاري تحميل الرسمة الثلاثية…</div> });
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
@@ -80,6 +81,7 @@ export default function ExecPage({ ctl }) {
       </div>
       {X.sections.map((s, i) => <section key={s.id} id={'x-' + s.id} className="x-sec">
         <h2>{i + 1}. {s.t}</h2>
+        {s.react === 'wir3d' && X.wir3d ? <><h3>رسمة التوصيلات ثلاثية الأبعاد</h3><Safe3D><Wiring3D spec={X.wir3d} /></Safe3D></> : null}
         {s.react === 'smp3d' && X.smp3d ? <><h3>الرسمة التوضيحية ثلاثية الأبعاد (المثال نفسه)</h3><Safe3D><Sample3D spec={X.smp3d} /></Safe3D></> : null}
         <div dangerouslySetInnerHTML={{ __html: s.html }} />
         {s.react === 'pump' && <><h3>2.7 رسمة البير والمضخة</h3><div className="x-dwg"><PumpSketch r={X.PP} well={+ctl.f.pWell || 0} /></div></>}
