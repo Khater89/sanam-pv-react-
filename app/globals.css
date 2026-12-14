@@ -399,3 +399,7 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 .pz-pv{flex:none;touch-action:none;padding:4px;background:#f8fafc;border-radius:6px;min-width:30px;display:grid;place-items:center}.pz-tx{flex:1;font-size:13px}.pz-tx .mute{font-size:12px}.pz-noshape{font-size:11px;color:#64748b;padding:6px}
 .pz-ghost{position:fixed;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 10px rgba(0,0,0,.35));opacity:.9}
 .pz-how{margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px}
+
+.pz-cmd{gap:10px}.pz-day{font:700 18px system-ui;border-inline-start:6px solid;padding:6px 10px;background:#f8fafc;border-radius:8px}.pz-day .mute{font:500 12px system-ui}
+.pz-step{border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;background:#fff}.pz-step.now{border-color:#ea580c;box-shadow:0 0 0 3px rgba(234,88,12,.15)}.pz-step.ok2{opacity:.75}.pz-step ul{margin:4px 0;padding-inline-start:18px}
+@keyframes pzBlink{0%,100%{opacity:1}50%{opacity:.35}}.pz-next{animation:pzBlink 1s infinite}.pz-atom:hover{filter:brightness(1.15)}
