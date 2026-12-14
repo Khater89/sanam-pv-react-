@@ -3,6 +3,7 @@ import { elCards } from '@/lib/engine/elcards';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
+import * as FX from '@/lib/engine/fixing';
 import * as EL from '@/lib/engine/elec';
 import J from '@/lib/engine/jo-rules';
 import * as DR from '@/lib/engine/derate';
@@ -886,7 +887,7 @@ export function FullDesign({ ctl }) {
   const R = ctl.roof(), Y = R ? ctl.roofLayout(R) : null, L = R ? R.lay : null;
   if (!R || R.pts.length < 3) return <div className="card"><div className="warn">ارسم السطح بتبويب "الاتجاه" عشان يطلع التصميم الكلي.</div></div>;
   if (!ctl.lastC || !Y || !Y.n) return <div className="card"><div className="warn">صمّم النظام أول (تبويب الاستهلاك ثم النظام)، وبعدها الهيكل والرسومات بيطلعوا هون لحالهم.</div></div>;
-  const ST = RF.structure(Y, L), set = (k, x) => { const n = JSON.parse(JSON.stringify(R)); n.lay[k] = x; ctl.roofSet(n); };
+  const ST = RF.structure(Y, L), FXo = ctl.fixOf(R), gnd = ctl.f.mount === 'ground', set = (k, x) => { const n = JSON.parse(JSON.stringify(R)); n.lay[k] = x; ctl.roofSet(n); };
   const num = (lbl, val, on, step, w) => <label className="rf-f" style={w ? { width: w } : null}><span>{lbl}</span><input type="number" step={step || 'any'} value={val ?? ''} onChange={e => on(e.target.value === '' ? '' : +e.target.value)} /></label>;
   const c = ctl.lastC, E = ctl.lastE, fd = (id, lbl, step) => <label className="rf-f"><span>{lbl}</span><input type="number" step={step || 'any'} value={ctl.f[id] ?? ''} onChange={e => ctl.input(id, e.target.value)} /></label>;
   return <>
@@ -895,14 +896,20 @@ export function FullDesign({ ctl }) {
     </div>
     <div className="card"><h2>الرسمة الكاملة: الألواح والهيكل والكوابل على السطح</h2>
       <div className="noprint" style={{ margin: '4px 0' }}><button className="sm" onClick={e => { const w = e.currentTarget.parentNode.nextSibling; ctl.dxfDownload(w && w.innerHTML, 'PLAN'); }}>⬇ تنزيل الرسمة DXF (أوتوكاد)</button></div>
-      <div className="sldw" dangerouslySetInnerHTML={{ __html: RF.planSVG(R, Y, { structure: true, st: ST, ...ctl.planEl(), strings: ctl.strOpt(R), tabLab: ctl.utilOn && ctl.utilOn(R) ? (ctl.utilPlan() || {}).tabLab : null, routes: E && E.routes, inv: (E && E.invAt) || L.invPos || R.pts[0], drop: E && E.dropPos, cableTxt: E ? (E.nRuns + ' خط كابل · DC: ' + E.cab[0].spec.split('،')[0] + ' · AC: ' + E.cab.find(x => x.id === 'ac').spec.split('،')[0].replace(/ \(.*\)/, '') + ' × ' + fmt(E.cab.find(x => x.id === 'ac').L, 0) + ' m · الانفيرتر: ' + (E.mode === 'room' ? 'غرفة الكهرباء' : E.mode === 'roof' ? 'السطح' : 'مكانك')) : '' }) }} />
+      <div className="sldw" dangerouslySetInnerHTML={{ __html: RF.planSVG(R, Y, { structure: true, st: ST, fix: FXo, ...ctl.planEl(), strings: ctl.strOpt(R), tabLab: ctl.utilOn && ctl.utilOn(R) ? (ctl.utilPlan() || {}).tabLab : null, routes: E && E.routes, inv: (E && E.invAt) || L.invPos || R.pts[0], drop: E && E.dropPos, cableTxt: E ? (E.nRuns + ' خط كابل · DC: ' + E.cab[0].spec.split('،')[0] + ' · AC: ' + E.cab.find(x => x.id === 'ac').spec.split('،')[0].replace(/ \(.*\)/, '') + ' × ' + fmt(E.cab.find(x => x.id === 'ac').L, 0) + ' m · الانفيرتر: ' + (E.mode === 'room' ? 'غرفة الكهرباء' : E.mode === 'roof' ? 'السطح' : 'مكانك')) : '' }) }} />
       {E && !E.routes && <div className="mute">أطوال كوابل الـ DC من الحقل اليدوي. لتنحسب من الرسمة: امسح الطول اليدوي، وحط مكان الانفيرتر بتبويب الخسائر (🔌).</div>}
       <div className="mute">البرتقالي = الإطارات (مدادة مائلة + رجلين + دعامة)، والأصفر = المدادات الأفقية اللي بتنقط عليها الألواح (على ربع وثلاث أرباع طول اللوح).</div></div>
     <div className="card"><h2>الهيكل المعدني <small>Steel structure</small></h2>
       <div className="rf-row">{num('أقصى بُعد بين الإطارات m', L.span, x => set('span', x), 0.1)}{num('مكان الأرجل من طرف المدادة (نسبة)', L.legPos, x => set('legPos', x), 0.05)}{num('ارتفاع الحافة السفلى m', L.h1, x => set('h1', x), 0.05)}</div>
       <div className="rf-row">{[['pRaf', 'مقطع المدادة المائلة', 'kgRaf'], ['pLeg', 'مقطع الأرجل', 'kgLeg'], ['pRail', 'مقطع المدادات الأفقية', 'kgRail'], ['pBr', 'مقطع الدعامات', 'kgBr']].map(([k, l, kg]) => <span key={k} className="rf-prof">
         <label className="rf-f"><span>{l}</span><input value={L[k]} onChange={e => set(k, e.target.value)} /></label>{num('kg/m', L[kg], x => set(kg, x), 0.05, 70)}</span>)}</div>
-      <h4>مقطع جانبي</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.sectionSVG(Y, ST) }} />
+      <h4>🔩 طريقة تثبيت الهيكل <small>{FXo ? FXo.t : ''}</small></h4>
+      <div className="rf-row"><label className="rf-f"><span>طريقة التثبيت</span><select value={L.fix || 'auto'} onChange={e => set('fix', e.target.value)}><option value="auto">تلقائي ({gnd ? 'حسب التربة' : 'بلوكات اسمنتية على قواعد'})</option>{Object.entries(FX.FIX).filter(([, v]) => !!v.roof === !gnd).map(([k, v]) => <option key={k} value={k}>{v.t}</option>)}</select></label>
+        {gnd ? <label className="rf-f"><span>نوع الأرض بالموقع</span><select value={L.soil || 'soil'} onChange={e => set('soil', e.target.value)}>{Object.entries(FX.SOIL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label> : null}
+        {num('سرعة الريح التصميمية m/s', L.wind || '', x => set('wind', x), 1)}</div>
+      {FXo ? <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}><div className="sldw" dangerouslySetInnerHTML={{ __html: FX.fixDetailSVG(FXo, ST) }} />
+        <ul style={{ flex: 1, minWidth: 260 }}>{FXo.lines.map((x, i) => <li key={i}>{x}</li>)}<li className="mute">الريح {FXo.wind} m/s → ضغط {FXo.q} Pa على مساحة إطار {FXo.A} m²: رفع ≈ {FXo.up} kg، دفع ≈ {FXo.slide} kg، وزن الإطار مع ألواحه ≈ {FXo.dead} kg. أرقام أولية، والمهندس الإنشائي وفحص الموقع بيأكدوها.</li></ul></div> : null}
+      <h4>مقطع جانبي</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.sectionSVG(Y, ST, FXo) }} />
       <h4>واجهة أمامية</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.elevSVG(Y, ST) }} />
       <h4>جدول الكميات</h4><div dangerouslySetInnerHTML={{ __html: ctl.bomTable(ST) }} />
       <div className="mute">الأبعاد تقديرية للتصميم الأولي، والمقاطع لازم يتحقق منها مهندس إنشائي حسب أحمال الرياح.</div></div>

@@ -8,6 +8,7 @@ import { load3D, el3Of, sunAt, Safe3D } from './Roof';
 import { PumpSketch } from './Pages';
 import InstallClips from './InstallClips';
 import ExecPlan from './ExecPlan';
+import Puzzle from './Puzzle';
 const Sample3D = dynamic(() => import('./Sample3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 440, display: 'grid', placeItems: 'center' }}>جاري تحميل الرسمة الثلاثية…</div> });
 
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 460, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
@@ -63,6 +64,7 @@ export default function ExecPage({ ctl }) {
     </div>
     <Shots3D ctl={ctl} shots={shots} setShots={setShots} paused={recV} loc={loc} />
     {loc ? <div className="noprint" style={{ position: 'sticky', bottom: 8, zIndex: 20, display: 'flex', justifyContent: 'center' }}><button className="b pri" onClick={back}>↩ رجوع للبند بالتقرير ({loc.t})</button></div> : null}
+    <Puzzle key={'pz' + (ctl.f.puid || ctl.f.pname || 'x')} ctl={ctl} />
     <div onClick={onDoc}><ExecPlan key={ctl.f.puid || ctl.f.pname || 'x'} ctl={ctl} /></div>
     <InstallClips ctl={ctl} onRec={setRecV} />
     <div className="card exec-doc" id="exec-doc" onClick={onDoc}>

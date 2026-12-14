@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as RF from '@/lib/engine/roof';
+import * as FX from '@/lib/engine/fixing';
 import { glossFor } from '@/lib/engine/gloss';
 import { tabCard, cableCalc, pathOf } from '@/lib/engine/utility';
 import { presetOf } from '@/lib/engine/objects';
@@ -224,6 +225,13 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const steel = new THREE.MeshStandardMaterial({ color: '#b9c0c8', metalness: 0.85, roughness: 0.38 }), railM = new THREE.MeshStandardMaterial({ color: '#d5dae0', metalness: 0.85, roughness: 0.3 }); // hot-dip galvanised
       const big = Y.n > 400, bars = new Map(), mInst = [], dmy = new THREE.Object3D(); // big field: modules and steel as instanced meshes (thousands of separate meshes freeze the browser)
       const bar = (p1, p2, th, mat) => { const L = p1.distanceTo(p2); if (L < 0.01) return; if (big) { dmy.position.copy(p1).add(p2).multiplyScalar(0.5); dmy.scale.set(th, th, L); dmy.lookAt(p2); dmy.updateMatrix(); if (!bars.has(mat)) bars.set(mat, []); bars.get(mat).push(dmy.matrix.clone()); return; } const m = new THREE.Mesh(new THREE.BoxGeometry(th, th, L), mat); m.position.copy(p1).add(p2).multiplyScalar(0.5); m.lookAt(p2); m.castShadow = m.receiveShadow = true; root.add(m); };
+      /* 🔩 the foot of every leg shows how the structure is fixed (lib/engine/fixing.js): rooftop concrete base + cement blocks on it, a driven pile's collar in the ground, a cast footing */
+      const FXo = FX.fixing(Y, ST, R.lay || {}, hb < 0.1), concM = new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.95 }), blkM = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 1 }), pileM = new THREE.MeshStandardMaterial({ color: '#57534e', metalness: 0.5, roughness: 0.5 });
+      const foot = (u, v) => { if (!FXo) return; const k = FXo.k;
+        if (k === 'ballast') { const B = FXo.base; bar(W3(u, v, 0), W3(u, v, B.h), B.a, concM); for (let i = 0; i < Math.min(FXo.extra, 4); i++) { const dv = (i % 2 ? 1 : -1) * 0.14, z = B.h + 0.1 + Math.floor(i / 2) * 0.2; bar(W3(u - 0.2, v + dv, z), W3(u + 0.2, v + dv, z), 0.2, blkM); } }
+        else if (k === 'footing') bar(W3(u, v, -0.05), W3(u, v, 0.12), 0.4, concM);
+        else if (k === 'anchor') bar(W3(u, v, 0), W3(u, v, 0.012), 0.2, pileM);
+        else bar(W3(u, v, -0.02), W3(u, v, 0.1), 0.12, pileM); };
       // module texture: monocrystalline half-cut cells (dark, rounded corners, thin silver busbars), white gaps and the aluminium frame
       const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'), port = Y.mS >= Y.mU, K = 3; cv.width = (port ? 192 : 384) * K; cv.height = (port ? 384 : 192) * K; cx2.fillStyle = '#3a4456'; cx2.fillRect(0, 0, cv.width, cv.height);
       const nc = port ? 6 : 24, nr2 = port ? 24 : 6, fw = 7 * K, cw = (cv.width - 2 * fw) / nc, ch = (cv.height - 2 * fw) / nr2;
@@ -252,7 +260,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         const legsIn = sg => { let q = Ls0.filter(sd => sd >= sg[0] - 0.05 && sd <= sg[1] + 0.05); if (q.length < 2) { const len = sg[1] - sg[0], ee = Math.min(e, len * 0.2); q = len > 1.2 ? [sg[0] + ee, sg[1] - ee] : [sg[0] + len / 2]; } return q; };
         for (let k = 0; k < T.nf; k++) { const u = t.u0 + ST.ov + k * T.sp; if (u > t.u1 + 0.01) break; const sg = segAt(u); if (!sg) continue;
           bar(P3(t, u, sg[0] - 0.03, -0.05), P3(t, u, sg[1] + 0.02, -0.05), 0.06, steel); // rafter
-          const Ls = legsIn(sg); Ls.forEach(sd => bar(W3(u, t.vF - sd * cb, 0), P3(t, u, sd, -0.05), 0.06, steel)); // columns → rafter → purlins → modules
+          const Ls = legsIn(sg); Ls.forEach(sd => { bar(W3(u, t.vF - sd * cb, 0), P3(t, u, sd, -0.05), 0.06, steel); foot(u, t.vF - sd * cb); }); // columns → rafter → purlins → modules
           for (let q = 0; q + 1 < Ls.length; q++) bar(W3(u, t.vF - Ls[q] * cb, 0.1), W3(u, t.vF - Ls[q + 1] * cb, (Y.h1 + Ls[q + 1] * sb) * 0.8), 0.035, steel); // diagonal in the frame
           if ((T.xb || []).indexOf(k) >= 0 && segAt(u + T.sp)) [Ls[0], Ls[Ls.length - 1]].forEach(sd => { const zt = (Y.h1 + sd * sb) * 0.85, v = t.vF - sd * cb; // X-brace to the next frame
             bar(W3(u, v, 0.1), W3(u + T.sp, v, zt), 0.03, steel); bar(W3(u + T.sp, v, 0.1), W3(u, v, zt), 0.03, steel); }); }
