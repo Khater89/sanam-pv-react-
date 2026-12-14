@@ -171,11 +171,11 @@ function PuzzleIn({ ctl, X }) {
 const hhmm = f => { const m = Math.round((7 + f * 8) * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   const [d0, setD] = useState(null), [frac, setFrac] = useState(0), [play, setPlay] = useState(false), [blk, setBlk] = useState(null), [focus, setFocus] = useState(null), [fit, setFit] = useState(0);
-  const d = d0 == null ? Math.max(0, curDay) : d0, R = useMemo(() => ctl.roof(), [ctl.f.roof]), roof = ctl.f.mount !== 'ground' && (+R.hb || 0) > 0.1, z0 = roof ? +R.hb : 0; // eslint-disable-line
+  const d = d0 != null ? d0 : st.day3 != null && st.day3 >= curDay ? Math.min(X.days - 1, st.day3) : Math.max(0, curDay), R = useMemo(() => ctl.roof(), [ctl.f.roof]), roof = ctl.f.mount !== 'ground' && (+R.hb || 0) > 0.1, z0 = roof ? +R.hb : 0; // eslint-disable-line
   const nA = useMemo(() => { const m = {}; return p => m[p.id] != null ? m[p.id] : (m[p.id] = atomsOf(p, X).length); }, [X]);
   useEffect(() => { if (!play) return; const t = setInterval(() => setFrac(f => { if (f >= 1) { setPlay(false); return 1; } return Math.min(1, f + 0.0125); }), 150); return () => clearInterval(t); }, [play]);
   const todayAll = PC.filter(p => p.day <= d && p.dEnd >= d), open = todayAll.filter(p => !isD(p.id)), prog = useMemo(() => dayProgress(open, d, frac, nA), [open.map(p => p.id).join(), d, frac]); // eslint-disable-line
-  const b = !X.plant ? null : blk != null ? blk : (() => { const q = todayAll.find(p => p.b != null && p.b >= 0); return q ? q.b : X.blocks[0]; })();
+  const b = !X.plant ? null : blk != null ? blk : (() => { const q = todayAll.find(p => p.b != null && p.b >= 0); return q ? q.b : todayAll.some(p => p.b === -1) ? 'all' : X.blocks[0]; })();
   const inB = p => !X.plant || b === 'all' || p.b === b, vis = PC.filter(inB), tabs = X.tabs.filter(x => !X.plant || b === 'all' || x.b === b);
   const view = useMemo(() => { const P = tabs.flatMap(x => x.poly).concat(vis.filter(p => p.eq || p.line).flatMap(p => (p.eq || []).map(e => e.p).concat(p.line || []))).concat(X.plant ? [] : X.site);
     return P.length ? P.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])], [1e9, 1e9, -1e9, -1e9]) : X.bb; }, [X, b]); // eslint-disable-line
@@ -188,8 +188,10 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   useEffect(() => { if (!X.plant) return; const k = Object.keys(now)[0]; if (k != null) setFocus({ p: now[k].p, i: now[k].i, t: Date.now() }); }, [d, b]); // eslint-disable-line
   const finish = () => { const o = JSON.parse(JSON.stringify(st)), t = Date.now(), L = PC.filter(p => p.dEnd <= d && !o.done[p.id]); let n = 0, ch = true;
     while (ch) { ch = false; L.forEach(p => { if (!o.done[p.id] && (p.need || []).every(id => o.done[id])) { o.done[p.id] = t; n++; ch = true; } }); }
-    put(o); setD(Math.min(X.days - 1, d + 1)); setFrac(0); setPlay(false); setMsg({ t: '✓ خلصنا شغل اليوم ' + (d + 1) + ' (' + n + ' شغلة انحطت بمكانها). هسا اليوم ' + Math.min(X.days, d + 2) + '.' }); };
-  const go = p => { if (X.plant && p.b != null && p.b >= 0 && p.b !== b) setBlk(p.b); setFocus({ p, i: Math.max(0, (prog.shown[p.id] || 0) - 1), t: Date.now() }); };
+    /* a piece that goes on tomorrow keeps what was done of it today, and the 3D opens on the next day */
+    PC.filter(p => p.day <= d && p.dEnd > d && !o.done[p.id]).forEach(p => { const n = nA(p), k = Math.round(n * (d - p.day + 1) / Math.max(1, p.days)), A = new Set(((o.at = o.at || {})[p.id]) || []); for (let i = 0; i < k; i++) A.add(i); o.at[p.id] = [...A]; (o.br = o.br || {})[p.id] = o.br[p.id] || t; });
+    o.day3 = Math.min(X.days - 1, d + 1); put(o); setD(Math.min(X.days - 1, d + 1)); setFrac(0); setPlay(false); setMsg({ t: '✓ خلصنا شغل اليوم ' + (d + 1) + ' (' + n + ' شغلة انحطت بمكانها). هسا اليوم ' + Math.min(X.days, d + 2) + '.' }); };
+  const go = p => { if (X.plant && p.b === -1 && b !== 'all') setBlk('all'); else if (X.plant && p.b != null && p.b >= 0 && p.b !== b) setBlk(p.b); setFocus({ p, i: Math.max(0, (prog.shown[p.id] || 0) - 1), t: Date.now() }); };
   return <div className="b3-wrap">
     <div className="b3-bar">
       <button className="sm" disabled={d <= 0} onClick={() => { setD(d - 1); setFrac(0); setPlay(false); }}>‹ اليوم اللي قبل</button>

@@ -80,7 +80,7 @@ export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, g
     const r = span * 0.75; s.sun.position.set(cx - r * 0.5, z0 + r, -cy + r * 0.6); s.sun.target.position.set(cx, z0, -cy); const sc = s.sun.shadow.camera; sc.left = sc.bottom = -span * 0.75; sc.right = sc.top = span * 0.75; sc.near = 1; sc.far = r * 3; sc.updateProjectionMatrix();
     s.ctr.target.set(cx, z0, -cy); s.cam.position.set(cx - span * 0.35, z0 + span * 0.55, -cy + span * 0.75); s.cam.far = span * 10; s.cam.updateProjectionMatrix(); s.ctr.update(); }, [vKey]); // eslint-disable-line
   /* what is built: everything of the finished pieces */
-  const fKey = (full || []).length + ':' + (full || []).reduce((a, p) => (a * 31 + p.id.length + p.day) % 1e9, 7) + '|' + z0;
+  const fKey = (full || []).length + ':' + (full || []).reduce((a, p) => { for (let i = 0; i < p.id.length; i++) a = (a * 31 + p.id.charCodeAt(i)) % 1000000007; return a; }, 7) + '|' + z0; /* a hash of the real ids, so two blocks never share a key */
   useEffect(() => { const s = S.current; if (!s) return; free(s.built); const B = inst(), shadow = (full || []).length < 1500;
     (full || []).forEach(p => parts3D(p, X, z0).forEach(a => a.prims.forEach(r => B(r)))); B.build(s.built, shadow); }, [fKey]); // eslint-disable-line
   /* today: the part done so far (solid), the rest of today (orange ghost), the crews with their kit and a label */
