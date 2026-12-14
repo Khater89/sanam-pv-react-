@@ -7,8 +7,9 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { buildPuzzle, STG, ORD, crewCol, atomsOf, cmdOf } from '@/lib/engine/puzzle';
 import { fixDetailSVG } from '@/lib/engine/fixing';
 import dynamic from 'next/dynamic';
-import { Safe3D } from './Roof';
-import { dayProgress, kitOf } from '@/lib/engine/build3d';
+import { Safe3D, load3D, el3Of, sunAt } from './Roof';
+import { dayProgress, kitOf, segIndex, strOwner, strBuildOrder, yBuilt, utBuilt, subProjects, workDate } from '@/lib/engine/build3d';
+const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="mute" style={{ height: 540, display: 'grid', placeItems: 'center' }}>جاري تحميل رسمة المشروع الـ 3D…</div> });
 const Build3D = dynamic(() => import('./Build3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
 
 const EMPTY = () => ({ v: 1, done: {} });
@@ -166,53 +167,100 @@ function PuzzleIn({ ctl, X }) {
   </div>;
 }
 
-/* 🏗 the execution in 3D, day by day: the site as built up to this day, today's work growing with the clock (7:00 → 15:00) with every crew and its kit,
-   and the list of today's jobs per crew in plain words. «✓ خلصنا شغل اليوم» puts the day's pieces in place and moves to the next day. */
+/* 🏗 the execution day by day in the project's OWN 3D drawing (Roof3D, the same as the design: tables, modules, steel, fixing, strings, cables,
+   inverters, stations), cut to what is built on the day shown; the crews with their kit, today's work growing with the clock and the empty tables
+   are added to that same scene (Build3D in host mode). The project has its timer, each sub-project (a block of a plant, a table of a small system)
+   its own duration and countdown split into work days, and each day its own 8-hour clock. */
 const hhmm = f => { const m = Math.round((7 + f * 8) * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, '0');
+  return (d ? d + ' يوم و ' : '') + p(h) + ':' + p(m) + ':' + p(x); };
+const SHIFT = 8 * 3600 * 1000;
 function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
-  const [d0, setD] = useState(null), [frac, setFrac] = useState(0), [play, setPlay] = useState(false), [blk, setBlk] = useState(null), [focus, setFocus] = useState(null), [fit, setFit] = useState(0);
-  const d = d0 != null ? d0 : st.day3 != null && st.day3 >= curDay ? Math.min(X.days - 1, st.day3) : Math.max(0, curDay), R = useMemo(() => ctl.roof(), [ctl.f.roof]), roof = ctl.f.mount !== 'ground' && (+R.hb || 0) > 0.1, z0 = roof ? +R.hb : 0; // eslint-disable-line
+  const [d0, setD] = useState(null), [frac, setFrac] = useState(0), [play, setPlay] = useState(false), [blk, setBlk] = useState(null), [focus, setFocus] = useState(null), [scene, setScene] = useState(null), [spSel, setSpSel] = useState(null), [tick, setTick] = useState(Date.now());
+  const d = d0 != null ? d0 : st.day3 != null && st.day3 >= curDay ? Math.min(X.days - 1, st.day3) : Math.max(0, curDay);
+  const R0 = useMemo(() => ctl.roof(), [ctl.f.roof]), ground = ctl.f.mount === 'ground', Rv = ground ? Object.assign({}, R0, { hb: 0.02, hp: 0 }) : R0, z0 = ground ? 0 : +R0.hb || 0; // eslint-disable-line
   const nA = useMemo(() => { const m = {}; return p => m[p.id] != null ? m[p.id] : (m[p.id] = atomsOf(p, X).length); }, [X]);
+  const I = useMemo(() => segIndex(X), [X]), own = useMemo(() => strOwner(X, I), [X, I]), ord = useMemo(() => strBuildOrder(X, own), [X, own]);
+  const strOf = useMemo(() => { const m = {}; Object.keys(own).forEach(k => { (m[own[k].id] = m[own[k].id] || []).push(+k); }); return m; }, [own]);
+  const dayRun = st.dayT && st.dayT.d === d ? st.dayT : null, live = !!(dayRun || st.start);
+  useEffect(() => { if (!live) return; const t = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(t); }, [live]);
+  useEffect(() => { if (dayRun && !play) setFrac(Math.min(1, (tick - dayRun.t0) / SHIFT)); }, [tick]); // eslint-disable-line
   useEffect(() => { if (!play) return; const t = setInterval(() => setFrac(f => { if (f >= 1) { setPlay(false); return 1; } return Math.min(1, f + 0.0125); }), 150); return () => clearInterval(t); }, [play]);
   const todayAll = PC.filter(p => p.day <= d && p.dEnd >= d), open = todayAll.filter(p => !isD(p.id)), prog = useMemo(() => dayProgress(open, d, frac, nA), [open.map(p => p.id).join(), d, frac]); // eslint-disable-line
   const b = !X.plant ? null : blk != null ? blk : (() => { const q = todayAll.find(p => p.b != null && p.b >= 0); return q ? q.b : todayAll.some(p => p.b === -1) ? 'all' : X.blocks[0]; })();
-  const inB = p => !X.plant || b === 'all' || p.b === b, vis = PC.filter(inB), tabs = X.tabs.filter(x => !X.plant || b === 'all' || x.b === b);
-  const view = useMemo(() => { const P = tabs.flatMap(x => x.poly).concat(vis.filter(p => p.eq || p.line).flatMap(p => (p.eq || []).map(e => e.p).concat(p.line || []))).concat(X.plant ? [] : X.site);
-    return P.length ? P.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])], [1e9, 1e9, -1e9, -1e9]) : X.bb; }, [X, b]); // eslint-disable-line
-  const full = vis.filter(p => isD(p.id) || p.dEnd < d), cur = open.filter(inB).map(p => ({ p, n: Math.max(prog.shown[p.id] || 0, ((st.at || {})[p.id] || []).length), today: true }));
+  const inB = p => !X.plant || b === 'all' || p.b === b, vis = PC.filter(inB);
+  /* what stands on the site on this day: the design's own 3D for every built part */
+  const isB = p => isD(p.id) || p.dEnd < d, bk = d + '|' + Object.keys(st.done).length + '|' + Object.values(st.done).reduce((a, t) => (a + t) % 1e9, 0);
+  const Yb = useMemo(() => yBuilt(X, isB, I, own), [bk, X]); // eslint-disable-line
+  const Ub = useMemo(() => X.plant ? utBuilt(ctl.utilPlan(), X, isB, own) : null, [bk, X]); // eslint-disable-line
+  const elB = useMemo(() => { const L = PC.filter(p => p.stg === 'I'); return !X.plant && L.length && L.every(isB) ? el3Of(ctl, R0, Yb) : null; }, [bk, X]); // eslint-disable-line
+  const str = ctl.num('ns') > 0 ? { ns: ctl.num('ns'), nstr: ctl.num('nstr') || 0, nTot: (ctl.num('nstr') || 0) * (ctl.num('nInv') || 1) || null, invOf: X.plant ? (ctl.utilPlan() || {}).strInv || null : null } : null;
+  /* the overlay: rope lines and footings not yet under steel, today's work (done part solid, the rest orange), the empty tables, the crews */
+  const segS = id => { const P = I.by[id]; return P && P.S && isB(P.S); };
+  const full = vis.filter(p => isB(p) && (p.stg === 'F' ? p.tabs.some(x => !segS(x.id)) : p.stg === 'O' ? PC.some(q => q.stg === 'F' && q.b === p.b && q.crew === p.crew && !isB(q)) : false));
+  const cur = open.filter(inB).map(p => ({ p, n: Math.max(prog.shown[p.id] || 0, ((st.at || {})[p.id] || []).length), today: true }));
   vis.filter(p => !isD(p.id) && p.day > d && st.at && (st.at[p.id] || []).length).forEach(p => cur.push({ p, n: st.at[p.id].length }));
-  const bt = new Set(); full.concat(cur.map(c => c.p)).forEach(p => (p.tabs || []).forEach(x => bt.add(x.tid))); const ghost = tabs.filter(x => !bt.has(x.id));
+  const ghost = X.tabs.filter(x => (!X.plant || b === 'all' || x.b === b) && !(I.by[x.id] && I.by[x.id].F && (isB(I.by[x.id].F) || open.indexOf(I.by[x.id].F) >= 0)));
   const now = {}; Object.keys(prog.now).forEach(k => { if (inB(prog.now[k].p)) now[k] = prog.now[k]; });
-  const crews = [...new Set(todayAll.map(p => p.crew))].sort((a, c) => a - c);
-  /* a big plant: open the day on the first crew at work in the block (the whole block is one click away: «🔭 شوف الكل») */
-  useEffect(() => { if (!X.plant) return; const k = Object.keys(now)[0]; if (k != null) setFocus({ p: now[k].p, i: now[k].i, t: Date.now() }); }, [d, b]); // eslint-disable-line
+  const cName = k => X.plant && k === X.civil ? 'طاقم الكهرباء' : 'طاقم ' + (k + 1), crews = [...new Set(todayAll.map(p => p.crew))].sort((a, c) => a - c);
+  useEffect(() => { const k = Object.keys(now)[0]; if (k != null) setFocus({ p: now[k].p, i: now[k].i, t: Date.now() }); }, [d, b, !!scene]); // eslint-disable-line
+  /* ⏱ timers: the whole project, each sub-project, today */
+  const SP = useMemo(() => subProjects(X), [X]), wD = p => isD(p.id) ? p.w : 0, wT = PC.reduce((a, p) => a + p.w, 0), wDone = PC.reduce((a, p) => a + wD(p), 0);
+  const spNow = SP.find(s => s.id === spSel) || SP.find(s => s.d0 <= d && s.d1 >= d && (!X.plant || s.b === b)) || SP.find(s => s.d0 <= d && s.d1 >= d) || SP[0];
+  const t0 = st.start || null, left = Math.max(0, X.days - d), eta = workDate(new Date(), left);
+  const startDay = () => { const o = JSON.parse(JSON.stringify(st)); o.start = o.start || Date.now(); o.dayT = { d, t0: Date.now() }; put(o); setPlay(false); setFrac(0); setMsg({ t: '⏱ بلّش شغل اليوم ' + (d + 1) + '. الساعة شغالة، والرسمة بتكبر مع الوقت.' }); };
   const finish = () => { const o = JSON.parse(JSON.stringify(st)), t = Date.now(), L = PC.filter(p => p.dEnd <= d && !o.done[p.id]); let n = 0, ch = true;
     while (ch) { ch = false; L.forEach(p => { if (!o.done[p.id] && (p.need || []).every(id => o.done[id])) { o.done[p.id] = t; n++; ch = true; } }); }
-    /* a piece that goes on tomorrow keeps what was done of it today, and the 3D opens on the next day */
-    PC.filter(p => p.day <= d && p.dEnd > d && !o.done[p.id]).forEach(p => { const n = nA(p), k = Math.round(n * (d - p.day + 1) / Math.max(1, p.days)), A = new Set(((o.at = o.at || {})[p.id]) || []); for (let i = 0; i < k; i++) A.add(i); o.at[p.id] = [...A]; (o.br = o.br || {})[p.id] = o.br[p.id] || t; });
-    o.day3 = Math.min(X.days - 1, d + 1); put(o); setD(Math.min(X.days - 1, d + 1)); setFrac(0); setPlay(false); setMsg({ t: '✓ خلصنا شغل اليوم ' + (d + 1) + ' (' + n + ' شغلة انحطت بمكانها). هسا اليوم ' + Math.min(X.days, d + 2) + '.' }); };
+    PC.filter(p => p.day <= d && p.dEnd > d && !o.done[p.id]).forEach(p => { const nn = nA(p), k = Math.round(nn * (d - p.day + 1) / Math.max(1, p.days)), A = new Set(((o.at = o.at || {})[p.id]) || []); for (let i = 0; i < k; i++) A.add(i); o.at[p.id] = [...A]; (o.br = o.br || {})[p.id] = o.br[p.id] || t; });
+    o.start = o.start || t; if (o.dayT && o.dayT.d === d) { (o.dayLog = o.dayLog || {})[d] = t - o.dayT.t0; o.dayT = null; }
+    o.day3 = Math.min(X.days - 1, d + 1); put(o); setD(Math.min(X.days - 1, d + 1)); setFrac(0); setPlay(false);
+    setMsg({ t: '✓ خلصنا شغل اليوم ' + (d + 1) + (o.dayLog && o.dayLog[d] ? ' بـ ' + dur(o.dayLog[d]) : '') + ' (' + n + ' شغلة انحطت بمكانها). هسا اليوم ' + Math.min(X.days, d + 2) + '.' }); };
   const go = p => { if (X.plant && p.b === -1 && b !== 'all') setBlk('all'); else if (X.plant && p.b != null && p.b >= 0 && p.b !== b) setBlk(p.b); setFocus({ p, i: Math.max(0, (prog.shown[p.id] || 0) - 1), t: Date.now() }); };
+  const goDay = (k, s) => { setD(Math.max(0, Math.min(X.days - 1, k))); setFrac(0); setPlay(false); if (s && X.plant && s.b != null) setBlk(s.b); };
+  const strTxt = p => { const ks = (strOf[p.id] || []).sort((a, c) => ord[a] - ord[c]); if (!ks.length) return ''; const a = ord[ks[0]], z = ord[ks[ks.length - 1]];
+    return 'String ' + a + (z !== a ? '–' + z : '') + ' بترتيب التنفيذ (بالتصميم S' + (ks[0] + 1) + (ks.length > 1 ? '…S' + (ks[ks.length - 1] + 1) : '') + ')'; };
+  const spState = s => { const dn = s.pieces.every(p => isD(p.id)), pc = Math.round(s.pieces.reduce((a, p) => a + wD(p), 0) / Math.max(1e-6, s.w) * 100); return { dn, pc, cur: !dn && s.d0 <= d && s.d1 >= d }; };
   return <div className="b3-wrap">
+    <div className="b3-timers">
+      <div className="b3-tm big"><div className="mute">⏱ المشروع كامل</div><b>{X.days} يوم عمل</b>
+        <div>خلص {d} يوم · باقي <b>{left}</b> يوم{left ? ' · بيخلص تقريباً ' + eta.toLocaleDateString('en-GB') : ''}</div>
+        <div className="xp-bar"><i style={{ width: Math.round(wDone / Math.max(1e-6, wT) * 100) + '%' }} /></div>
+        <div className="mute">{t0 ? '⏳ من أول يوم: ' + dur(tick - t0) + ' (بلّش ' + new Date(t0).toLocaleDateString('en-GB') + ')' : 'الساعة بتبلّش لما تكبس «▶ بلّشنا شغل اليوم»'} · {Math.round(wDone / Math.max(1e-6, wT) * 100)}٪ منجز · الجمعة عطلة</div></div>
+      <div className="b3-tm"><div className="mute">🕖 ساعة اليوم {d + 1}</div><b>{dayRun ? dur(tick - dayRun.t0) : st.dayLog && st.dayLog[d] ? '✓ ' + dur(st.dayLog[d]) : '00:00:00'}</b><span className="mute"> من 08:00:00</span>
+        <div className="xp-bar"><i style={{ width: Math.round((dayRun ? Math.min(1, (tick - dayRun.t0) / SHIFT) : frac) * 100) + '%', background: '#f97316' }} /></div>
+        <div className="mute">{dayRun ? 'الرسمة ماشية مع الساعة الحقيقية' : 'الدوام 7:00 – 15:00'}</div></div>
+    </div>
+    <div className="b3-subs"><div className="xp-k">🧩 المشروع مقسّم لـ {SP.length} مشروع أصغر{X.plant ? ' (بلوك بلوك، كل الطواقم على البلوك مع بعض)' : ''}</div>
+      <div className="b3-sublist">{SP.map(s => { const z = spState(s), on = spNow && spNow.id === s.id; return <div key={s.id} className={'b3-sub' + (on ? ' on' : '') + (z.dn ? ' done' : '') + (z.cur ? ' cur' : '')} onClick={() => { setSpSel(s.id); if (X.plant && s.b != null) setBlk(s.b); if (d < s.d0 || d > s.d1) goDay(z.dn ? s.d1 : s.d0, s); }}>
+        <b>{s.t}</b><div className="mute">{s.days} يوم · من يوم {s.d0 + 1} لـ {s.d1 + 1}</div>
+        <div>{z.dn ? '✓ خلص' : d < s.d0 ? '⏳ بيبلّش بعد ' + (s.d0 - d) + ' يوم' : d > s.d1 ? '⚠ متأخر' : '⏱ باقي ' + (s.d1 - d + 1) + ' يوم'}</div>
+        <div className="xp-bar"><i style={{ width: z.pc + '%' }} /></div></div>; })}</div>
+      {spNow ? <div className="b3-days"><span className="mute">أيام «{spNow.t}»:</span>{Array.from({ length: spNow.days }, (_, i) => spNow.d0 + i).map((k, i) => { const L = spNow.pieces.filter(p => p.day <= k && p.dEnd >= k), dn = L.length && L.every(p => isD(p.id) || (p.dEnd > k && ((st.at || {})[p.id] || []).length));
+        return <button key={k} className={'b3-dchip' + (k === d ? ' on' : '') + (dn ? ' done' : '')} title={'يوم ' + (k + 1) + ' بالمشروع' + (st.dayLog && st.dayLog[k] ? ' · ' + dur(st.dayLog[k]) : '')} onClick={() => goDay(k)}>{i + 1}{dn ? '✓' : ''}</button>; })}</div> : null}
+    </div>
     <div className="b3-bar">
-      <button className="sm" disabled={d <= 0} onClick={() => { setD(d - 1); setFrac(0); setPlay(false); }}>‹ اليوم اللي قبل</button>
+      <button className="sm" disabled={d <= 0} onClick={() => goDay(d - 1)}>‹ اليوم اللي قبل</button>
       <b className="b3-day">📅 اليوم {d + 1} من {X.days}</b>
-      <button className="sm" disabled={d >= X.days - 1} onClick={() => { setD(d + 1); setFrac(0); setPlay(false); }}>اليوم اللي بعد ›</button>
-      <button className={'b' + (play ? '' : ' pri')} onClick={() => { if (frac >= 1) setFrac(0); setPlay(!play); }}>{play ? '⏸ وقّف' : '▶ شغّل اليوم'}</button>
+      <button className="sm" disabled={d >= X.days - 1} onClick={() => goDay(d + 1)}>اليوم اللي بعد ›</button>
+      {dayRun ? null : <button className="b pri" onClick={startDay}>▶ بلّشنا شغل اليوم</button>}
+      <button className="sm" onClick={() => { if (frac >= 1) setFrac(0); setPlay(!play); }}>{play ? '⏸ وقّف' : '🎬 شوف اليوم كيف بيمشي'}</button>
       <label className="b3-clock">🕖 {hhmm(frac)} <input type="range" min="0" max="1" step="0.0125" value={frac} onChange={e => { setPlay(false); setFrac(+e.target.value); }} /></label>
       <button className="b ok2" onClick={finish} title="بتحط كل شغل اليوم بمكانه وبتنقلك لليوم الجاي">✓ خلصنا شغل اليوم</button>
-      <button className="sm" onClick={() => setFit(fit + 1)}>🔭 شوف الكل</button>
-      {X.plant ? <select style={{ width: 'auto' }} value={String(b)} onChange={e => setBlk(e.target.value === 'all' ? 'all' : +e.target.value)}>{X.blocks.map(k => <option key={k} value={k}>بلوك {k + 1}</option>)}<option value="all">كل المحطة (أبطأ)</option></select> : null}
+      {X.plant ? <select style={{ width: 'auto' }} value={String(b)} onChange={e => setBlk(e.target.value === 'all' ? 'all' : +e.target.value)}>{X.blocks.map(k => <option key={k} value={k}>بلوك {k + 1}</option>)}<option value="all">كل المحطة</option></select> : null}
     </div>
     <div className="b3-main">
-      <div className="b3-view"><Safe3D onSave={() => ctl.projSave && ctl.projSave(false)}><Build3D X={X} z0={z0} site={R.pts} roof={roof} view={view} full={full} cur={cur} now={now} ghost={ghost} focus={focus} fit={fit} crewN={X.crew} /></Safe3D>
-        <div className="b3-leg"><span><i style={{ background: '#1e3a8a' }} />خلص (بألوانه الحقيقية)</span><span><i style={{ background: '#f97316', opacity: 0.5 }} />شغل اليوم اللي لسا</span><span><i style={{ background: '#fff', border: '1px solid #94a3b8' }} />طاولات لسا ما بلّشت</span><span>👷 الطاقم بخوذ صفرا مع ماكنته/أغراضه</span><span className="mute">🖱 لف بالماوس، والعجلة للتكبير</span></div></div>
+      <div className="b3-view"><Safe3D onSave={() => ctl.projSave && ctl.projSave(false)}>
+        <Roof3D R={Rv} img={ctl.f.roofImg} Y={Yb} sun={sunAt(ctl.num('lat') || 32, 80, 10)} sel={null} tool="select" el={elB} str={str} ut={Ub} utZone={X.plant ? String(b) : 'all'} height={540} bkey={bk} keepView onScene={setScene} onSelect={() => { }} onMove={() => { }} /></Safe3D>
+        {scene ? <Build3D host={scene} X={X} z0={z0} full={full} cur={cur} now={now} ghost={ghost} focus={focus} crewN={X.crew} cName={cName} view={X.bb} /> : null}
+        <div className="b3-leg"><span>🏗 نفس رسمة المشروع: اللي انبنى بس</span><span><i style={{ background: '#f97316', opacity: 0.5 }} />شغل اليوم اللي لسا</span><span><i style={{ background: '#fff', border: '1px solid #94a3b8' }} />طاولات لسا ما بلّشت</span><span>👷 الطاقم بخوذ صفرا مع ماكنته/أغراضه</span><span className="mute">🖱 اضغط على أي إشي بالرسمة لمواصفاته</span></div></div>
       <div className="b3-tasks">
         <div className="xp-k">📋 مهام اليوم {d + 1}</div>
         {crews.map(k => { const L = todayAll.filter(p => p.crew === k), cnow = prog.now[k]; return <div key={k} className="b3-crew" style={{ borderColor: crewCol(k) }}>
-          <div className="b3-ch" style={{ color: crewCol(k) }}>👷 طاقم {k + 1} · {X.crew} عمال{cnow ? ' · 🧰 ' + kitOf(cnow.p.stg, X).t : ''}</div>
-          {L.map(p => { const C = cmdOf(p, X), n = nA(p), dn = isD(p.id), sh = dn ? n : Math.min(n, prog.shown[p.id] || 0), on = cnow && cnow.p.id === p.id;
+          <div className="b3-ch" style={{ color: crewCol(k) }}>👷 {cName(k)} · {X.crew} عمال{cnow ? ' · 🧰 ' + kitOf(cnow.p.stg, X).t : ''}</div>
+          {L.map(p => { const C = cmdOf(p, X), n = nA(p), dn = isD(p.id), sh = dn ? n : Math.min(n, prog.shown[p.id] || 0), on = cnow && cnow.p.id === p.id, sx = p.stg === 'E' ? strTxt(p) : '';
             return <div key={p.id} className={'b3-task' + (on ? ' on' : '') + (dn ? ' done' : '')} onClick={() => go(p)} title="اضغط عشان تروح عليها بالـ 3D">
               <div><b style={{ color: STG[p.stg].col }}>{C.go}</b> · {p.lab}{X.plant && p.b >= 0 ? ' (بلوك ' + (p.b + 1) + ')' : ''}{p.days > 1 ? ' · يوم ' + (d - p.day + 1) + ' من ' + p.days : ''}</div>
+              {sx ? <div style={{ color: STG.E.col, fontWeight: 700 }}>{sx}</div> : null}
               {p.qty || p.dims ? <div className="mute">{p.qty || ''}{p.qty && p.dims ? ' · ' : ''}{p.dims || ''}</div> : null}
               <div className="mute">🧰 جيب: {C.bring.filter(Boolean).slice(0, 3).join('، ')}</div>
               <div className="xp-bar"><i style={{ width: Math.round(sh / Math.max(1, n) * 100) + '%', background: STG[p.stg].col }} /></div>

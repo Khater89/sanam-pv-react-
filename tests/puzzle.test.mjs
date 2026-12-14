@@ -47,3 +47,9 @@ test('split tables: orders ask for what the drawing shows, and a string waits fo
     X.pieces.filter(p => p.stg === 'E').forEach(p => p.tabs.forEach(x => { const t = X.Ym[x.tid], need = new Set(p.need); atomsOf(p, X).forEach(a => { const k = +a.lab.replace(/\D/g, '') - 1;
       t.mods.filter(m => m.idx != null && Math.floor(m.idx / X.ns) === k).forEach(m => { const M = X.pieces.find(q => q.stg === 'M' && q.tabs.some(y => y.tid === x.tid && (m.u0 + m.u1) / 2 >= y.u0 - 1e-6 && (m.u0 + m.u1) / 2 <= y.u1 + 1e-6));
         assert.ok(M && (need.has(M.id) || M.tabs.some(y => y.id === x.id)), 'string S' + (k + 1) + ' waits for ' + (M && M.id)); assert.ok(M.day <= p.dEnd); }); }); })); } });
+test('execution 3D = the design 3D cut to what is built; plant block by block; sub-projects with their own days', async () => { const B = await import('../lib/engine/build3d.js'); const c = load(), X = buildPuzzle(c), I = B.segIndex(X), own = B.strOwner(X, I), U = c.utilPlan();
+  const Y0 = B.yBuilt(X, () => false, I, own), Y1 = B.yBuilt(X, () => true, I, own); assert.equal(Y0.tables.length, 0); assert.equal(Y1.tables.reduce((a, t) => a + t.mods.filter(m => !m.bare && !m.noStr).length, 0), X.Y.n, 'all built = the design');
+  const U0 = B.utBuilt(U, X, () => false, own), U1 = B.utBuilt(U, X, () => true, own); assert.equal(U0.net.cables.length, 0); assert.equal(U1.net.cables.length, U.net.cables.length); assert.equal(U1.blocks.length, U.blocks.length);
+  const SP = B.subProjects(X), b0 = SP.find(s => s.b === 0), b1 = SP.find(s => s.b === 1); assert.ok(b0.d1 < b1.d1 && b0.days < X.days / 4, 'block 1 is a short project of its own'); assert.ok(b0.d0 === 0);
+  const ord = B.strBuildOrder(X, own), first = Object.keys(ord).find(k => ord[k] === 1); assert.equal(own[first].tabs[0].b, 0, 'String 1 is on block 1');
+  assert.ok(X.pieces.filter(p => p.stg === 'I' || p.stg === 'T').every(p => p.crew === X.civil || p.b === -1), 'its own electrical crew'); });

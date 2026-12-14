@@ -49,16 +49,23 @@ function kit(k) { const g = new THREE.Group();
 function sprite(txt, col, k) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 640; c.height = 96; x.font = 'bold 42px Tajawal, system-ui, sans-serif';
   const w = Math.min(630, x.measureText(txt).width + 40); x.fillStyle = col; x.beginPath(); x.roundRect((640 - w) / 2, 8, w, 80, 20); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(txt, 320, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(k * 6.67, k, 1); s.renderOrder = 10; return s; }
+function addGhost(g0, ghost, z0) { if (!ghost || !ghost.length) return; const P = []; ghost.forEach(T => { const c = T.poly; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; P.push(a[0], z0 + 0.04, -a[1], b[0], z0 + 0.04, -b[1]); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }))); }
 const free = g => g.children.slice().forEach(c => { g.remove(c); c.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && o.geometry !== UNIT) o.geometry.dispose(); if (o.material && o.material.isMaterial && o.material.map) { o.material.map.dispose(); o.material.dispose(); } }); });
 
 /* props: X (the puzzle), z0 (roof height or 0), site (outline of the roof / land), roof (draw the building), view [x0,y0,x1,y1] in metres,
    full: pieces built, cur: [{ p, n, today }] pieces part-built (n actions shown; today's rest as ghost), now: { crew: { p, i } }, ghost: tables still empty,
    focus: { p, i, t } → the camera flies there, crewN: people per crew */
-export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, ghost, focus, fit = 0, crewN = 6, height = 520 }) {
+export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, ghost, focus, fit = 0, crewN = 6, height = 520, host = null, cName = k => 'طاقم ' + (k + 1) }) {
   const el = useRef(null), S = useRef(null);
-  useEffect(() => { const host = el.current, W = host.clientWidth || 900; const { renderer, cfg } = makeRenderer(savedTier());
+  /* host: the project's own 3D (Roof3D) — the crews, today's work and the empty tables are added to ITS scene, nothing else is drawn here */
+  useEffect(() => { if (!host) return; const base = new THREE.Group(), built = new THREE.Group(), live = new THREE.Group(); host.scene.add(base, built, live);
+    const s = { scene: host.scene, cam: host.cam, ctr: host.ctr, base, built, live, fly: null, host: 1 }; S.current = s; let raf = 0;
+    const loop = () => { raf = requestAnimationFrame(loop); if (s.fly) { const f = s.fly; f.k = Math.min(1, f.k + 0.06); s.ctr.target.lerpVectors(f.t0, f.t1, f.k); s.cam.position.lerpVectors(f.c0, f.c1, f.k); if (f.k >= 1) s.fly = null; } }; loop();
+    return () => { cancelAnimationFrame(raf); [base, built, live].forEach(g => { free(g); host.scene.remove(g); }); S.current = null; }; }, [host]);
+  useEffect(() => { if (host) return; /* own canvas */ const box = el.current, W = box.clientWidth || 900; const { renderer, cfg } = makeRenderer(savedTier());
     renderer.setPixelRatio(Math.min(cfg.pr, window.devicePixelRatio || 1)); renderer.setSize(W, height); renderer.shadowMap.enabled = cfg.shadow > 0; renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; host.appendChild(renderer.domElement);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; box.appendChild(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#cfe4f7'); scene.fog = new THREE.Fog('#cfe4f7', 400, 2500);
     const cam = new THREE.PerspectiveCamera(45, W / height, 0.1, 5000), ctr = new OrbitControls(cam, renderer.domElement); ctr.enableDamping = true; ctr.maxPolarAngle = Math.PI * 0.48; ctr.zoomToCursor = true;
     scene.add(new THREE.HemisphereLight('#e0efff', '#9a8466', 1.1)); const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.castShadow = cfg.shadow > 0; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; scene.add(sun, sun.target);
@@ -66,23 +73,22 @@ export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, g
     const s = { renderer, scene, cam, ctr, sun, base, built, live, fly: null }; S.current = s; let raf = 0;
     const loop = () => { raf = requestAnimationFrame(loop); if (s.fly) { const f = s.fly; f.k = Math.min(1, f.k + 0.06); ctr.target.lerpVectors(f.t0, f.t1, f.k); cam.position.lerpVectors(f.c0, f.c1, f.k); if (f.k >= 1) s.fly = null; }
       ctr.update(); renderer.render(scene, cam); }; loop();
-    const rs = () => { const w = host.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }; window.addEventListener('resize', rs);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', rs); ctr.dispose(); [base, built, live].forEach(free); freeRenderer(renderer); if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement); S.current = null; }; }, [height]);
+    const rs = () => { const w = box.clientWidth || W; renderer.setSize(w, height); cam.aspect = w / height; cam.updateProjectionMatrix(); }; window.addEventListener('resize', rs);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', rs); ctr.dispose(); [base, built, live].forEach(free); freeRenderer(renderer); if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement); S.current = null; }; }, [height, host]);
   /* the ground / the building, the tables still ahead (pale outlines) and the camera on the view */
   const vKey = (view || []).map(v => Math.round(v)).join(',') + '|' + z0 + '|' + (ghost || []).length + '|' + fit;
-  useEffect(() => { const s = S.current; if (!s || !view) return; free(s.base); const [x0, y0, x1, y1] = view, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(12, x1 - x0, y1 - y0);
+  useEffect(() => { const s = S.current; if (!s || !view) return; free(s.base); if (s.host) { addGhost(s.base, ghost, z0); return; } const [x0, y0, x1, y1] = view, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(12, x1 - x0, y1 - y0);
     const gnd = new THREE.Mesh(new THREE.PlaneGeometry(span * 4, span * 4), mat(roof ? '#b9c2a8' : '#dcc9a3')); gnd.rotation.x = -Math.PI / 2; gnd.position.set(cx, 0, -cy); gnd.receiveShadow = true; s.base.add(gnd);
     if (roof && site && site.length > 2) { const sh = new THREE.Shape(site.map(q => new THREE.Vector2(q[0], q[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: z0, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(g, [mat('#e7e5e4'), mat('#d6d3d1')]); m.castShadow = m.receiveShadow = true; s.base.add(m);
       const top = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat('#cbd5e1')); top.rotation.x = -Math.PI / 2; top.position.y = z0 + 0.01; top.receiveShadow = true; s.base.add(top); }
-    if (ghost && ghost.length) { const P = []; ghost.forEach(T => { const c = T.poly; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; P.push(a[0], z0 + 0.03, -a[1], b[0], z0 + 0.03, -b[1]); } });
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); s.base.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }))); }
+    addGhost(s.base, ghost, z0);
     const r = span * 0.75; s.sun.position.set(cx - r * 0.5, z0 + r, -cy + r * 0.6); s.sun.target.position.set(cx, z0, -cy); const sc = s.sun.shadow.camera; sc.left = sc.bottom = -span * 0.75; sc.right = sc.top = span * 0.75; sc.near = 1; sc.far = r * 3; sc.updateProjectionMatrix();
-    s.ctr.target.set(cx, z0, -cy); s.cam.position.set(cx - span * 0.35, z0 + span * 0.55, -cy + span * 0.75); s.cam.far = span * 10; s.cam.updateProjectionMatrix(); s.ctr.update(); }, [vKey]); // eslint-disable-line
+    s.ctr.target.set(cx, z0, -cy); s.cam.position.set(cx - span * 0.35, z0 + span * 0.55, -cy + span * 0.75); s.cam.far = span * 10; s.cam.updateProjectionMatrix(); s.ctr.update(); }, [vKey, host]); // eslint-disable-line
   /* what is built: everything of the finished pieces */
   const fKey = (full || []).length + ':' + (full || []).reduce((a, p) => { for (let i = 0; i < p.id.length; i++) a = (a * 31 + p.id.charCodeAt(i)) % 1000000007; return a; }, 7) + '|' + z0; /* a hash of the real ids, so two blocks never share a key */
   useEffect(() => { const s = S.current; if (!s) return; free(s.built); const B = inst(), shadow = (full || []).length < 1500;
-    (full || []).forEach(p => parts3D(p, X, z0).forEach(a => a.prims.forEach(r => B(r)))); B.build(s.built, shadow); }, [fKey]); // eslint-disable-line
+    (full || []).forEach(p => parts3D(p, X, z0).forEach(a => a.prims.forEach(r => B(r)))); B.build(s.built, shadow); }, [fKey, host]); // eslint-disable-line
   /* today: the part done so far (solid), the rest of today (orange ghost), the crews with their kit and a label */
   const cKey = JSON.stringify((cur || []).map(c => [c.p.id, c.n, c.today ? 1 : 0])) + JSON.stringify(Object.keys(now || {}).map(k => [k, now[k].p.id, now[k].i])) + '|' + z0 + '|' + crewN;
   useEffect(() => { const s = S.current; if (!s) return; free(s.live); const B = inst(), span = view ? Math.max(12, view[2] - view[0], view[3] - view[1]) : 40;
@@ -93,9 +99,10 @@ export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, g
       for (let j = 0; j < n; j++) { const w = worker(col), ang = (j / n) * Math.PI * 1.4 - 0.7, rr = 1.2 + (j % 2) * 0.7; w.position.set(Math.cos(ang) * rr, 0, Math.sin(ang) * rr); w.rotation.y = -ang + Math.PI / 2; g.add(w); }
       const K = kit(kitOf(p.stg, X).eq); K.position.set(-3.5, 0, 2.5); g.add(K);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 8), mat(col)); pole.position.set(0, 2, 0); g.add(pole);
-      const lab = sprite('👷 طاقم ' + (+k + 1) + ' · ' + STG[p.stg].t, col, Math.max(0.9, span / 28)); lab.position.set(0, 4.2 + span / 40, 0); g.add(lab); s.live.add(g); }); }, [cKey]); // eslint-disable-line
+      const lab = sprite('👷 ' + cName(+k) + ' · ' + STG[p.stg].t, col, Math.max(0.9, span / 28)); lab.position.set(0, 4.2 + span / 40, 0); g.add(lab); s.live.add(g); }); }, [cKey, host]); // eslint-disable-line
   /* fly to a crew / a piece */
   useEffect(() => { const s = S.current; if (!s || !focus || !focus.p) return; const A = parts3D(focus.p, X, z0), a = (A[Math.max(0, Math.min(A.length - 1, focus.i || 0))] || {}).at || (A.find(q => q.at) || {}).at; if (!a) return;
     const t1 = V3(a), c1 = t1.clone().add(new THREE.Vector3(-9, 9, 13)); s.fly = { k: 0, t0: s.ctr.target.clone(), t1, c0: s.cam.position.clone(), c1 }; }, [focus && focus.t]); // eslint-disable-line
+  if (host) return null;
   return <div ref={el} className="b3d" style={{ width: '100%', height, borderRadius: 10, overflow: 'hidden', background: '#cfe4f7' }} />;
 }

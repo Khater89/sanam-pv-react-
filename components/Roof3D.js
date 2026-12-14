@@ -43,7 +43,7 @@ const ID_RE = /(?<![A-Za-z0-9-])(DC-CB\d+|AC-INV\d+|B\d+-T\d+|INV\d+|CB\d+|MV\d+
 function linkify(t, go) { const s = String(t), out = []; let last = 0, m; ID_RE.lastIndex = 0; while ((m = ID_RE.exec(s))) { if (m.index > last) out.push(s.slice(last, m.index)); const id = m[1];
     out.push(<a key={m.index} href="#" onClick={e => { e.preventDefault(); go(id); }} style={{ color: '#1d4ed8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>{id}</a>); last = m.index + id.length; }
   if (last < s.length) out.push(s.slice(last)); return out; }
-export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, onZone = null, locate = null, shot = null }) {
+export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, onZone = null, locate = null, shot = null, bkey = '', onScene = null, keepView = false }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
   const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
@@ -60,6 +60,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; { const ms = Math.min(cfg.shadow, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048); sunL.shadow.mapSize.set(ms, ms); } sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
     const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S; if (typeof window !== 'undefined') window.__sanam3d = { S, go: id => netGo(S, id), trace: k => traceStr(S, k) }; // for checks from the browser console
+    if (onScene) onScene(S); /* the day-by-day execution adds its crews and today's work to this same scene */
     if (shot) shot.current = { take: view => takeShot(S, view) }; // the execution report takes its 3D pictures through this
     const ptr = e => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
     const planeHit = (e, y) => { S.ray.setFromCamera(ptr(e), cam); const p = new THREE.Vector3(); return S.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null; };
@@ -125,12 +126,12 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     return () => { cancelAnimationFrame(raf); clearTimeout(lostT); ro.disconnect(); el2.removeEventListener('webglcontextlost', onLost); el2.removeEventListener('webglcontextrestored', onBack);
       el2.removeEventListener('pointerdown', down); el2.removeEventListener('pointermove', move); el2.removeEventListener('pointerup', up); el2.removeEventListener('dblclick', dbl); el2.removeEventListener('contextmenu', ctx); ctr.dispose();
       try { if (scene.environment) scene.environment.dispose(); if (scene.background && scene.background.dispose) scene.background.dispose(); } catch (x) { }
-      freeRenderer(renderer); if (el2.parentNode === el) el.removeChild(el2); st.current = null; if (shot && shot.current) shot.current = null; };
+      if (onScene) onScene(null); freeRenderer(renderer); if (el2.parentNode === el) el.removeChild(el2); st.current = null; if (shot && shot.current) shot.current = null; };
   }, [boot.n]); // eslint-disable-line
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo, onZone }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0]);
+  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -245,11 +246,11 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const modM = new THREE.MeshPhysicalMaterial({ map: tex, metalness: 0.15, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.55 }), sideM = new THREE.MeshStandardMaterial({ color: '#c3c9d0', metalness: 0.8, roughness: 0.3 }), backM = new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.8 });
       const smods = []; // modules with their string (for the string colours, the jumpers and the S labels)
       Y.tables.forEach((t, ti) => { const T = ST && ST.tables[ti];
-        t.mods.forEach(m => { const a = m.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(t, (m.u0 + m.u1) / 2, a + Y.mS / 2, 0.03), g = big ? null : new THREE.BoxGeometry(m.u1 - m.u0, 0.035, Y.mS);
+        t.mods.forEach(m => { if (m.bare) return; /* execution view: steel already up, modules not yet */ const a = m.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(t, (m.u0 + m.u1) / 2, a + Y.mS / 2, 0.03), g = big ? null : new THREE.BoxGeometry(m.u1 - m.u0, 0.035, Y.mS);
           const mesh = big ? dmy : new THREE.Mesh(g, [sideM, sideM, modM, backM, sideM, sideM]); if (big) mesh.scale.set(1, 1, 1); mesh.position.copy(c0);
           const up = P3(t, (m.u0 + m.u1) / 2, a + Y.mS, 0.03).sub(P3(t, (m.u0 + m.u1) / 2, a, 0.03)).normalize(), ax = W3(1, 0, 0).sub(W3(0, 0, 0)).normalize(), nrm = new THREE.Vector3().crossVectors(up, ax).normalize();
           if (nrm.y < 0) nrm.negate(); const zAx = up.clone().negate(), xAx = new THREE.Vector3().crossVectors(nrm, zAx).normalize(); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAx, nrm, zAx));
-          if (big) { mesh.scale.set((m.u1 - m.u0) / Y.mU, 1, 1); mesh.updateMatrix(); mInst.push([mesh.matrix.clone(), m.key]); } else { mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { mod: m.key }; S.mods.push(mesh); root.add(mesh); } if (str && str.ns) smods.push({ k: Math.floor(m.idx / str.ns), p: c0, q: mesh.quaternion.clone(), w: m.u1 - m.u0 }); });
+          if (big) { mesh.scale.set((m.u1 - m.u0) / Y.mU, 1, 1); mesh.updateMatrix(); mInst.push([mesh.matrix.clone(), m.key]); } else { mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { mod: m.key }; S.mods.push(mesh); root.add(mesh); } if (str && str.ns && !m.noStr) smods.push({ k: Math.floor(m.idx / str.ns), p: c0, q: mesh.quaternion.clone(), w: m.u1 - m.u0 }); });
         if (ti === 0) (Y.ghost || []).forEach(gm => { const tg = { vF: gm.vF }, a = gm.j * (Y.mS + (Y.nr > 1 ? gp : 0)), c0 = P3(tg, (gm.u0 + gm.u1) / 2, a + Y.mS / 2, 0.03);
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(gm.u1 - gm.u0 - 0.04, 0.03, Y.mS - 0.04), new THREE.MeshBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.35, depthWrite: false })); mesh.position.copy(c0);
           const up = P3(tg, 0, a + Y.mS, 0.03).sub(P3(tg, 0, a, 0.03)).normalize(), ax = W3(1, 0, 0).sub(W3(0, 0, 0)).normalize(), nrm = new THREE.Vector3().crossVectors(up, ax).normalize(); if (nrm.y < 0) nrm.negate();
@@ -274,7 +275,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
     S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
-    S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
+    if (!keepView || !S.framed) S.ctr.target.set(cx, 0, -cy); const sc = S.sunL.shadow.camera, ext = span * 1.6; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = span * 12; sc.updateProjectionMatrix();
     S.centre = [cx, cy, span]; if (!S.framed) { S.cam.position.set(cx - span * 0.9, span * 1.1, -cy + span * 1.3); S.framed = true; }
     placeSun(S, sun);
   }, [key]); // eslint-disable-line
