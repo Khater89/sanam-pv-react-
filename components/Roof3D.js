@@ -59,7 +59,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     scene.add(new THREE.HemisphereLight('#cfe3ff', '#8a7a62', 0.85));
     const sunL = new THREE.DirectionalLight('#fff4e0', 2.6); sunL.castShadow = true; { const ms = Math.min(cfg.shadow, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048); sunL.shadow.mapSize.set(ms, ms); } sunL.shadow.bias = -0.0003; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 3; scene.add(sunL); scene.add(sunL.target);
     const root = new THREE.Group(); scene.add(root);
-    const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S;
+    const S = { renderer, scene, cam, ctr, sunL, root, objs: [], drag: null, ray: new THREE.Raycaster(), cb: {} }; st.current = S; if (typeof window !== 'undefined') window.__sanam3d = { S, go: id => netGo(S, id), trace: k => traceStr(S, k) }; // for checks from the browser console
     if (shot) shot.current = { take: view => takeShot(S, view) }; // the execution report takes its 3D pictures through this
     const ptr = e => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
     const planeHit = (e, y) => { S.ray.setFromCamera(ptr(e), cam); const p = new THREE.Vector3(); return S.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null; };
@@ -84,6 +84,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       S.drag = { t: 'move', o, p0, start: o.position.clone(), moved: false }; ctr.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); };
     const move = e => { const d = S.drag, T = S.tool || 'select';
       if (T === 'poly' && S.poly && S.poly.length) { const p = hitW(e); if (p) drawLine(S.poly.concat([p])); }
+      if (!d && S.net && !e.buttons) { const now = performance.now(); if (now - (S.hovT || 0) > 50) { S.hovT = now; netHover(S, ptr(e)); } }
       if (!d) return; const now = performance.now();
       if (d.t === 'drg') { const p = planeHit(e, d.y); if (!p) return; d.dx = p.x - d.p0.x; d.dz = p.z - d.p0.z; d.ms.forEach(([o, s0]) => o.position.set(s0.x + d.dx, s0.y, s0.z + d.dz)); return; }
       if (d.t === 'sys') { const p = planeHit(e, d.y); if (!p) return; d.dx = p.x - d.p0.x; d.dy = -(p.z - d.p0.z); if (now - d.last > 90) { d.last = now; S.cb.onShift && S.cb.onShift('move', d.dx, d.dy); } return; }
@@ -108,7 +109,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     const dbl = e => { if (!S.hand && (S.tool || '') === 'poly' && S.poly && S.poly.length >= 3) { const P = S.poly; S.poly = []; drawLine([]); S.cb.onDraw && S.cb.onDraw(P); return; } if ((S.tool || 'select') !== 'select' && !S.hand) return;
       const p = planeHit(e, 0); if (!p) return; const dv = p.clone().sub(ctr.target); dv.y = 0; ctr.target.add(dv); cam.position.add(dv); ctr.update(); }; // a double click brings that point to the middle of the view
     renderer.domElement.addEventListener('dblclick', dbl);
-    const ctx = e => { e.preventDefault(); if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
+    const ctx = e => { e.preventDefault(); if (S.net && netProps(S, ptr(e))) return; if (!S.cb.onContext) return; const o = pick(e, S.objs.concat(S.mods || [], S.body ? [S.body] : [])), g = planeHit(e, 0), p = g ? [Math.round(g.x * 100) / 100, Math.round(-g.z * 100) / 100] : null; // right-click: the object's menu
       if (o && o.userData.mod != null) S.cb.onContext('mods', 0, e.clientX, e.clientY, p); else if (o && o.userData.kind === 'building') S.cb.onContext('roof', 0, e.clientX, e.clientY, p); else if (o) S.cb.onContext(o.userData.kind, o.userData.idx, e.clientX, e.clientY, p); else S.cb.onContext('empty', 0, e.clientX, e.clientY, p); };
     renderer.domElement.addEventListener('contextmenu', ctx);
     const el2 = renderer.domElement; el2.addEventListener('pointerdown', down); el2.addEventListener('pointermove', move); el2.addEventListener('pointerup', up);
@@ -285,7 +286,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   return <div style={{ position: 'relative' }}><div ref={box} className="rf-3d" style={{ height }} />
     {info ? <div className="rf-info" dir="rtl" style={{ position: 'absolute', top: 8, right: 8, maxWidth: 380, maxHeight: height - 16, overflow: 'auto', background: 'rgba(255,255,255,.97)', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', boxShadow: '0 6px 20px rgba(15,23,42,.18)', fontSize: 13, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}><b style={{ color: info.col || '#0f172a' }}>{info.title}</b><button className="sm" onClick={() => { setInfo(null); if (st.current) clearHL(st.current); }}>✕</button></div>
-      {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0' }}>{linkify(l, id => { const S = st.current; if (S && S.net) netGo(S, id); })}</div>)}
+      {info.acts && info.acts.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0' }}>{info.acts.map((a, i) => <button key={i} className="sm" onClick={a.fn} style={{ background: a.main ? '#ea580c' : '#fff', color: a.main ? '#fff' : '#0f172a', border: '1px solid ' + (a.main ? '#ea580c' : '#94a3b8'), fontWeight: 700 }}>{a.t}</button>)}</div> : null}
+      {info.lines.map((l, i) => <div key={i} style={{ borderTop: i ? '1px dashed #e2e8f0' : 'none', padding: '2px 0', background: info.cur === i ? '#fef3c7' : 'none', fontWeight: info.cur === i ? 700 : 'normal' }}>{linkify(l, id => { const S = st.current; if (S && S.net) netGo(S, id); })}</div>)}
       {(() => { const G = glossFor([info.title].concat(info.lines || [])); return G.length ? <details open style={{ marginTop: 6, borderTop: '1px solid #e2e8f0', paddingTop: 4 }}><summary style={{ cursor: 'pointer', fontWeight: 700 }}>📖 شو يعني كل اختصار ورقم هون</summary>
         {G.map((g, i) => <div key={i} style={{ padding: '3px 0', borderTop: i ? '1px dotted #e2e8f0' : 'none', fontSize: 12.5 }}><b>{g.k}</b>: {g.d}{g.eq ? <div dir="ltr" style={{ textAlign: 'right', opacity: 0.85 }}>📐 {g.eq}</div> : null}{g.src ? <div style={{ opacity: 0.7 }}>📚 {g.src}</div> : null}</div>)}</details> : null; })()}</div> : null}
     {lost ? <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.55)', color: '#fff', textAlign: 'center', padding: 16, borderRadius: 12 }}>
@@ -508,11 +510,16 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
   if (all && (N.tabs || []).length) { const byB = {}; N.tabs.forEach(t => (byB[t.b] = byB[t.b] || []).push(t)); const a = N.tabs[0].a || 0, ca = Math.cos(a), sa = Math.sin(a), bl = [];
     Object.keys(byB).map(Number).sort((x, y) => x - y).forEach(b => { const T = byB[b]; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; T.forEach(t => { const u = t.p[0] * ca + t.p[1] * sa, v = -t.p[0] * sa + t.p[1] * ca; u0 = Math.min(u0, u - t.len / 2); u1 = Math.max(u1, u + t.len / 2); v0 = Math.min(v0, v - t.D); v1 = Math.max(v1, v + t.D); });
       u0 -= 1.5; u1 += 1.5; v0 -= 1.5; v1 += 1.5; const W = (u, v) => [u * ca - v * sa, u * sa + v * ca], cs = [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)], col = ['#0ea5e9', '#f59e0b', '#10b981', '#e11d48', '#8b5cf6', '#14b8a6'][b % 6];
-      const lg = new THREE.BufferGeometry().setFromPoints(cs.concat([cs[0]]).map(p => new THREE.Vector3(p[0], 0.6, -p[1]))), ll = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: col })); ll.userData.noPick = 1; root.add(ll);
+      (out.blkR = out.blkR || {})[b] = cs; const lg = new THREE.BufferGeometry().setFromPoints(cs.concat([cs[0]]).map(p => new THREE.Vector3(p[0], 0.6, -p[1]))), ll = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: col })); ll.userData.noPick = 1; root.add(ll);
       const st2 = (A, B) => { const L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, 0.8), new THREE.MeshBasicMaterial({ color: col })); m.position.set((A[0] + B[0]) / 2, 0.55, -(A[1] + B[1]) / 2); m.rotation.y = Math.atan2(B[1] - A[1], B[0] - A[0]); m.userData.noPick = 1; root.add(m); }; cs.forEach((p, i) => st2(p, cs[(i + 1) % 4]));
       const c = W((u0 + u1) / 2, (v0 + v1) / 2), l = label('بلوك ' + (b + 1) + ' · ' + T.length + ' طاولة'); l.scale.multiplyScalar(Math.max(2, Math.min(6, (u1 - u0) / 18))); l.position.set(c[0], 12, -c[1]); l.userData.noPick = 1; root.add(l);
       const pm = new THREE.Mesh(new THREE.BoxGeometry(u1 - u0, 0.5, v1 - v0), prox); pm.position.set(c[0], 0.3, -c[1]); pm.rotation.y = a; pm.userData.blk = [b]; pm.userData.noPick = 1; root.add(pm); bl.push(pm); });
     out.objs.push(...bl); }
+  /* each table framed (white edge round the modules), so the tables read one by one; from far (whole plant) only the frames */
+  { const ft = (N.tabs || []).filter(t => t.rc && (all || t.b === +zone)), fpos = []; ft.forEach(t => { const P = t.rc.map(p => [p[0], p[2] + 0.08, -p[1]]); for (let j = 0; j < 4; j++) { const a = P[j], b = P[(j + 1) % 4]; fpos.push(a[0], a[1], a[2], b[0], b[1], b[2]); } });
+    if (fpos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: all ? '#f8fafc' : '#ffffff', transparent: true, opacity: all ? 0.55 : 1 })); ls.userData.noPick = 1; root.add(ls); }
+    if (!all) { const w = 0.07, bp = []; ft.forEach(t => { const P = t.rc.map(p => new THREE.Vector3(p[0], p[2] + 0.09, -p[1])); for (let j = 0; j < 4; j++) { const a = P[j], b = P[(j + 1) % 4], d = b.clone().sub(a), n = new THREE.Vector3(-d.z, 0, d.x).normalize().multiplyScalar(w), q = [a.clone().add(n), b.clone().add(n), b.clone().sub(n), a.clone().sub(n)]; [0, 1, 2, 0, 2, 3].forEach(i => bp.push(q[i].x, q[i].y, q[i].z)); } });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide })); m.userData.noPick = 1; root.add(m); } }
   const tb = (N.tabs || []).filter(t => !all && t.b === +zone);
   if (tb.length) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), prox, tb.length); tb.forEach((t, i) => { Q.setFromAxisAngle(up, t.a || 0); M4.compose(new THREE.Vector3(t.p[0], t.h / 2, -t.p[1]), Q, new THREE.Vector3(t.len, t.h, t.D)); im.setMatrixAt(i, M4); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.tab = tb; im.userData.noPick = 1; root.add(im); out.objs.push(im);
@@ -522,9 +529,18 @@ function drawNet(root, T, zone) { const N = T.net, all = zone === 'all' || zone 
       ss.forEach(([, se, h]) => se.forEach((p, i) => { M4.compose(new THREE.Vector3(p[0], h + 0.25, -p[1]), Q.identity(), V1); sm.setMatrixAt(n, M4); sm.setColorAt(n++, i ? BLK : RED); }));
       sm.instanceMatrix.needsUpdate = true; if (sm.instanceColor) sm.instanceColor.needsUpdate = true; sm.computeBoundingSphere(); sm.userData.noPick = 1; root.add(sm);
       if (ss.length <= 600) ss.forEach(([k, se, h]) => { const l = label('S' + k + '  + → −'); l.scale.multiplyScalar(0.8); l.position.set((se[0][0] + se[1][0]) / 2, h + 0.75, -(se[0][1] + se[1][1]) / 2); l.userData.noPick = 1; root.add(l); }); }
+    /* every string as its own framed area on its table (alternating colours along the table), so a table reads as "T07 = S19 + S20 + S21" */
+    const SC = ['#f59e0b', '#0ea5e9', '#22c55e', '#e11d48', '#a855f7', '#14b8a6'].map(c => new THREE.Color(c)), fp = [], fc = [], sk = [], ol = [];
+    tb.forEach(t => (t.ss || []).forEach((z, i) => { const c = N.cables.find(q => q.k === 'str' && q.id === 'S' + z[0]); if (!c || !c.rc) return; const col = SC[i % SC.length];
+      c.rc.forEach(r => { const P = r.map(p => [p[0], p[2] + 0.05, -p[1]]); [0, 1, 2, 0, 2, 3].forEach(j => { fp.push(...P[j]); fc.push(col.r, col.g, col.b); }); sk.push(z[0]); sk.push(z[0]);
+        for (let j = 0; j < 4; j++) { const a = P[j], b = P[(j + 1) % 4]; ol.push(a[0], a[1] + 0.02, a[2], b[0], b[1] + 0.02, b[2]); } }); }));
+    if (fp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.computeBoundingSphere();
+      const fm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); fm.userData.strF = sk; fm.userData.noPick = 1; fm.renderOrder = 2; root.add(fm); out.objs.push(fm); out.strMesh = fm;
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(ol, 3)); const ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#0f172a' })); ls.userData.noPick = 1; root.add(ls); }
     if (!all) tb.forEach(t => { const l = label('T' + String(t.n).padStart(2, '0')); l.scale.multiplyScalar(Math.max(0.5, Math.min(1.2, t.len / 14))); l.position.set(t.p[0], t.h + 0.9, -t.p[1]); l.userData.noPick = 1; root.add(l); }); }
   /* power-flow arrows on the cables (the whole plant: DC mains / AC / MV; one block: its strings too) */
-  const fk = all ? ['dcm', 'lv', 'mv'] : ['str', 'dcm', 'lv', 'mv'], FP = use.filter(([c]) => fk.indexOf(c.k) >= 0 && c.pts && c.pts.length > 1).map(([c]) => flowPath(c.pts, NETY[c.k] + 0.2)).filter(P => P.L > 0.5), TL = FP.reduce((a, P) => a + P.L, 0);
+  /* the strings' own arrows appear when a table, a string or an inverter is opened (500 strings at once only hide the way the energy goes) */
+  const fk = ['dcm', 'lv', 'mv'], FP = use.filter(([c]) => fk.indexOf(c.k) >= 0 && c.pts && c.pts.length > 1).map(([c]) => flowPath(c.pts, NETY[c.k] + 0.2)).filter(P => P.L > 0.5), TL = FP.reduce((a, P) => a + P.L, 0);
   if (TL) { const sp = Math.max(all ? 12 : 3, TL / 2500); out.flow = makeFlow(FP, sp, sp * 0.3); if (out.flow) root.add(out.flow.im); }
   return out; }
 /* the execution report asks to show an item: its cable / device card when the plant network has it, else its name; yellow highlight and the camera flies there */
@@ -548,7 +564,7 @@ function elPick(S, xy) { const L = S.drg && S.drg.pick; if (!L || !L.length) ret
   S.ctr.target.copy(cc); S.cam.position.set(cc.x - dd * 0.5, cc.y + dd * 0.7, cc.z + dd * 0.8); S.ctr.update(); S.cb.onInfo && S.cb.onInfo({ col: '#0f172a', title: it.title, lines: it.lines }); return true; }
 /* a short signature of a long text (the spec cards change → the picked meshes are rebuilt with the new cards) */
 const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h + ':' + t.length; };
-function clearHL(S) { if (S && S.dim) dimNet(S, false); if (S) S.hlFlow = null; if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
+function clearHL(S) { if (S && S.trace) { clearTimeout(S.trace.tm); S.trace = null; } if (S && S.dim) dimNet(S, false); if (S) S.hlFlow = null; if (!S || !S.hl) return; S.scene.remove(S.hl); S.hl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hl = null; }
 const f2 = x => (Math.round(x * 100) / 100).toLocaleString('en-US');
 /* ---------- the plant network: click → card, highlight and fly; drill-down block → tables → strings → one string's whole way to the grid ---------- */
 const hlTubes = (g, pts, r, y, col) => { const mat = new THREE.MeshBasicMaterial({ color: col || '#facc15' }); for (let j = 1; j < pts.length; j++) { const a = new THREE.Vector3(pts[j - 1][0], y, -pts[j - 1][1]), b = new THREE.Vector3(pts[j][0], y, -pts[j][1]), L = a.distanceTo(b); if (L < 0.01) continue;
@@ -566,30 +582,79 @@ function showCable(S, c) { const N = S.net.N, g = hlStart(S); hlTubes(g, c.pts, 
   flyTo(S, c.pts); S.cb.onInfo && S.cb.onInfo(cableItem(N, c)); }
 function showEq(S, q) { const N = S.net.N, g = hlStart(S); const m = new THREE.Mesh(new THREE.TorusGeometry(q.k === 'st' || q.k === 'msw' ? 9 : 1.2, 0.12, 8, 40), new THREE.MeshBasicMaterial({ color: '#facc15' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.4, -q.p[1]); g.add(m);
   const rel = N.cables.filter(c => q.k === 'st' ? c.b === q.b && (c.k === 'lv' || c.k === 'dcm') : q.k === 'msw' ? c.k === 'mv' : c.to === q.id || c.to.startsWith(q.id + ' ') || c.from === q.id || c.from.startsWith(q.id + ' '));
-  const item = { col: '#0f172a', title: q.title, lines: q.lines.concat(rel.length ? ['الكوابل الواصلة (اضغط عليها): ' + rel.slice(0, 24).map(c => c.id).join('، ') + (rel.length > 24 ? '… (' + rel.length + ')' : '')] : []) };
-  flyTo(S, [q.p, q.p], q.k === 'st' || q.k === 'msw' ? 30 : 12); S.cb.onInfo && S.cb.onInfo(item); }
-function showTab(S, t) { const N = S.net.N, g = hlStart(S), cd = tabCard(N, t), ca = Math.cos(t.a || 0), sa = Math.sin(t.a || 0), du = t.len / 2, pts = [[t.p[0] - ca * du, t.p[1] - sa * du], [t.p[0] + ca * du, t.p[1] + sa * du]]; hlTubes(g, pts, 0.15, t.h + 0.2);
-  /* the strings of the table, numbered where they sit, + and − ends */
-  t.ss.forEach(z => { const c = N.cables.find(q => q.k === 'str' && q.id === 'S' + z[0]); if (!c || !c.se) return; const a = c.se[0], b = c.se[1], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; hlTubes(g, [a, b], 0.07, t.h + 0.35, '#f97316');
-    hlTag(g, 'S' + z[0] + ' → ' + z[1], mid, t.h + 1.3, 0.5); [a, b].forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], t.h + 0.4, -p[1]); g.add(m); }); });
-  flyTo(S, pts, 14); S.cb.onInfo && S.cb.onInfo({ col: '#1d4ed8', title: cd.title, lines: cd.lines.concat(['اضغط على أي سترينغ (S…) بالقائمة أو بالرسمة لتشوف خطه كامل لنقطة الربط']) }); }
+  let more = []; if (q.k === 'inv' || q.k === 'cb') { const ss = N.cables.filter(c => c.k === 'str' && c.to.split(' ')[0] === q.id), FP = [];
+    ss.forEach((c, i) => { const col = ['#f59e0b', '#0ea5e9', '#22c55e', '#e11d48', '#a855f7', '#14b8a6'][i % 6]; hlStrArea(g, c, col, ss.length <= 40 ? c.id : '', 0.45); hlTubes(g, c.pts, 0.06, 0.3, col); FP.push(flowPath(c.pts, 0.45)); });
+    S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.2, 0.35, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im);
+    if (ss.length) { const on = pathOf(N, +ss[0].id.slice(1)).slice(2); more = ['🔗 كل السترنغات الموصولة فيه (' + ss.length + '، كل واحد بلون على طاولته):'].concat(ss.map(c => c.id + ' · الطاولة ' + c.tl + ' · ' + c.to.split(' ').slice(1).join(' ') + ' · ' + f2(c.L) + ' m'), on.length ? ['ومن هون الطاقة بتكمل: ' + q.id + ' ← ' + on.join(' ← ')] : []);
+      const P = ss.flatMap(c => (c.rc || []).flat().map(p => [p[0], p[1]])).concat([q.p]); flyTo(S, P, 14); } }
+  const item = { col: '#0f172a', title: q.title, lines: q.lines.concat(more, rel.length ? ['الكوابل الواصلة (اضغط عليها): ' + rel.slice(0, 24).map(c => c.id).join('، ') + (rel.length > 24 ? '… (' + rel.length + ')' : '')] : []) };
+  if (!more.length) flyTo(S, [q.p, q.p], q.k === 'st' || q.k === 'msw' ? 30 : 12); S.cb.onInfo && S.cb.onInfo(item); }
+/* a string's area on its table (its modules) as a yellow frame, and its name */
+const strCab = (N, k) => N.cables.find(q => q.k === 'str' && q.id === 'S' + k);
+function hlStrArea(g, c, col, lab, k) { (c.rc || []).forEach(r => { const P = r.concat([r[0]]).map(p => [p[0], p[1]]); for (let j = 1; j < P.length; j++) hlTubes(g, [P[j - 1], P[j]], 0.06, (r[j - 1][2] + r[j % 4][2]) / 2 + 0.12, col); });
+  if (lab && c.rc && c.rc[0]) { const r = c.rc[0], m = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; hlTag(g, lab, m, r[2][2] + 0.9, k || 0.5); } }
+function showTab(S, t) { const N = S.net.N, g = hlStart(S), cd = tabCard(N, t); S.selTab = t.id; if (t.rc) { const P = t.rc.concat([t.rc[0]]); for (let j = 1; j < P.length; j++) hlTubes(g, [P[j - 1], P[j]], 0.12, (P[j - 1][2] + P[j][2]) / 2 + 0.15, '#facc15'); }
+  /* the strings of the table, each framed where its modules are, + and − ends, and its own arrows to its inverter / combiner */
+  const SC = ['#f59e0b', '#0ea5e9', '#22c55e', '#e11d48', '#a855f7', '#14b8a6'], FP = [], ln = [];
+  t.ss.forEach((z, i) => { const c = strCab(N, z[0]); if (!c) return; hlStrArea(g, c, SC[i % SC.length], 'S' + z[0] + ' → ' + z[1], 0.5); hlTubes(g, c.pts, 0.06, 0.3, SC[i % SC.length]); FP.push(flowPath(c.pts, 0.45));
+    if (c.se) c.se.forEach((p, j) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), new THREE.MeshBasicMaterial({ color: j ? '#111827' : '#dc2626' })); m.position.set(p[0], t.h + 0.4, -p[1]); g.add(m); });
+    ln.push('S' + z[0] + ': ' + c.ns + ' لوح · ' + c.to + ' · كابل ' + c.A + ' mm² ' + f2(c.L) + ' m'); });
+  S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.2, 0.35, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im);
+  flyTo(S, t.rc ? t.rc : [t.p, t.p], 14);
+  const hosts = {}; t.ss.forEach(z => { (hosts[z[1]] = hosts[z[1]] || []).push('S' + z[0]); }); const go = Object.keys(hosts).map(h => '🔗 ' + hosts[h].join('، ') + ' ← ' + pathOf(N, +hosts[h][0].slice(1)).slice(1).join(' ← '));
+  S.cb.onInfo && S.cb.onInfo({ col: '#1d4ed8', title: cd.title, lines: cd.lines.concat(['السترنغات على هالطاولة (كل واحد بلونه، اضغط عليه بالرسمة أو على اسمه):'], ln, ['وين رايحة خطوطها (' + (/^CB/.test(Object.keys(hosts)[0] || '') ? 'صندوق التجميع' : 'الانفيرتر') + ' ثم للمحطة والشبكة):'], go) }); }
+/* one string: its modules, its cable to the combiner / inverter input, and a button that walks its way to the grid step by step */
+function showStr(S, k) { const N = S.net.N, c = strCab(N, k); if (!c) return false; const g = hlStart(S), t = (N.tabs || []).find(x => x.lab === c.tl); S.selTab = t ? t.id : null;
+  hlStrArea(g, c, '#facc15', 'S' + k, 0.7); hlTubes(g, c.pts, 0.1, 0.35, '#facc15'); S.hlFlow = makeFlow([flowPath(c.pts, 0.5)].filter(P => P.L > 0.2), 1, 0.4, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im);
+  if (c.se) c.se.forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], (t ? t.h : 1.5) + 0.4, -p[1]); g.add(m); });
+  const MI = N.modI || {}, II = N.invI || {}, host = c.to.split(' ')[0], ids = pathOf(N, k);
+  flyTo(S, (c.rc || []).flat().map(p => [p[0], p[1]]).concat(c.pts), 12);
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'String S' + k + ' · الطاولة ' + c.tl, acts: [{ t: '🔎 تتبع السترنغ لنقطة الربط', main: 1, fn: () => traceStr(S, k) }, { t: 'كل المسار مرة وحدة', fn: () => showPath(S, k) }],
+    lines: ['الألواح: ' + c.ns + ' لوح على التوالي (نفس Ns بالتصميم)، كلهم على الطاولة ' + c.tl + ' (الإطار الأصفر)', '🔴 البداية (+): اللوح 1 · ⚫ النهاية (−): اللوح ' + c.ns,
+      ...(MI.Voc ? ['اللوح: ' + (MI.name || 'من التصميم') + ' · ' + MI.P + ' W · Voc ' + MI.Voc + ' V · Vmp ' + MI.Vmp + ' V · Isc ' + MI.Isc + ' A · ' + MI.L + ' × ' + MI.W + ' m',
+        'قدرة السترنغ = ' + c.ns + ' × ' + MI.P + ' W = ' + f2(c.ns * MI.P / 1000) + ' kWp',
+        'Voc السترنغ (STC) = ' + c.ns + ' × ' + MI.Voc + ' = ' + f2(c.ns * MI.Voc) + ' V · ببرد ' + MI.tMin + '°C: ' + c.ns + ' × ' + MI.Voc + ' × (1 + ' + MI.bVoc + '٪ × (' + MI.tMin + ' − 25)) = ' + f2(c.ns * MI.Voc * (1 + MI.bVoc / 100 * (MI.tMin - 25))) + ' V' + (II.Vmax ? (c.ns * MI.Voc * (1 + MI.bVoc / 100 * (MI.tMin - 25)) <= II.Vmax ? ' ≤ ' + II.Vmax + ' V ✓' : ' > ' + II.Vmax + ' V ⚠') : ''),
+        'Vmp السترنغ = ' + c.ns + ' × ' + MI.Vmp + ' = ' + f2(c.ns * MI.Vmp) + ' V · Imp ' + MI.Imp + ' A'] : []),
+      'بتوصل على: ' + c.to + (/^CB/.test(host) ? ' (صندوق التجميع)' : ' (الانفيرتر نفسه بيجمع السترنغات، ما في كومباينر بهالتصميم)'),
+      'الكابل: ' + c.type + ' · ' + f2(c.L) + ' m (+ و −) · ΔV ' + f2(c.dv) + '٪', 'الحماية: ' + c.prot,
+      'مسارها لنقطة الربط: ' + ids.join(' ← ')] }); return true; }
+/* the part of a cable this string's energy runs on: an MV feeder only from its own station to the switchgear */
+function partPts(N, c, k) { if (c.k !== 'mv' || !c.bi || !c.bs) return c.pts; const s = strCab(N, k), i = s ? c.bs.indexOf(s.b) : -1; return i > 0 ? c.pts.slice(c.bi[i]) : c.pts; }
+/* the trace: one step at a time (string → combiner / inverter → DC main → inverter → AC → station → MV → switchgear), the camera goes to each, the card says what it is */
+function traceStr(S, k, i0) { const N = S.net && S.net.N; if (!N) return false; const ids = pathOf(N, k); if (!ids.length) return false; const i = Math.max(0, Math.min(ids.length - 1, i0 || 0)), keep = S.trace && S.trace.k === k ? S.trace : null;
+  const playing = keep ? keep.play : true; const g = hlStart(S); S.trace = { k, i, play: playing, tm: null };
+  const sc = strCab(N, k), FP = [], all = [], lines = [], R = 0.18; if (sc) hlStrArea(g, sc, '#facc15', 'S' + k, 0.7);
+  ids.forEach((id, j) => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id), on = j <= i, cur = j === i;
+    if (c) { const P = partPts(N, c, k); lines.push((cur ? '▶ ' : on ? '✓ ' : '') + (j + 1) + '. ' + NETN[c.k] + ' ' + c.id + ': ' + c.A + ' mm²' + (c.np > 1 ? ' × ' + c.np : '') + ' · ' + f2(c.L) + ' m · ' + f2(c.Ib) + ' A');
+      if (on) { hlTubes(g, P, cur ? R * 1.8 : R, 0.4, cur ? '#facc15' : '#fde68a'); FP.push(flowPath(P, 0.7)); if (cur) P.forEach(p => all.push(p)); } }
+    else if (q) { lines.push((cur ? '▶ ' : on ? '✓ ' : '') + (j + 1) + '. ' + q.title);
+      if (on) { const big = q.k === 'st' || q.k === 'msw', m = new THREE.Mesh(new THREE.TorusGeometry(big ? 7 : 1.1, cur ? 0.25 : 0.12, 8, 32), new THREE.MeshBasicMaterial({ color: cur ? '#dc2626' : '#f59e0b' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.6, -q.p[1]); g.add(m); hlTag(g, (j + 1) + ' · ' + q.id, q.p, big ? 11 : 3.2, big ? 1.6 : 0.6); if (cur) { all.push(q.p); all.push([q.p[0] + (big ? 20 : 6), q.p[1] + (big ? 20 : 6)]); all.push([q.p[0] - (big ? 20 : 6), q.p[1] - (big ? 20 : 6)]); } } } });
+  if (i === 0 && sc) (sc.rc || []).flat().forEach(p => all.push([p[0], p[1]]));
+  S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.5, 0.5, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); dimNet(S, true); if (all.length) flyTo(S, all, 10);
+  const id = ids[i], c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id), det = c ? cableItem(N, c).lines.slice(0, 7) : q ? q.lines.slice(0, 8) : [];
+  const stop = () => { if (S.trace) { clearTimeout(S.trace.tm); S.trace.play = false; } traceStr(S, k, i); };
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: '🔎 تتبع السترنغ S' + k + ' · خطوة ' + (i + 1) + ' من ' + ids.length, cur: i,
+    acts: [{ t: '⏮ السابق', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i - 1); } }, playing && i < ids.length - 1 ? { t: '⏸ وقّف', fn: stop } : { t: i < ids.length - 1 ? '▶ كمّل' : '↺ من الأول', main: 1, fn: () => { if (S.trace) S.trace.play = true; traceStr(S, k, i < ids.length - 1 ? i + 1 : 0); } }, { t: 'التالي ⏭', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i + 1); } }],
+    lines: lines.concat(['— ' + (c ? NETN[c.k] + ' ' + c.id : q ? q.title : id) + ' —'], det, i === ids.length - 1 ? ['🔌 هون الطاقة بتطلع من لوحة الـ 33 kV للشبكة (NEPCO) عند نقطة الربط'] : []) });
+  if (playing && i < ids.length - 1) S.trace.tm = setTimeout(() => { if (S.trace && S.trace.k === k && S.trace.play) traceStr(S, k, i + 1); }, 2600);
+  return true; }
 /* one string, its whole way: string cable → combiner / inverter → DC main → inverter in the room → (LV) → station → MV feeder → main switchgear (NEPCO) */
 function showPath(S, k) { const N = S.net.N, ids = pathOf(N, k); if (!ids.length) return false; const g = hlStart(S), all = [], steps = [];
   const P0 = []; ids.forEach(id => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id); (c ? c.pts : q ? [q.p] : []).forEach(p => P0.push(p)); });
   const ext = P0.length ? Math.max(Math.max(...P0.map(p => p[0])) - Math.min(...P0.map(p => p[0])), Math.max(...P0.map(p => p[1])) - Math.min(...P0.map(p => p[1]))) : 50, R = Math.max(0.12, ext / 300), TK = Math.max(0.55, ext / 120); // seen from far: thicker line, bigger tags
-  { const FP2 = ids.map(id => N.cables.find(q => q.id === id)).filter(c => c && c.pts && c.pts.length > 1).map(c => flowPath(c.pts, 0.35 + R * 2.2)).filter(P => P.L > 0.2); S.hlFlow = makeFlow(FP2, Math.max(1.5, ext / 40), Math.max(0.6, R * 6), '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); } // the energy running along this string's way
+  { const FP2 = ids.map(id => N.cables.find(q => q.id === id)).filter(c => c && c.pts && c.pts.length > 1).map(c => flowPath(partPts(N, c, k), 0.35 + R * 2.2)).filter(P => P.L > 0.2); S.hlFlow = makeFlow(FP2, Math.max(1.5, ext / 40), Math.max(0.6, R * 6), '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); } // the energy running along this string's way
   ids.forEach((id, i) => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id);
-    if (c) { hlTubes(g, c.pts, R, 0.35 + R, c.k === 'str' ? '#facc15' : '#fde047'); c.pts.forEach(p => all.push(p)); const mp = c.pts[Math.floor(c.pts.length / 2)]; hlTag(g, (i + 1) + ' · ' + c.id + ' · ' + c.A + ' mm² · ' + f2(c.Ib) + ' A', mp, 2.4 + TK * 1.5, TK);
+    if (c) { const Pp = partPts(N, c, k); hlTubes(g, Pp, R, 0.35 + R, c.k === 'str' ? '#facc15' : '#fde047'); Pp.forEach(p => all.push(p)); const mp = c.pts[Math.floor(c.pts.length / 2)]; hlTag(g, (i + 1) + ' · ' + c.id + ' · ' + c.A + ' mm² · ' + f2(c.Ib) + ' A', mp, 2.4 + TK * 1.5, TK);
       steps.push((i + 1) + '. ' + c.id + ': ' + (c.mat || 'Cu') + ' ' + c.A + ' mm²' + (c.np > 1 ? ' × ' + c.np : '') + ' · ' + f2(c.L) + ' m · Ib ' + f2(c.Ib) + ' A · Iz ' + f2(c.Iz) + ' A · ΔV ' + f2(c.dv) + '٪'); }
     else if (q) { const m = new THREE.Mesh(new THREE.TorusGeometry(Math.max(q.k === 'st' || q.k === 'msw' ? 6 : 0.9, R * 6), R, 8, 32), new THREE.MeshBasicMaterial({ color: '#dc2626' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.5, -q.p[1]); g.add(m); all.push(q.p); hlTag(g, (i + 1) + ' · ' + q.id, q.p, (q.k === 'st' || q.k === 'msw' ? 8 : 3) + TK * 3, TK * 1.2);
       steps.push((i + 1) + '. ' + q.id + ': ' + q.title); } });
   const sc = N.cables.find(q => q.id === 'S' + k); if (sc && sc.se) sc.se.forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], 1.6, -p[1]); g.add(m); hlTag(g, (i ? '⚫ نهاية S' + k + ' (−)' : '🔴 بداية S' + k + ' (+)'), p, 2.7, 0.5); });
   const msw = N.eq.find(e => e.k === 'msw'); if (msw) hlTag(g, '🔌 نقطة الربط مع NEPCO', msw.p, 12 + TK * 6, TK * 2);
   dimNet(S, true); flyTo(S, all, 20);
-  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'مسار السترينغ S' + k + ' كامل لنقطة الربط مع NEPCO', lines: ['اضغط على أي بند لتشوف مواصفاته ومعادلاته:'].concat(steps, ['🔌 بعد لوحة الـ 33 kV: خط الربط لمحطة NEPCO والعداد عند نقطة الربط'], sc ? ['— كابل السترينغ نفسه —'].concat(cableCalc(N, sc)) : []) }); return true; }
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'مسار السترينغ S' + k + ' كامل لنقطة الربط مع NEPCO', acts: [{ t: '🔎 تتبع خطوة خطوة', main: 1, fn: () => traceStr(S, k) }], lines: ['اضغط على أي بند لتشوف مواصفاته ومعادلاته:'].concat(steps, ['🔌 بعد لوحة الـ 33 kV: خط الربط لمحطة NEPCO والعداد عند نقطة الربط'], sc ? ['— كابل السترينغ نفسه —'].concat(cableCalc(N, sc)) : []) }); return true; }
 /* jump to any item by its id (from a card, the list in a card, or the report) */
 function netGo(S, id) { const N = S.net && S.net.N; if (!N) return false; let m;
-  if ((m = /^S(\d+)$/.exec(id))) return showPath(S, +m[1]);
+  if ((m = /^S(\d+)$/.exec(id))) return showStr(S, +m[1]);
   const c = N.cables.find(q => q.id === id); if (c) { showCable(S, c); return true; }
   const q = N.eq.find(e => e.id === id); if (q) { showEq(S, q); return true; }
   const t = (N.tabs || []).find(x => x.lab === id); if (t) { showTab(S, t); return true; }
@@ -621,8 +686,30 @@ function screenPick(S, xy, withStr) { const N = S.net.N, el = S.renderer.domElem
     for (let j = 0; j < sg.length; j++) { const a = px(P[j * 6], P[j * 6 + 1], P[j * 6 + 2]), b = a && px(P[j * 6 + 3], P[j * 6 + 4], P[j * 6 + 5]); if (!a || !b) continue;
       const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((cx - a[0]) * vx + (cy - a[1]) * vy) / l2)), d = Math.hypot(a[0] + u * vx - cx, a[1] + u * vy - cy), k = N.cables[sg[j]].k, wl = Math.hypot(P[j * 6 + 3] - P[j * 6], P[j * 6 + 5] - P[j * 6 + 2]) || 1, tl = Math.min(TOL[k] || 6, Math.max(2, Math.sqrt(l2) / wl * (NETW[k] || 0.3) * 6)); /* pixels per metre × a few band widths: from far the lines are dense, so the band itself must be hit */ if (d < tl && d / tl < (dcr || 1)) { dcr = d / tl; dc = d; cab = sg[j]; } } });
   if (eq != null && (cab == null || der <= dcr * 1.5)) { showEq(S, N.eq[eq]); return true; }
-  if (cab != null) { const c = N.cables[cab]; if (c.k === 'str') return showPath(S, +c.id.slice(1)); showCable(S, c); return true; }
+  if (cab != null) { const c = N.cables[cab]; if (c.k === 'str') return showStr(S, +c.id.slice(1)); showCable(S, c); return true; }
   return false; }
+/* what is under the mouse at this zoom: the whole plant → a block (or the station / switchgear); one block → a table, and close up → one string of it; a device or cable wins where it is hit */
+function netItemAt(S, xy) { const N = S.net.N; S.ray.setFromCamera(xy, S.cam); const hs = S.ray.intersectObjects(S.net.objs.filter(o => !o.isLineSegments), false); if (!hs.length) return null; const d = S.cam.position.distanceTo(S.ctr.target);
+  const eq = hs.find(x => x.object.userData.eq != null && x.distance < hs[0].distance + 4 && (S.net.all ? ['st', 'msw'].indexOf(N.eq[x.object.userData.eq].k) >= 0 : N.eq[x.object.userData.eq].k !== 'st' || x === hs[0]));
+  if (eq) return { k: 'eq', q: N.eq[eq.object.userData.eq] };
+  if (S.net.all) { const b = hs.find(x => x.object.userData.blk); return b ? { k: 'blk', b: b.object.userData.blk[0] } : null; }
+  const th = hs.find(x => x.object.userData.tab); if (!th) { const f = hs.find(x => x.object.userData.strF); return f ? { k: 'str', s: f.object.userData.strF[f.faceIndex] } : null; } const t = th.object.userData.tab[th.instanceId]; if (!t) return null;
+  if (d < 60) { const f = hs.find(x => x.object.userData.strF && x.distance < th.distance + 4), sk = f && f.object.userData.strF[f.faceIndex]; if (sk && t.ss.some(z => z[0] === sk)) return { k: 'str', s: sk, t }; }
+  return { k: 'tab', t }; }
+function netHover(S, xy) { const it = netItemAt(S, xy), key = it ? it.k + ':' + (it.b ?? it.s ?? (it.t && it.t.id) ?? (it.q && it.q.id)) : ''; if (key === S.hovK) return; S.hovK = key; S.renderer.domElement.style.cursor = it ? 'pointer' : (S.hand ? 'grab' : '');
+  if (S.hov) { S.scene.remove(S.hov); S.hov.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); S.hov = null; } if (!it) return; const g = new THREE.Group(); S.hov = g; S.scene.add(g); const N = S.net.N, col = '#22d3ee';
+  if (it.k === 'blk') { const cs = S.net.blkR && S.net.blkR[it.b]; if (cs) { const r = Math.max(0.6, S.cam.position.distanceTo(S.ctr.target) / 250); hlTubes(g, cs.concat([cs[0]]), r, 1, col); hlTag(g, 'بلوك ' + (it.b + 1) + ' · كليك يمين لخصائصه، كليك ليفتح', cen(cs), 16, 3); } }
+  else if (it.k === 'tab') { const P = it.t.rc.concat([it.t.rc[0]]); for (let j = 1; j < P.length; j++) hlTubes(g, [P[j - 1], P[j]], 0.1, (P[j - 1][2] + P[j][2]) / 2 + 0.2, col); hlTag(g, it.t.lab + ' · ' + it.t.ss.length + ' string', it.t.p, it.t.h + 1.6, 0.7); }
+  else if (it.k === 'str') { const c = strCab(N, it.s); if (c) hlStrArea(g, c, col, 'S' + it.s + ' → ' + c.to.split(' ')[0], 0.55); }
+  else if (it.k === 'eq') { const q = it.q, big = q.k === 'st' || q.k === 'msw', m = new THREE.Mesh(new THREE.TorusGeometry(big ? 9 : 1.2, big ? 0.5 : 0.1, 8, 32), new THREE.MeshBasicMaterial({ color: col })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.6, -q.p[1]); g.add(m); hlTag(g, q.id, q.p, big ? 12 : 2.6, big ? 2 : 0.6); } }
+/* right click: the properties of whatever is under the mouse, and where it is connected */
+function netProps(S, xy) { const it = netItemAt(S, xy), N = S.net.N; if (!it) return screenPick(S, xy, true);
+  if (it.k === 'str') return showStr(S, it.s); if (it.k === 'tab') { showTab(S, it.t); return true; } if (it.k === 'eq') { showEq(S, it.q); return true; }
+  const b = it.b, tb = N.tabs.filter(t => t.b === b), inv = N.eq.filter(e => e.k === 'inv' && e.b === b), cb = N.eq.filter(e => e.k === 'cb' && e.b === b), st = N.eq.find(e => e.id === 'ST' + (b + 1)), mv = N.cables.find(c => c.k === 'mv' && (c.bs || []).indexOf(b) >= 0), ns = tb.reduce((a, t) => a + t.ss.length, 0);
+  const g = hlStart(S), cs = S.net.blkR && S.net.blkR[b]; if (cs) hlTubes(g, cs.concat([cs[0]]), 0.8, 1, '#facc15'); if (mv) hlTubes(g, partPts(N, mv, (tb[0] && tb[0].ss[0] || [0])[0]), 0.8, 0.6, '#c4b5fd');
+  S.cb.onInfo && S.cb.onInfo({ col: '#0f172a', title: 'بلوك ' + (b + 1), acts: S.cb.onZone ? [{ t: 'افتح البلوك (طاولاته وسترنغاته)', main: 1, fn: () => S.cb.onZone(b) }] : [],
+    lines: [tb.length + ' طاولة · ' + ns + ' string · ' + tb.reduce((a, t) => a + t.nm, 0) + ' لوح', (cb.length ? cb.length + ' صندوق تجميع: ' + cb.map(e => e.id).join('، ') + ' · ' : '') + inv.length + ' انفيرتر: ' + inv.map(e => e.id).join('، '),
+      st ? 'المحطة: ' + st.id + ' · ' + st.title : '', mv ? 'خط الـ MV: ' + mv.id + ' (' + mv.from + ') ← ' + mv.to + ' · ' + mv.type : '', 'الطاقة: السترنغات ← ' + (cb.length ? 'صناديق التجميع ← DC رئيسي ← ' : '') + 'الانفيرترات ← ' + (st ? st.id : 'المحطة') + ' ← ' + (mv ? mv.id : 'MV') + ' ← MSW'].filter(Boolean) }); return true; }
 function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.setFromCamera(xy, S.cam); const d = S.cam.position.distanceTo(S.ctr.target); S.ray.params.Line = { threshold: Math.max(0.15, d / 250) };
   if (S.net.all && screenPick(S, xy, false)) return true; // the whole plant: a device or cable under the cursor wins over the block around it
   const hs = S.ray.intersectObjects(S.net.objs, false); if (!hs.length) return screenPick(S, xy, true); const N = S.net.N;
@@ -632,7 +719,9 @@ function netPick(S, xy) { if (!S.net || !S.net.objs.length) return false; S.ray.
   const h = u0.blk ? (near(u => u.eq != null && N.eq[u.eq].k === 'msw') || hs[0]) : u0.tab ? (near(u => u.fh) || near(u => u.eq != null) || near(u => u.seg) || hs[0]) : u0.eq != null ? (near(u => u.fh) || (N.eq[u0.eq].k === 'st' && small()) || hs[0]) : hs[0];
   const bh = S.net.all && hs.find(x => x.object.userData.blk), U = (bh && !(h.object.userData.eq != null && N.eq[h.object.userData.eq].k !== 'cb') ? bh : h).object.userData, h2 = bh && U === bh.object.userData ? bh : h;
   if (U.blk) { const b = U.blk[0]; if (b == null) return false; if (S.cb.onZone) S.cb.onZone(b); return true; } // the whole plant: a click on a block opens it (its tables numbered)
-  if (U.fh) { const f = N.fh[U.fh[h2.instanceId]]; return f ? showPath(S, f.k) : false; }
-  if (U.tab) { const t = U.tab[h2.instanceId]; if (!t) return false; showTab(S, t); return true; }
-  if (U.seg) { const c = N.cables[U.seg[Math.floor(h2.index / 2)]]; if (!c) return false; if (c.k === 'str') return showPath(S, +c.id.slice(1)); showCable(S, c); return true; }
+  if (U.fh) { const f = N.fh[U.fh[h2.instanceId]]; return f ? showStr(S, f.k) : false; }
+  if (U.tab) { const t = U.tab[h2.instanceId]; if (!t) return false; const sh = S.selTab === t.id && hs.find(x => x.object.userData.strF && x.distance < h2.distance + 4); /* the table is already open: a click on one of its strings opens that string */
+    if (sh) { const sk = sh.object.userData.strF[sh.faceIndex]; if (sk && t.ss.some(z => z[0] === sk)) return showStr(S, sk); } showTab(S, t); return true; }
+  if (U.strF) { const sk = U.strF[h2.faceIndex]; if (sk) return showStr(S, sk); }
+  if (U.seg) { const c = N.cables[U.seg[Math.floor(h2.index / 2)]]; if (!c) return false; if (c.k === 'str') return showStr(S, +c.id.slice(1)); showCable(S, c); return true; }
   if (U.eq != null) { showEq(S, N.eq[U.eq]); return true; } return false; }
