@@ -1,0 +1,27 @@
+// Installation puzzle: the job cut into real-size pieces per crew per work day; and the structure fixing method (rooftop ballast blocks, ground piles by a ramming machine)
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+const { default: Controller } = await import('../lib/controller.js'); const { buildPuzzle, ORD } = await import('../lib/engine/puzzle.js'); const FX = await import('../lib/engine/fixing.js'); const RF = await import('../lib/engine/roof.js');
+const load = () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC); return c; };
+const roofTop = c => { const R = c.roof(); R.pts = [[0, 0], [40, 0], [40, 25], [0, 25]]; R.lay.loadPos = null; R.lay.roomPos = null; R.hb = 6; c.f.roof = JSON.stringify(R); c.f.mount = 'roof'; c.f.uMode = '0'; c.f.nInv = '1'; c.f.nstr = '9'; c.f.ns = '15'; c.lastC = c.sysCheck(); c.elecUpd(c.lastC); return c; };
+test('fixing: rooftop → concrete bases + cement blocks, ground soil → driven piles, rock → pre-drill, forced method kept', () => {
+  assert.equal(FX.fixKind({}, false), 'ballast'); assert.equal(FX.fixKind({}, true), 'pile'); assert.equal(FX.fixKind({ soil: 'rock' }, true), 'drill'); assert.equal(FX.fixKind({ soil: 'fill' }, true), 'footing');
+  assert.equal(FX.fixKind({ fix: 'anchor' }, false), 'anchor'); assert.equal(FX.fixKind({ fix: 'pile' }, false), 'ballast', 'a ground method is not used on a roof');
+  const c = roofTop(load()), F = c.fixOf(); assert.equal(F.k, 'ballast'); assert.ok(F.legs > 0 && F.baseKg > 100); assert.ok(F.lines.some(x => /بلوك/.test(x)));
+  const R = c.roof(), Y = c.roofLayout(R), ST = RF.structure(Y, R.lay); assert.match(RF.sectionSVG(Y, ST, F), /#a8a29e/, 'section shows the concrete base'); assert.match(FX.fixDetailSVG(F, ST), /بلوك|قاعدة/);
+  const P = load().fixOf(); assert.equal(P.k, 'pile'); assert.ok(P.emb >= 1.2 && P.ppd > 0 && P.pileLen.length); assert.ok(P.lines.some(x => /Ramming/.test(x))); });
+test('puzzle plant: every table gets F→S→M→E in order, every crew busy, eq per block, MV and commissioning last', () => { const c = load(), X = buildPuzzle(c), T = c.utilPlan();
+  assert.ok(!X.miss); assert.ok(X.teams > 1); assert.equal(new Set(X.pieces.map(p => p.id)).size, X.pieces.length, 'ids unique');
+  const per = {}; X.pieces.forEach(p => (p.tabs || []).forEach(x => { (per[x.id] = per[x.id] || []).push(p); }));
+  assert.equal(Object.keys(per).length, X.tabs.length); Object.values(per).forEach(L => { assert.deepEqual(L.map(p => p.stg), ['F', 'S', 'M', 'E']); for (let i = 1; i < L.length; i++) assert.ok(L[i].day >= L[i - 1].day); });
+  assert.equal(new Set(X.pieces.map(p => p.crew)).size, X.teams); assert.equal(X.pieces.filter(p => p.stg === 'T' && p.b >= 0).length, new Set(T.net.tabs.map(t => t.b)).size);
+  const C = X.pieces.find(p => p.stg === 'C'); assert.equal(C.day, X.days - 1); assert.ok(X.pieces.every(p => p.need.every(id => X.pieces.find(q => q.id === id).day <= p.dEnd)));
+  c.f.xTeams = '20'; assert.ok(buildPuzzle(c).days < X.days, 'more crews → fewer days'); });
+test('puzzle rooftop: a long table is cut into day-size parts with real dimensions, then the inverter', () => { const c = roofTop(load()), X = buildPuzzle(c);
+  assert.ok(X.tabs.length > 1); assert.ok(X.pieces.filter(p => p.stg === 'M').every(p => p.w <= 1.2)); assert.ok(X.pieces.some(p => p.stg === 'I'));
+  X.pieces.filter(p => p.tabs).forEach(p => { assert.match(p.dims, /\d × \d/); p.tabs.forEach(x => assert.equal(x.poly.length, 4)); }); assert.deepEqual([...new Set(X.pieces.map(p => p.stg))].sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b)), ['F', 'S', 'M', 'E', 'I', 'C']); });
+test('puzzle: split tables keep their totals; equipment and commissioning wait for the work before them', () => { const c = roofTop(load());
+  for (const r of ['', '40', '33']) { c.f.xMpd = r; const X = buildPuzzle(c), Y = c.roofLayout(c.roof()), sum = k => X.pieces.filter(p => p.stg === k).reduce((a, p) => a + p.tabs.reduce((b, x) => b + x[k === 'M' ? 'nm' : 'legs'], 0), 0);
+    assert.equal(sum('M'), Y.n, 'modules ' + r); assert.equal(sum('F'), X.tabs.reduce((a, x) => a + x.legs, 0)); assert.equal(X.tabs.reduce((a, x) => a + x.nm, 0), Y.n);
+    const C = X.pieces.find(p => p.stg === 'C'), I = X.pieces.find(p => p.stg === 'I'); assert.equal(C.need.length, X.pieces.length - 1); assert.ok(I.need.length > 0); }
+  const P = buildPuzzle(load()); P.pieces.filter(p => p.stg !== 'F').forEach(p => assert.ok(p.need.length > 0, p.id));
+  P.pieces.forEach(p => p.need.forEach(id => { const q = P.pieces.find(z => z.id === id); assert.ok(q.dEnd <= p.dEnd, p.id + ' after ' + id); })); });
