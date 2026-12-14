@@ -469,6 +469,7 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
       'محول ' + SP.tr.kVA + ' kVA · ' + SP.tr.ratio + ' · ' + SP.tr.vg + ' · Uk ' + SP.tr.zk + '%',
       'تبريد ' + SP.tr.cool + ' · ' + SP.tr.tap, 'تيار LV ' + Math.round(SP.tr.Ilv) + ' A · قاطع ACB · عزل ' + SP.tr.ins,
       'RMU 36 kV · 630 A · 25 kA/3s · CCV (قاطع vacuum للمحول)', 'حرارة تصميم 50°C · ' + SP.tr.std]); c.position.copy(v3(T.blocks[0].p, 14)); root.add(c); }
+  if (T.pocOff) return; /* execution view: the main switchgear and the grid connection are not built yet */
   // main 33 kV switchgear (e-house) at the grid end, and the grid connection
   const pc = T.poc, od = T.pocOut || [-1, 0], ot = (p, k, s) => [p[0] + od[0] * k - od[1] * s, p[1] + od[1] * k + od[0] * s]; // outward from the field: kiosk, poles, cards
   box(pc, 0, 16, 0.2, 7, M('#d6d3d1'), A); box(pc, 0.2, 12, 3.4, 4, '#e2e8f0', A); box(pc, 3.6, 12.3, 0.12, 4.3, '#94a3b8', A); fence(pc, 8.5, 4); tag('🏭 لوحة MV الرئيسية ' + T.U.mvKV + ' kV · ' + T.feeders.length + ' خط', pc, 6, 1.4);
