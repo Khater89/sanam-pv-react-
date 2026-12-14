@@ -117,7 +117,7 @@ function PuzzleIn({ ctl, X }) {
     {sp ? <div className="pz-how"><div className="xp-k">📋 {STG[sp.stg].t} · {sp.lab} · طاقم {sp.crew + 1} · اليوم {sp.day + 1}{sp.days > 1 ? '–' + (sp.dEnd + 1) : ''}</div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{sp.stg === 'F' && F ? <div className="sldw" dangerouslySetInnerHTML={{ __html: fixDetailSVG(F, ST) }} /> : null}
         <ul style={{ flex: 1, minWidth: 240 }}>{sp.qty ? <li><b>الكمية:</b> {sp.qty}{sp.dims ? ' · المقاس الحقيقي ' + sp.dims : ''}</li> : null}{how(sp).map((x, i) => <li key={i}>{x}</li>)}
-          {(sp.need || []).length ? <li className="mute">قبلها لازم تخلص: {sp.need.map(id => byId[id]).filter(Boolean).map(nm).join('، ')}</li> : null}</ul></div></div> : null}
+          {(sp.need || []).length ? <li className="mute">قبلها لازم تخلص: {sp.need.slice(0, 6).map(id => byId[id]).filter(Boolean).map(nm).join('، ')}{sp.need.length > 6 ? ' … (+' + (sp.need.length - 6) + ')' : ''}</li> : null}</ul></div></div> : null}
     {drag && byId[drag.id] ? <div className="pz-ghost" style={{ left: drag.x, top: drag.y }}><PieceSVG p={byId[drag.id]} pxm={pxm} max={700} col={STG[byId[drag.id].stg].col} /></div> : null}
     <div className="mute" style={{ marginTop: 6 }}>كل قطعة = شغل طاقم واحد بيوم عمل (أو أكثر إذا ذكرت)، بترتيب البناء من {X.plant ? 'بلوك 1' : 'أول طاولة'}: القواعد ← الهيكل ← الألواح ← الـ Strings. المعدلات من «معدلات الوقت» بخطة التنفيذ تحت{F && F.ppd ? '، والقواعد بمعدل ماكنة الدك ' + X.rates.ppd + ' عمود/يوم' : ''}.</div>
   </div>;

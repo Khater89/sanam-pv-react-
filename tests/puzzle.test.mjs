@@ -19,3 +19,9 @@ test('puzzle plant: every table gets F→S→M→E in order, every crew busy, eq
 test('puzzle rooftop: a long table is cut into day-size parts with real dimensions, then the inverter', () => { const c = roofTop(load()), X = buildPuzzle(c);
   assert.ok(X.tabs.length > 1); assert.ok(X.pieces.filter(p => p.stg === 'M').every(p => p.w <= 1.2)); assert.ok(X.pieces.some(p => p.stg === 'I'));
   X.pieces.filter(p => p.tabs).forEach(p => { assert.match(p.dims, /\d × \d/); p.tabs.forEach(x => assert.equal(x.poly.length, 4)); }); assert.deepEqual([...new Set(X.pieces.map(p => p.stg))].sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b)), ['F', 'S', 'M', 'E', 'I', 'C']); });
+test('puzzle: split tables keep their totals; equipment and commissioning wait for the work before them', () => { const c = roofTop(load());
+  for (const r of ['', '40', '33']) { c.f.xMpd = r; const X = buildPuzzle(c), Y = c.roofLayout(c.roof()), sum = k => X.pieces.filter(p => p.stg === k).reduce((a, p) => a + p.tabs.reduce((b, x) => b + x[k === 'M' ? 'nm' : 'legs'], 0), 0);
+    assert.equal(sum('M'), Y.n, 'modules ' + r); assert.equal(sum('F'), X.tabs.reduce((a, x) => a + x.legs, 0)); assert.equal(X.tabs.reduce((a, x) => a + x.nm, 0), Y.n);
+    const C = X.pieces.find(p => p.stg === 'C'), I = X.pieces.find(p => p.stg === 'I'); assert.equal(C.need.length, X.pieces.length - 1); assert.ok(I.need.length > 0); }
+  const P = buildPuzzle(load()); P.pieces.filter(p => p.stg !== 'F').forEach(p => assert.ok(p.need.length > 0, p.id));
+  P.pieces.forEach(p => p.need.forEach(id => { const q = P.pieces.find(z => z.id === id); assert.ok(q.dEnd <= p.dEnd, p.id + ' after ' + id); })); });

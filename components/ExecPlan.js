@@ -34,7 +34,7 @@ export default function ExecPlan({ ctl }) {
   const partAll = p => { const o = clone(), t = now(), on = !partDone(p); p.steps.forEach(s => { if (on) o.steps[s.id] = o.steps[s.id] || t; else delete o.steps[s.id]; }); const q = o.parts[p.id] || (o.parts[p.id] = { run: null, acc: 0 }); if (on) { stopP(o, p.id); q.done = t; const nx = P.find(x => x !== p && !x.steps.every(y => o.steps[y.id])); setOpen(nx ? nx.id : null); } else delete q.done; put(o); };
   const projTog = () => { const o = clone(); if (o.proj.run) { o.proj.acc += now() - o.proj.run; o.proj.run = null; Object.keys(o.parts).forEach(k => stopP(o, k)); } else o.proj.run = now(); put(o); };
   const reset = () => { if (typeof window !== 'undefined' && !window.confirm('أكيد بدك تمسح كل التقدم والعدادات؟')) return; put(EMPTY()); setOpen(null); };
-  const In = (k, label, step) => <div><label>{label}</label><input type="number" step={step} value={ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : ''} placeholder={String(k === 'xTeams' ? X.rates.teams : XP_RATES[k])} onChange={e => { ctl.set(k, e.target.value); bump(x => x + 1); }} /></div>;
+  const In = (k, label, step) => <div><label>{label}</label><input type="number" step={step} value={ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : ''} placeholder={String(k === 'xTeams' ? X.rates.teams : XP_RATES[k])} onChange={e => { ctl.set(k, e.target.value); bump(x => x + 1); ctl.emit(); }} /></div>;
   const pct = nS ? Math.round(nD / nS * 100) : 0, pT = elapsed(st.proj);
   return <div className="card noprint" id="x-plan">
     <h2>🏁 خطة التنفيذ خطوة بخطوة <small>من أول بلوك بالرسم · علّم ✓ Done على كل جزء بتخلصه</small></h2>
