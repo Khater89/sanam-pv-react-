@@ -6,6 +6,10 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { buildPuzzle, STG, ORD, crewCol, atomsOf, cmdOf } from '@/lib/engine/puzzle';
 import { fixDetailSVG } from '@/lib/engine/fixing';
+import dynamic from 'next/dynamic';
+import { Safe3D } from './Roof';
+import { dayProgress, kitOf } from '@/lib/engine/build3d';
+const Build3D = dynamic(() => import('./Build3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل الـ 3D…</div> });
 
 const EMPTY = () => ({ v: 1, done: {} });
 const r2 = x => Math.round(x * 100) / 100;
@@ -33,7 +37,7 @@ export default function Puzzle({ ctl }) {
 function PuzzleIn({ ctl, X }) {
   const key = 'sanam.xpuz.' + (ctl.f.puid || ctl.f.pname || 'x'), saveT = useRef(null), board = useRef(null), [, bump] = useState(0);
   const [st, setSt] = useState(() => { let o = null; try { o = JSON.parse(ctl.f.xPuz || 'null'); } catch (e) { } if (!o) try { o = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { } return o && o.v ? o : EMPTY(); });
-  const [day, setDay] = useState(null), [blk, setBlk] = useState(null), [sel, setSel] = useState(null), [drag, setDrag] = useState(null), [msg, setMsg] = useState(null), [bw, setBw] = useState(700), [flash, setFlash] = useState(null), [mode, setMode] = useState('guide'), [gCrew, setGCrew] = useState(0), [voice, setVoice] = useState(false);
+  const [day, setDay] = useState(null), [blk, setBlk] = useState(null), [sel, setSel] = useState(null), [drag, setDrag] = useState(null), [msg, setMsg] = useState(null), [bw, setBw] = useState(700), [flash, setFlash] = useState(null), [mode, setMode] = useState('3d'), [gCrew, setGCrew] = useState(0), [voice, setVoice] = useState(false);
   useEffect(() => { const el = board.current; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => setBw(el.clientWidth || 700)); ro.observe(el); return () => ro.disconnect(); }, []);
   const put = o => { setSt(o); const j = JSON.stringify(o); try { localStorage.setItem(key, j); } catch (e) { } ctl.set('xPuz', j);
     clearTimeout(saveT.current); saveT.current = setTimeout(() => { if (ctl.sess && ctl.curPid && ctl.projSave) ctl.projSave(false); }, 4000); };
@@ -96,15 +100,16 @@ function PuzzleIn({ ctl, X }) {
     : p.stg === 'I' ? ['ثبّت الانفيرترات/الصناديق بالمكان المعلّم، بتهوية حسب الداتا شيت، ووصّل مداخل الـ Strings والتأريض.'] : p.stg === 'T' ? ['قاعدة خرسانية جاهزة، تنزيل بالكرين، توصيل LV/MV والتأريض.'] : p.stg === 'V' ? ['خندق ≈ 1.0 m، رمل وبلاط وشريط تحذير، نهايات 36 kV من فني معتمد، وفحص VLF.'] : ['تشغيل بلوك بلوك، فحص IEC 62446-1، التسليم والمخططات كما نُفّذت.'];
   const crews = Array.from({ length: X.teams }, (_, k) => k), maxMini = 230;
   return <div className="card noprint" id="x-puzzle">
-    <h2>🧩 بزل التركيب: المشروع مقسّم أيام عمل حسب الطاقم <small>اسحب القطعة لمكانها على المخطط لما تخلص · المقاسات حقيقية بالمتر</small></h2>
+    <h2>🏗 التنفيذ يوم بيوم: المشروع مقسّم أيام عمل حسب الطاقم <small>شوف بالـ 3D شو انبنى وشو بينبني اليوم، ومين بيشتغل وين · المقاسات حقيقية بالمتر</small></h2>
     <div className="xp-top">
       <div className="xp-clock"><div className="mute">📅 اليوم المخطط</div><b>{d + 1} / {X.days}</b><div className="mute">{X.teams} طاقم × {X.crew} أشخاص</div></div>
       <div className="xp-prog"><div className="mute">الإنجاز {nD} / {PC.length} قطعة · {pct}٪ من أيام العمل{t0 ? ' · بلّشت ' + new Date(t0).toLocaleDateString('en-GB') + ' (' + gone + ' يوم) والمنجز بيوصل لليوم ' + ahead + ' من الخطة' : ''}</div><div className="xp-bar"><i style={{ width: pct + '%' }} /></div>
         <div className="pz-leg">{ORD.filter(k => PC.some(p => p.stg === k)).map(k => <span key={k}><i style={{ background: STG[k].col }} />{k === 'F' && F ? STG.F.t + ' (' + F.short + ')' : STG[k].t}</span>)}</div></div>
-      <div className="pz-nav"><button className={'sm' + (mode === 'guide' ? ' pri' : '')} onClick={() => setMode('guide')}>📣 وضع الأوامر</button><button className={'sm' + (mode !== 'guide' ? ' pri' : '')} onClick={() => setMode('tray')}>🧩 البزل كامل</button><button className={'sm' + (voice ? ' on' : '')} onClick={() => setVoice(!voice)}>{voice ? '🔊' : '🔈'} صوت</button>{mode === 'guide' ? null : <><button className="sm" disabled={d <= 0} onClick={() => setDay(Math.max(0, d - 1))}>‹ يوم قبل</button><button className="sm pri" onClick={() => setDay(null)}>اليوم الحالي</button><button className="sm" disabled={d >= X.days - 1} onClick={() => setDay(Math.min(X.days - 1, d + 1))}>يوم بعد ›</button>
+      <div className="pz-nav"><button className={'sm' + (mode === '3d' ? ' pri' : '')} onClick={() => setMode('3d')}>🏗 3D يوم بيوم</button><button className={'sm' + (mode === 'guide' ? ' pri' : '')} onClick={() => setMode('guide')}>📣 وضع الأوامر</button><button className={'sm' + (mode === 'tray' ? ' pri' : '')} onClick={() => setMode('tray')}>🧩 البزل 2D</button><button className={'sm' + (voice ? ' on' : '')} onClick={() => setVoice(!voice)}>{voice ? '🔊' : '🔈'} صوت</button>{mode !== 'tray' ? null : <><button className="sm" disabled={d <= 0} onClick={() => setDay(Math.max(0, d - 1))}>‹ يوم قبل</button><button className="sm pri" onClick={() => setDay(null)}>اليوم الحالي</button><button className="sm" disabled={d >= X.days - 1} onClick={() => setDay(Math.min(X.days - 1, d + 1))}>يوم بعد ›</button>
         {X.plant ? <select value={String(b)} onChange={e => setBlk(e.target.value === 'all' ? 'all' : +e.target.value)}>{X.blocks.map(k => <option key={k} value={k}>بلوك {k + 1}</option>)}<option value="all">كل المحطة + MV</option></select> : null}</>}</div>
     </div>
     {msg ? <div className={msg.bad ? 'warn' : 'ok'} style={{ margin: '4px 0' }}>{msg.t}</div> : null}
+    {mode === '3d' ? <Day3D ctl={ctl} X={X} PC={PC} st={st} put={put} isD={isD} curDay={curDay} setMsg={setMsg} /> : <>
     <div className="pz-wrap">
       <div className="pz-board" ref={board}>
         <svg width="100%" height={H} viewBox={VB.join(' ')} onClick={gp ? undefined : boardClick} style={{ background: '#f8fafc', borderRadius: 8, touchAction: 'none' }}>
@@ -155,7 +160,65 @@ function PuzzleIn({ ctl, X }) {
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{sp.stg === 'F' && F ? <div className="sldw" dangerouslySetInnerHTML={{ __html: fixDetailSVG(F, ST) }} /> : null}
         <ul style={{ flex: 1, minWidth: 240 }}>{sp.qty ? <li><b>الكمية:</b> {sp.qty}{sp.dims ? ' · المقاس الحقيقي ' + sp.dims : ''}</li> : null}{how(sp).map((x, i) => <li key={i}>{x}</li>)}
           {(sp.need || []).length ? <li className="mute">قبلها لازم تخلص: {sp.need.slice(0, 6).map(id => byId[id]).filter(Boolean).map(nm).join('، ')}{sp.need.length > 6 ? ' … (+' + (sp.need.length - 6) + ')' : ''}</li> : null}</ul></div></div> : null}
+    </>}
     {drag && byId[drag.id] ? <div className="pz-ghost" style={{ left: drag.x, top: drag.y }}><PieceSVG p={byId[drag.id]} pxm={pxm} max={700} col={STG[byId[drag.id].stg].col} /></div> : null}
     <div className="mute" style={{ marginTop: 6 }}>كل قطعة = شغل طاقم واحد بيوم عمل (أو أكثر إذا ذكرت)، بترتيب البناء من {X.plant ? 'بلوك 1' : 'أول طاولة'}: القواعد ← الهيكل ← الألواح ← الـ Strings. المعدلات من «معدلات الوقت» بخطة التنفيذ تحت{F && F.ppd ? '، والقواعد بمعدل ماكنة الدك ' + X.rates.ppd + ' عمود/يوم' : ''}.</div>
+  </div>;
+}
+
+/* 🏗 the execution in 3D, day by day: the site as built up to this day, today's work growing with the clock (7:00 → 15:00) with every crew and its kit,
+   and the list of today's jobs per crew in plain words. «✓ خلصنا شغل اليوم» puts the day's pieces in place and moves to the next day. */
+const hhmm = f => { const m = Math.round((7 + f * 8) * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
+  const [d0, setD] = useState(null), [frac, setFrac] = useState(0), [play, setPlay] = useState(false), [blk, setBlk] = useState(null), [focus, setFocus] = useState(null), [fit, setFit] = useState(0);
+  const d = d0 != null ? d0 : st.day3 != null && st.day3 >= curDay ? Math.min(X.days - 1, st.day3) : Math.max(0, curDay), R = useMemo(() => ctl.roof(), [ctl.f.roof]), roof = ctl.f.mount !== 'ground' && (+R.hb || 0) > 0.1, z0 = roof ? +R.hb : 0; // eslint-disable-line
+  const nA = useMemo(() => { const m = {}; return p => m[p.id] != null ? m[p.id] : (m[p.id] = atomsOf(p, X).length); }, [X]);
+  useEffect(() => { if (!play) return; const t = setInterval(() => setFrac(f => { if (f >= 1) { setPlay(false); return 1; } return Math.min(1, f + 0.0125); }), 150); return () => clearInterval(t); }, [play]);
+  const todayAll = PC.filter(p => p.day <= d && p.dEnd >= d), open = todayAll.filter(p => !isD(p.id)), prog = useMemo(() => dayProgress(open, d, frac, nA), [open.map(p => p.id).join(), d, frac]); // eslint-disable-line
+  const b = !X.plant ? null : blk != null ? blk : (() => { const q = todayAll.find(p => p.b != null && p.b >= 0); return q ? q.b : todayAll.some(p => p.b === -1) ? 'all' : X.blocks[0]; })();
+  const inB = p => !X.plant || b === 'all' || p.b === b, vis = PC.filter(inB), tabs = X.tabs.filter(x => !X.plant || b === 'all' || x.b === b);
+  const view = useMemo(() => { const P = tabs.flatMap(x => x.poly).concat(vis.filter(p => p.eq || p.line).flatMap(p => (p.eq || []).map(e => e.p).concat(p.line || []))).concat(X.plant ? [] : X.site);
+    return P.length ? P.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])], [1e9, 1e9, -1e9, -1e9]) : X.bb; }, [X, b]); // eslint-disable-line
+  const full = vis.filter(p => isD(p.id) || p.dEnd < d), cur = open.filter(inB).map(p => ({ p, n: Math.max(prog.shown[p.id] || 0, ((st.at || {})[p.id] || []).length), today: true }));
+  vis.filter(p => !isD(p.id) && p.day > d && st.at && (st.at[p.id] || []).length).forEach(p => cur.push({ p, n: st.at[p.id].length }));
+  const bt = new Set(); full.concat(cur.map(c => c.p)).forEach(p => (p.tabs || []).forEach(x => bt.add(x.tid))); const ghost = tabs.filter(x => !bt.has(x.id));
+  const now = {}; Object.keys(prog.now).forEach(k => { if (inB(prog.now[k].p)) now[k] = prog.now[k]; });
+  const crews = [...new Set(todayAll.map(p => p.crew))].sort((a, c) => a - c);
+  /* a big plant: open the day on the first crew at work in the block (the whole block is one click away: «🔭 شوف الكل») */
+  useEffect(() => { if (!X.plant) return; const k = Object.keys(now)[0]; if (k != null) setFocus({ p: now[k].p, i: now[k].i, t: Date.now() }); }, [d, b]); // eslint-disable-line
+  const finish = () => { const o = JSON.parse(JSON.stringify(st)), t = Date.now(), L = PC.filter(p => p.dEnd <= d && !o.done[p.id]); let n = 0, ch = true;
+    while (ch) { ch = false; L.forEach(p => { if (!o.done[p.id] && (p.need || []).every(id => o.done[id])) { o.done[p.id] = t; n++; ch = true; } }); }
+    /* a piece that goes on tomorrow keeps what was done of it today, and the 3D opens on the next day */
+    PC.filter(p => p.day <= d && p.dEnd > d && !o.done[p.id]).forEach(p => { const n = nA(p), k = Math.round(n * (d - p.day + 1) / Math.max(1, p.days)), A = new Set(((o.at = o.at || {})[p.id]) || []); for (let i = 0; i < k; i++) A.add(i); o.at[p.id] = [...A]; (o.br = o.br || {})[p.id] = o.br[p.id] || t; });
+    o.day3 = Math.min(X.days - 1, d + 1); put(o); setD(Math.min(X.days - 1, d + 1)); setFrac(0); setPlay(false); setMsg({ t: '✓ خلصنا شغل اليوم ' + (d + 1) + ' (' + n + ' شغلة انحطت بمكانها). هسا اليوم ' + Math.min(X.days, d + 2) + '.' }); };
+  const go = p => { if (X.plant && p.b === -1 && b !== 'all') setBlk('all'); else if (X.plant && p.b != null && p.b >= 0 && p.b !== b) setBlk(p.b); setFocus({ p, i: Math.max(0, (prog.shown[p.id] || 0) - 1), t: Date.now() }); };
+  return <div className="b3-wrap">
+    <div className="b3-bar">
+      <button className="sm" disabled={d <= 0} onClick={() => { setD(d - 1); setFrac(0); setPlay(false); }}>‹ اليوم اللي قبل</button>
+      <b className="b3-day">📅 اليوم {d + 1} من {X.days}</b>
+      <button className="sm" disabled={d >= X.days - 1} onClick={() => { setD(d + 1); setFrac(0); setPlay(false); }}>اليوم اللي بعد ›</button>
+      <button className={'b' + (play ? '' : ' pri')} onClick={() => { if (frac >= 1) setFrac(0); setPlay(!play); }}>{play ? '⏸ وقّف' : '▶ شغّل اليوم'}</button>
+      <label className="b3-clock">🕖 {hhmm(frac)} <input type="range" min="0" max="1" step="0.0125" value={frac} onChange={e => { setPlay(false); setFrac(+e.target.value); }} /></label>
+      <button className="b ok2" onClick={finish} title="بتحط كل شغل اليوم بمكانه وبتنقلك لليوم الجاي">✓ خلصنا شغل اليوم</button>
+      <button className="sm" onClick={() => setFit(fit + 1)}>🔭 شوف الكل</button>
+      {X.plant ? <select style={{ width: 'auto' }} value={String(b)} onChange={e => setBlk(e.target.value === 'all' ? 'all' : +e.target.value)}>{X.blocks.map(k => <option key={k} value={k}>بلوك {k + 1}</option>)}<option value="all">كل المحطة (أبطأ)</option></select> : null}
+    </div>
+    <div className="b3-main">
+      <div className="b3-view"><Safe3D onSave={() => ctl.projSave && ctl.projSave(false)}><Build3D X={X} z0={z0} site={R.pts} roof={roof} view={view} full={full} cur={cur} now={now} ghost={ghost} focus={focus} fit={fit} crewN={X.crew} /></Safe3D>
+        <div className="b3-leg"><span><i style={{ background: '#1e3a8a' }} />خلص (بألوانه الحقيقية)</span><span><i style={{ background: '#f97316', opacity: 0.5 }} />شغل اليوم اللي لسا</span><span><i style={{ background: '#fff', border: '1px solid #94a3b8' }} />طاولات لسا ما بلّشت</span><span>👷 الطاقم بخوذ صفرا مع ماكنته/أغراضه</span><span className="mute">🖱 لف بالماوس، والعجلة للتكبير</span></div></div>
+      <div className="b3-tasks">
+        <div className="xp-k">📋 مهام اليوم {d + 1}</div>
+        {crews.map(k => { const L = todayAll.filter(p => p.crew === k), cnow = prog.now[k]; return <div key={k} className="b3-crew" style={{ borderColor: crewCol(k) }}>
+          <div className="b3-ch" style={{ color: crewCol(k) }}>👷 طاقم {k + 1} · {X.crew} عمال{cnow ? ' · 🧰 ' + kitOf(cnow.p.stg, X).t : ''}</div>
+          {L.map(p => { const C = cmdOf(p, X), n = nA(p), dn = isD(p.id), sh = dn ? n : Math.min(n, prog.shown[p.id] || 0), on = cnow && cnow.p.id === p.id;
+            return <div key={p.id} className={'b3-task' + (on ? ' on' : '') + (dn ? ' done' : '')} onClick={() => go(p)} title="اضغط عشان تروح عليها بالـ 3D">
+              <div><b style={{ color: STG[p.stg].col }}>{C.go}</b> · {p.lab}{X.plant && p.b >= 0 ? ' (بلوك ' + (p.b + 1) + ')' : ''}{p.days > 1 ? ' · يوم ' + (d - p.day + 1) + ' من ' + p.days : ''}</div>
+              {p.qty || p.dims ? <div className="mute">{p.qty || ''}{p.qty && p.dims ? ' · ' : ''}{p.dims || ''}</div> : null}
+              <div className="mute">🧰 جيب: {C.bring.filter(Boolean).slice(0, 3).join('، ')}</div>
+              <div className="xp-bar"><i style={{ width: Math.round(sh / Math.max(1, n) * 100) + '%', background: STG[p.stg].col }} /></div>
+              <div className="mute">{dn ? '✓ خلصت' : sh + ' / ' + n + ' ' + C.unit + (on ? ' · شغالين هسا 👷' : '')}</div></div>; })}</div>; })}
+        {!crews.length ? <div className="mute">ما في شغل بهاليوم.</div> : null}
+      </div>
+    </div>
   </div>;
 }

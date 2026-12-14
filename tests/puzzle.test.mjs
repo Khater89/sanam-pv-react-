@@ -32,3 +32,18 @@ test('guided mode: every piece has an order (bring + do) and its single actions 
       if (p.stg === 'F') assert.equal(A.length, p.tabs.reduce((a, x) => a + x.legs, 0), 'one click per pile/base ' + p.id);
       if (p.stg === 'M') assert.ok(A.every(a => a.k === 'poly')); });
     const E = X.pieces.filter(p => p.stg === 'E').reduce((a, p) => a + atomsOf(p, X).length, 0); assert.equal(E, X.plant ? c.utilPlan().net.cables.filter(q => q.k === 'str').length : new Set(c.roofLayout(c.roof()).tables.flatMap(t => t.mods.map(m => Math.floor(m.idx / X.ns)))).size, 'every string is one action'); } });
+test('3D build: one 3D part per action in the same order, modules = layout, the day grows with the clock', async () => { const { atomsOf } = await import('../lib/engine/puzzle.js'); const B = await import('../lib/engine/build3d.js');
+  for (const c of [roofTop(load()), load()]) { const X = buildPuzzle(c), z0 = c.f.mount === 'roof' ? 6 : 0, L = X.plant ? X.pieces.filter(p => p.b === 0 || p.b === -1 || p.stg === 'C') : X.pieces;
+    L.forEach(p => { const A = atomsOf(p, X), P = B.parts3D(p, X, z0); assert.equal(P.length, A.length, p.id); P.forEach(q => q.prims.forEach(r => { const v = r.k === 'bar' ? r.a.concat(r.b) : r.p; assert.ok(v.every(Number.isFinite), p.id); })); });
+    if (!X.plant) { const n = X.pieces.filter(p => p.stg === 'M').reduce((a, p) => a + B.parts3D(p, X, z0).reduce((b, q) => b + q.prims.length, 0), 0); assert.equal(n, c.roofLayout(c.roof()).n, 'every module drawn once');
+      const F = X.pieces.find(p => p.stg === 'F'); assert.ok(B.parts3D(F, X, z0)[0].prims.some(r => r.c === 'blk'), 'cement blocks on the base'); }
+    else assert.equal(B.parts3D(X.pieces.find(p => p.stg === 'F'), X, 0)[0].prims[0].c, 'pile');
+    const today = X.pieces.filter(p => p.day <= 0 && p.dEnd >= 0), n = p => atomsOf(p, X).length, a = B.dayProgress(today, 0, 0.3, n), b = B.dayProgress(today, 0, 1, n);
+    assert.ok(Object.keys(b.now).length >= 1); today.forEach(p => { assert.ok(a.shown[p.id] <= b.shown[p.id]); if (p.dEnd === 0) assert.equal(b.shown[p.id], n(p), 'end of the shift = the day\'s pieces done'); }); } });
+test('split tables: orders ask for what the drawing shows, and a string waits for all its modules', async () => { const { atomsOf, cmdOf } = await import('../lib/engine/puzzle.js'); const c = roofTop(load());
+  for (const r of ['', '40']) { c.f.xMpd = r; const X = buildPuzzle(c), by = {}; X.pieces.forEach(p => { by[p.id] = p; });
+    X.pieces.filter(p => p.stg === 'F' || p.stg === 'M').forEach(p => { const n = p.tabs.reduce((a, x) => a + x[p.stg === 'F' ? 'legs' : 'nm'], 0);
+      if (p.stg === 'F') assert.equal(atomsOf(p, X).length, n, 'bases asked = bases drawn ' + p.id); else assert.match(cmdOf(p, X).bring[0], new RegExp('^' + n + ' ')); });
+    X.pieces.filter(p => p.stg === 'E').forEach(p => p.tabs.forEach(x => { const t = X.Ym[x.tid], need = new Set(p.need); atomsOf(p, X).forEach(a => { const k = +a.lab.replace(/\D/g, '') - 1;
+      t.mods.filter(m => m.idx != null && Math.floor(m.idx / X.ns) === k).forEach(m => { const M = X.pieces.find(q => q.stg === 'M' && q.tabs.some(y => y.tid === x.tid && (m.u0 + m.u1) / 2 >= y.u0 - 1e-6 && (m.u0 + m.u1) / 2 <= y.u1 + 1e-6));
+        assert.ok(M && (need.has(M.id) || M.tabs.some(y => y.id === x.id)), 'string S' + (k + 1) + ' waits for ' + (M && M.id)); assert.ok(M.day <= p.dEnd); }); }); })); } });
