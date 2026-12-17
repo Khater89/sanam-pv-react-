@@ -21,3 +21,4 @@ test('home: string, AC and earthing cables with from/to and the derating chain',
 test('plant (Ma\'an): the next smaller size fails on current or voltage drop, or a minimum rules', () => { const it = X.xsItems(p65());
   assert.ok(it.some(x => x.kind === 'mv')); it.filter(x => x.smaller).forEach(x => assert.ok(x.smaller.failI || x.smaller.failV || x.minWhy || x.man, x.id + ': ' + x.gov)); });
 test('detailed wiring links carry the real cable sizes', () => { for (const c of [home(), p65()]) { const S = W.wiringSpec(c); const L = S.links.filter(l => l.xs); assert.ok(L.length >= 2); L.forEach(l => assert.ok(l.xs.OD > 0 && l.xs.A > 0)); } });
+test('a plant link shows its own cable, not the plant-wide maximum', () => { const S = W.wiringSpec(p65()); S.links.filter(l => l.xs && l.cab).forEach(l => { assert.equal(l.xs.A, l.cab.A, l.a + '>' + l.b); assert.equal(l.xs.np, l.cab.np); assert.ok(l.lab.startsWith(l.xs.A + ' mm²')); }); });
