@@ -89,12 +89,15 @@ export function buildWiring(root, spec) { const pick = [], wires = [], zc = {}, 
       const key = K(p, s.a[0], s.a[1], 'o'); un(key, K(p, s.b[0], s.b[1], 'i')); tube(pts, t, 0.011, cd, key); }); });
   /* 5) cables between boxes: down into the trench, along, and up (one lane per conductor) */
   spec.links.forEach(L => { const A = P[L.a], B = P[L.b]; if (!A || !B) return; const w = linkNet(L, A, B), nW = w.length;
+    /* true size: each conductor's tube is as thick as its real insulated core (lib/engine/xsect.js), 1 mm = 0.0011 scene units; the lanes open up to fit */
+    const xs = L.xs, coreD = xs ? (xs.kind === 'lv' && xs.G.bodies[1] ? 2 * xs.G.bodies[1].layers[1].r : xs.OD) : 0, rW = xs ? Math.max(0.004, coreD * 0.0011) : 0.018, gap = Math.max(0.035, 2.4 * rW);
+    const xsLine = xs ? ['المقطع الحقيقي: ' + xs.A + ' mm²' + (xs.np > 1 ? ' × ' + xs.np + ' بالتوازي' : '') + '، قطر الموصل ' + xs.dC + ' mm، القطر الخارجي ' + xs.OD.toFixed(1) + ' mm (سماكة السلك بالرسمة بنفس النسبة)'] : [];
     w.forEach((c, j) => { const ea = A.els[c.a[0]], eb = B.els[c.b[0]], t = c.t; let a = poutAt(A, ea, c.a[1]), b = pinAt(B, eb, c.b[1]); if (ea.k === 'pebar') a = [ea.x + ea.w, ea.peY, 0.12]; if (eb.k === 'pebar') b = [eb.x + 0.05, eb.peY, 0.12];
       if (ea.k === 'bus') a = [ea['bx_' + t] || a[0], a[1], a[2]];
-      const zl = 0.25 + (j - nW / 2) * 0.035, yT = -0.08, xa = A.x1 + 0.08 + (j % 8) * 0.03, xb = B.x0 - 0.12 - (j % 8) * 0.03;
+      const zl = 0.25 + (j - nW / 2) * gap, yT = -0.08, xa = A.x1 + 0.08 + (j % 8) * 0.03, xb = B.x0 - 0.12 - (j % 8) * 0.03;
       const pts = [a, [a[0] + 0.05, a[1], zl], [xa, a[1], zl], [xa, yT, zl], [xb, yT, zl], [xb, b[1], zl], [b[0] - 0.05, b[1], zl], b];
       const key = K(A, c.a[0], c.a[1], 'o'); un(key, K(B, c.b[0], c.b[1], 'i'));
-      tube(pts, t, 0.018, Object.assign({}, L.card || { title: L.lab, lines: [] }, { title: (L.card ? L.card.title : L.lab) + ' — ' + (COND_AR[t] || t), lines: ['الموصل ' + c.a[1].replace('#', '') + ' ← ' + c.b[1].replace('#', '')].concat((L.card && L.card.lines) || []) }), key); });
+      tube(pts, t, rW, Object.assign({}, L.card || { title: L.lab, lines: [] }, { title: (L.card ? L.card.title : L.lab) + ' — ' + (COND_AR[t] || t), lines: ['الموصل ' + c.a[1].replace('#', '') + ' ← ' + c.b[1].replace('#', '')].concat(xsLine, (L.card && L.card.lines) || []) }), key); });
     const mx = (A.x1 + B.x0) / 2; tag([L.lab || ''], mx, 0.35, 0.9, { k: 0.6, bg: 'rgba(124,45,18,.9)' });
     if (L.wall) { box(mx, 0.6, 0.25, 0.1, 1.3, 1.0, M('#a8a29e', { transparent: true, opacity: 0.35 })); tag(['جدار / جلاند'], mx, 1.4, 0.3, { k: 0.45 }); } });
   wires.forEach(m => { m.userData.net = f(m.userData.key); });
