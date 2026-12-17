@@ -209,7 +209,7 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   const SP = useMemo(() => subProjects(X), [X]), wD = p => isD(p.id) ? p.w : 0, wT = PC.reduce((a, p) => a + p.w, 0), wDone = PC.reduce((a, p) => a + wD(p), 0);
   const spNow = SP.find(s => s.id === spSel) || SP.find(s => s.d0 <= d && s.d1 >= d && (!X.plant || s.b === b)) || SP.find(s => s.d0 <= d && s.d1 >= d) || SP[0];
   /* real progress (not the day on screen): days from the start whose work is all in, the same test as the ✓ on the day chips */
-  const dayOk = k => { const L = PC.filter(p => p.day <= k && p.dEnd >= k); return L.every(p => isD(p.id) || (p.dEnd > k && ((st.at || {})[p.id] || []).length)); };
+  const dayOk = k => { const L = PC.filter(p => p.day <= k && p.dEnd >= k); return L.every(p => isD(p.id) || (p.dEnd > k && ((st.at || {})[p.id] || []).length >= Math.round(nA(p) * (k - p.day + 1) / Math.max(1, p.days)))); };
   let dDone = 0; while (dDone < X.days && dayOk(dDone)) dDone++;
   const t0 = st.start || null, left = Math.max(0, X.days - dDone), eta = workDate(new Date(), left);
   const startDay = () => { const o = JSON.parse(JSON.stringify(st)); o.start = o.start || Date.now(); o.dayT = { d, t0: Date.now() }; put(o); setPlay(false); setFrac(0); setMsg({ t: '⏱ بلّش شغل اليوم ' + (d + 1) + '. الساعة شغالة، والرسمة بتكبر مع الوقت.' }); };
