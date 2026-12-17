@@ -54,3 +54,16 @@ test('autosave: an edit is saved once, an unchanged project is not saved again',
   const c = mk({ mount: 'roof', uMode: '0', stype: 'grid', sector: 'commercial' }); let n = 0; c.view = 'work'; c.sess = {}; c.curPid = 7; c.projSave = () => { n++; return Promise.resolve({ ok: true }); };
   await c.autoSave(); assert.equal(n, 1); await c.autoSave(); assert.equal(n, 1, 'nothing changed'); c.f.client = 'x'; await c.autoSave(); assert.equal(n, 2); assert.match(c.out.autoSave, /^ok:/);
   c.sess = null; c.f.client = 'y'; await c.autoSave(); assert.equal(n, 2); assert.equal(c.out.autoSave, 'nolog'); });
+
+const tiltTo = async (c, t) => { c.input('tilt', String(t)); clearTimeout(c.adT); clearTimeout(c.syT); clearTimeout(c.simT); await offline(() => c.autoDesign()); c.syncRoof(); };
+test('typed kWp: the tilt changes neither the module count nor the drawn area, even with a consumption edit still pending', async () => {
+  for (const [sector, mech, kw, mount, pts] of [['dom_res', 'netOn', 8, 'roof', null], ['commercial', 'zero', 30, 'roof', [[0, 0], [12, 0], [12, 8], [0, 8]]], ['ind_med', 'netOn', 30, 'ground', [[0, 0], [20, 0], [20, 12], [0, 12]]]]) {
+    const c = mk({ mount, uMode: '0', stype: 'grid', sector, mech, mechMan: '1', modP: 'd:1', invP: 'd:42', nInv: '1', ns: '9', nstr: '2', tilt: '5' }, pts);
+    bills(c, 3000); c.eChg = true; // bills typed, then the kWp typed before the auto design ran (no roof drawn yet, or the weather still loading)
+    const r = c.designKWp(kw); assert.ok(r.ok, r.msg); assert.equal(c.eChg, false, 'the typed size replaces the pending consumption edit');
+    await offline(() => c.autoDesign()); const n = c.lastC.nModules, a = pts ? area(c) : 0;
+    for (const t of [15, 25, 35, 45]) { await tiltTo(c, t);
+      assert.equal(+c.f.kwpT, kw, sector + ' tilt ' + t + ': the typed size was dropped'); assert.equal(c.lastC.nModules, n, sector + ' tilt ' + t + ': modules ' + n + ' → ' + c.lastC.nModules);
+      if (pts) { assert.equal(area(c), a, sector + ' tilt ' + t + ': the drawn area changed'); assert.ok(c.roofLayout().n >= n, sector + ' tilt ' + t + ': the drawing shows ' + c.roofLayout().n + ' of ' + n); } }
+    if (mount === 'ground') { const Y = c.roofLayout(); assert.ok(Y.tight && Y.tight.p < Y.tight.p0, 'rows closed up'); assert.match(c.tightNote(), /الميل ما بغيّر المساحة/); console.log(c.tightNote());
+      const r2 = c.designKWp(kw); assert.ok(r2.ok); assert.ok(!c.roof().lay.pitchFit, 'a new typed size: shade-free rows again (the outline may grow)'); } } });
