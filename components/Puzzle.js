@@ -100,7 +100,7 @@ function PuzzleIn({ ctl, X }) {
     : p.stg === 'E' ? ['كل string على طاولته: البداية (+) أول لوح والنهاية (−) آخر لوح حسب مخطط الـ Strings.', 'كونكترات MC4 أصلية بعدة الكبس، وملصق رقم الـ string على الطرفين.', 'فحص القطبية والـ Voc قبل ما يوصل على المدخل.']
     : p.stg === 'I' ? ['ثبّت الانفيرترات/الصناديق بالمكان المعلّم، بتهوية حسب الداتا شيت، ووصّل مداخل الـ Strings والتأريض.'] : p.stg === 'T' ? ['قاعدة خرسانية جاهزة، تنزيل بالكرين، توصيل LV/MV والتأريض.'] : p.stg === 'V' ? ['خندق ≈ 1.0 m، رمل وبلاط وشريط تحذير، نهايات 36 kV من فني معتمد، وفحص VLF.'] : ['تشغيل بلوك بلوك، فحص IEC 62446-1، التسليم والمخططات كما نُفّذت.'];
   const crews = Array.from({ length: X.teams }, (_, k) => k), maxMini = 230;
-  return <div className="card noprint" id="x-puzzle">
+  return <div className="card noprint" id="x-puzzle" translate="no">
     <h2>🏗 التنفيذ يوم بيوم: المشروع مقسّم أيام عمل حسب الطاقم <small>شوف بالـ 3D شو انبنى وشو بينبني اليوم، ومين بيشتغل وين · المقاسات حقيقية بالمتر</small></h2>
     <div className="xp-top">
       <div className="xp-clock"><div className="mute">📅 اليوم المخطط</div><b>{d + 1} / {X.days}</b><div className="mute">{X.teams} طاقم × {X.crew} أشخاص</div></div>
@@ -190,7 +190,8 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   const b = !X.plant ? null : blk != null ? blk : (() => { const q = todayAll.find(p => p.b != null && p.b >= 0); return q ? q.b : todayAll.some(p => p.b === -1) ? 'all' : X.blocks[0]; })();
   const inB = p => !X.plant || b === 'all' || p.b === b, vis = PC.filter(inB);
   /* what stands on the site on this day: the design's own 3D for every built part */
-  const isB = p => isD(p.id) || p.dEnd < d, bk = d + '|' + Object.keys(st.done).length + '|' + Object.values(st.done).reduce((a, t) => (a + t) % 1e9, 0);
+  /* a day before the current one is a replay: only what the plan had built by then (and the done part of its own work), not later work done since */
+  const past = d < curDay, isB = p => p.dEnd < d || (isD(p.id) && (!past || p.day <= d)), bk = d + '|' + (past ? 1 : 0) + '|' + Object.keys(st.done).length + '|' + Object.values(st.done).reduce((a, t) => (a + t) % 1e9, 0);
   const Yb = useMemo(() => yBuilt(X, isB, I, own), [bk, X]); // eslint-disable-line
   const Ub = useMemo(() => X.plant ? utBuilt(ctl.utilPlan(), X, isB, own) : null, [bk, X]); // eslint-disable-line
   const elB = useMemo(() => { const L = PC.filter(p => p.stg === 'I'); return !X.plant && L.length && L.every(isB) ? el3Of(ctl, R0, Yb) : null; }, [bk, X]); // eslint-disable-line
@@ -199,7 +200,7 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   const segS = id => { const P = I.by[id]; return P && P.S && isB(P.S); };
   const full = vis.filter(p => isB(p) && (p.stg === 'F' ? p.tabs.some(x => !segS(x.id)) : p.stg === 'O' ? PC.some(q => q.stg === 'F' && q.b === p.b && q.crew === p.crew && !isB(q)) : false));
   const cur = open.filter(inB).map(p => ({ p, n: Math.max(prog.shown[p.id] || 0, ((st.at || {})[p.id] || []).length), today: true }));
-  vis.filter(p => !isD(p.id) && p.day > d && st.at && (st.at[p.id] || []).length).forEach(p => cur.push({ p, n: st.at[p.id].length }));
+  if (!past) vis.filter(p => !isD(p.id) && p.day > d && st.at && (st.at[p.id] || []).length).forEach(p => cur.push({ p, n: st.at[p.id].length }));
   const ghost = X.tabs.filter(x => (!X.plant || b === 'all' || x.b === b) && !(I.by[x.id] && I.by[x.id].F && (isB(I.by[x.id].F) || open.indexOf(I.by[x.id].F) >= 0)));
   const now = {}; Object.keys(prog.now).forEach(k => { if (inB(prog.now[k].p)) now[k] = prog.now[k]; });
   const cName = k => X.plant && k === X.civil ? 'طاقم الكهرباء' : 'طاقم ' + (k + 1), crews = [...new Set(todayAll.map(p => p.crew))].sort((a, c) => a - c);
@@ -207,7 +208,10 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   /* ⏱ timers: the whole project, each sub-project, today */
   const SP = useMemo(() => subProjects(X), [X]), wD = p => isD(p.id) ? p.w : 0, wT = PC.reduce((a, p) => a + p.w, 0), wDone = PC.reduce((a, p) => a + wD(p), 0);
   const spNow = SP.find(s => s.id === spSel) || SP.find(s => s.d0 <= d && s.d1 >= d && (!X.plant || s.b === b)) || SP.find(s => s.d0 <= d && s.d1 >= d) || SP[0];
-  const t0 = st.start || null, left = Math.max(0, X.days - d), eta = workDate(new Date(), left);
+  /* real progress (not the day on screen): days from the start whose work is all in, the same test as the ✓ on the day chips */
+  const dayOk = k => { const L = PC.filter(p => p.day <= k && p.dEnd >= k); return L.every(p => isD(p.id) || (p.dEnd > k && ((st.at || {})[p.id] || []).length >= Math.round(nA(p) * (k - p.day + 1) / Math.max(1, p.days)))); };
+  let dDone = 0; while (dDone < X.days && dayOk(dDone)) dDone++;
+  const t0 = st.start || null, left = Math.max(0, X.days - dDone), eta = workDate(new Date(), left);
   const startDay = () => { const o = JSON.parse(JSON.stringify(st)); o.start = o.start || Date.now(); o.dayT = { d, t0: Date.now() }; put(o); setPlay(false); setFrac(0); setMsg({ t: '⏱ بلّش شغل اليوم ' + (d + 1) + '. الساعة شغالة، والرسمة بتكبر مع الوقت.' }); };
   const finish = () => { const o = JSON.parse(JSON.stringify(st)), t = Date.now(), L = PC.filter(p => p.dEnd <= d && !o.done[p.id]); let n = 0, ch = true;
     while (ch) { ch = false; L.forEach(p => { if (!o.done[p.id] && (p.need || []).every(id => o.done[id])) { o.done[p.id] = t; n++; ch = true; } }); }
@@ -223,7 +227,7 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   return <div className="b3-wrap">
     <div className="b3-timers">
       <div className="b3-tm big"><div className="mute">⏱ المشروع كامل</div><b>{X.days} يوم عمل</b>
-        <div>خلص {d} يوم · باقي <b>{left}</b> يوم{left ? ' · بيخلص تقريباً ' + eta.toLocaleDateString('en-GB') : ''}</div>
+        <div>خلص {dDone} يوم · باقي <b>{left}</b> يوم{left ? ' · بيخلص تقريباً ' + eta.toLocaleDateString('en-GB') : ''}</div>
         <div className="xp-bar"><i style={{ width: Math.round(wDone / Math.max(1e-6, wT) * 100) + '%' }} /></div>
         <div className="mute">{t0 ? '⏳ من أول يوم: ' + dur(tick - t0) + ' (بلّش ' + new Date(t0).toLocaleDateString('en-GB') + ')' : 'الساعة بتبلّش لما تكبس «▶ بلّشنا شغل اليوم»'} · {Math.round(wDone / Math.max(1e-6, wT) * 100)}٪ منجز · الجمعة عطلة</div></div>
       <div className="b3-tm"><div className="mute">🕖 ساعة اليوم {d + 1}</div><b>{dayRun ? dur(tick - dayRun.t0) : st.dayLog && st.dayLog[d] ? '✓ ' + dur(st.dayLog[d]) : '00:00:00'}</b><span className="mute"> من 08:00:00</span>
