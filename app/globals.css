@@ -410,3 +410,23 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 .b3-timers{display:flex;gap:10px;flex-wrap:wrap}.b3-tm{flex:1;min-width:220px;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;background:#f8fafc}.b3-tm.big{flex:2;background:#0f172a;color:#fff}.b3-tm.big .mute{color:#cbd5e1}.b3-tm b{font-size:22px;font-variant-numeric:tabular-nums}
 .b3-subs{display:flex;flex-direction:column;gap:6px}.b3-sublist{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.b3-sub{min-width:150px;border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;cursor:pointer;font-size:12.5px;background:#fff}.b3-sub.cur{border-color:#f97316}.b3-sub.on{outline:2px solid #2563eb}.b3-sub.done{background:#ecfdf5}
 .b3-days{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.b3-dchip{min-width:30px;padding:2px 6px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:12px;cursor:pointer}.b3-dchip.done{background:#dcfce7;border-color:#16a34a}.b3-dchip.on{background:#f97316;color:#fff;border-color:#ea580c}
+/* execution timeline: project → blocks → work days (counters, clickable) */
+.tl{border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.tl-head{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;background:#0f172a;color:#fff;border-radius:10px;padding:8px 12px}.tl-head .mute{color:#cbd5e1;font-size:12px}.tl-head b{font-size:18px;font-variant-numeric:tabular-nums}.tl-head .tl-big{font-size:24px}
+.tl-rows{display:flex;flex-direction:column;gap:3px}
+.tl-row{display:flex;align-items:center;gap:8px;cursor:pointer;border-radius:6px;padding:1px 4px}.tl-row:hover{background:#f1f5f9}.tl-row.on{background:#fff7ed;outline:1px solid #fdba74}
+.tl-lab{width:84px;flex:none;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl-n{width:64px;flex:none;font-size:12px;font-variant-numeric:tabular-nums;text-align:left}
+.tl-track{position:relative;flex:1;height:14px;background:#f1f5f9;border-radius:4px}.tl-proj .tl-track{height:20px;background:#e2e8f0}.tl-proj .tl-lab{font-size:13px}
+.tl-track i{position:absolute;top:0;bottom:0}.tl-fill{right:0;background:#16a34a;border-radius:4px}.tl-runb{background:#f97316}.tl-now{width:2px;background:#ea580c;margin-right:-1px}
+.tl-view{background:rgba(14,165,233,.35);outline:2px solid #0284c7;min-width:3px;top:-2px!important;bottom:-2px!important;border-radius:2px}
+.tl-seg{position:absolute;top:2px;bottom:2px;background:#cbd5e1;border-radius:3px;overflow:hidden}.tl-seg .tl-fill{position:absolute;top:0;bottom:0}
+.tl-row.cur .tl-seg{background:#fed7aa}.tl-row.done .tl-seg{background:#bbf7d0}
+.tl-days{border-top:1px dashed #cbd5e1;padding-top:6px}.tl-dlist{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tl-d{position:relative;overflow:hidden;width:54px;height:40px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:0}
+.tl-d b{font-size:13px}.tl-d span{font-size:10px;font-variant-numeric:tabular-nums;color:#475569}.tl-d i{position:absolute;right:0;bottom:0;height:4px;background:#16a34a}
+.tl-d.done{background:#f0fdf4;border-color:#86efac}.tl-d.run{background:#fff7ed;border-color:#f97316;box-shadow:0 0 0 2px rgba(249,115,22,.25)}.tl-d.run i{background:#f97316}.tl-d.wait{border-color:#f97316;border-style:dashed}.tl-d.wait span{color:#ea580c;font-size:12px}.tl-d.later{color:#94a3b8}
+.tl-d.on{outline:3px solid #0284c7;outline-offset:1px}
+.tl-bar{border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;background:#f8fafc;justify-content:space-between}.tl-bar.run{border-color:#f97316;background:#fff7ed}
+.tl-dayt{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tl-dayt b{font-size:17px}.tl-k{font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;background:#e2e8f0}.tl-k.done{background:#dcfce7;color:#166534}.tl-k.run{background:#ffedd5;color:#c2410c}.tl-k.wait{background:#fef3c7;color:#92400e}
+.tl-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.tl-main{font-size:16px;padding:10px 18px}.tl-dbar{flex-basis:100%}.tl-note{flex-basis:100%;font-size:12px}.tl-other{margin-top:8px}
+.tl-fin{background:#16a34a!important;color:#fff!important;border-color:#15803d!important}
