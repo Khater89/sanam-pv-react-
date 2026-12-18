@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, Droplets, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2 } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, Droplets, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2, Link2, Eye, LinkIcon } from 'lucide-react';
 import { fmt, CITIES, STATUS, statusOf, TYPE_INFO, BTYPES } from '@/lib/controller';
 import { Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, NativeSelect, Table, Stat, Tabs, TabsList, TabsTrigger } from './ui-kit';
 import { readFile } from './ui';
@@ -41,6 +41,22 @@ export function TopBar({ ctl }) {
           <span className="hidden max-w-40 truncate lg:inline">{ctl.sess ? ((ctl.sess.user && ctl.sess.user.email) || ctl.sess.email || 'مسجّل') : 'غير مسجّل'}</span>
         </div>
       </div>
+    </header>
+  );
+}
+
+/* top bar of a read-only link (/view/<token>): no menu, no new project, only the language switch and a clear "view only" note */
+export function ViewBar({ ctl }) {
+  const [lg, setLg] = useState('ar');
+  useEffect(() => setLg(getLang()), []);
+  return (
+    <header className="fn-shell-chrome noprint sticky top-0 z-40 flex h-14 items-center gap-3 bg-navy px-4 text-white">
+      <img src="/logo.png" alt="" className="h-8 w-auto" />
+      <span className="text-[17px] font-extrabold tracking-tight">Sanam PV</span>
+      <span className="flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-100 ring-1 ring-amber-300/40"><Eye className="size-3.5" />عرض فقط</span>
+      <span className="hidden text-xs text-blue-100/80 md:inline">بتقدر تتنقل بين التبويبات وتشوف الرسومات والنتائج، وأي تغيير ما بينحفظ.</span>
+      <button translate="no" title="Language / اللغة" onClick={() => setLang(getLang() === 'en' ? 'ar' : 'en')}
+        className="ms-auto h-8 cursor-pointer rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-bold text-white hover:bg-white/20">{lg === 'en' ? 'عربي' : 'EN'}</button>
     </header>
   );
 }
@@ -202,33 +218,38 @@ export function ProjectHeader({ ctl }) {
   return <Card className="fn-shell-chrome noprint overflow-hidden">
     <div className="flex flex-wrap items-start gap-4 p-5 pb-4">
       <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-500"><button className="hover:text-brand-600 cursor-pointer" onClick={() => go(ctl, 'saved')}>المشاريع</button><ChevronLeft className="size-3" /><span>{ctl.curPid ? '#' + ctl.curPid : 'غير محفوظ'}</span></div>
-        <input value={ctl.f.pname ?? ''} onChange={e => ctl.input('pname', e.target.value)} className="w-full rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-[22px] font-extrabold tracking-tight text-slate-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />
+        {!ctl.viewOnly && <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-500"><button className="hover:text-brand-600 cursor-pointer" onClick={() => go(ctl, 'saved')}>المشاريع</button><ChevronLeft className="size-3" /><span>{ctl.curPid ? '#' + ctl.curPid : 'غير محفوظ'}</span></div>}
+        <input readOnly={!!ctl.viewOnly} value={ctl.f.pname ?? ''} onChange={e => ctl.input('pname', e.target.value)} className="w-full rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-[22px] font-extrabold tracking-tight text-slate-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <input value={ctl.f.client ?? ''} onChange={e => ctl.input('client', e.target.value)} placeholder="العميل" className="w-48 rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-sm text-slate-600 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />
+          {!ctl.viewOnly && <input value={ctl.f.client ?? ''} onChange={e => ctl.input('client', e.target.value)} placeholder="العميل" className="w-48 rounded-md border-0 bg-transparent px-1 py-0.5 -mx-1 shadow-none text-sm text-slate-600 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none" />}
           {ctl.isPump() ? <Badge tone="blue">💧 ضخ مي{ctl.hasBat() ? ' + بطاريات' : ''}</Badge> : <TypeBadge t={ctl.stype()} />}
-          <select value={st} onChange={e => ctl.input('status', e.target.value)} className="h-7 w-auto appearance-auto rounded-full border border-slate-200 bg-white bg-none px-3 py-0 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>
-          {!ctl.curPid && <Badge tone="amber">غير محفوظ</Badge>}
+          {!ctl.viewOnly && <select value={st} onChange={e => ctl.input('status', e.target.value)} className="h-7 w-auto appearance-auto rounded-full border border-slate-200 bg-white bg-none px-3 py-0 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>}
+          {!ctl.curPid && !ctl.viewOnly && <Badge tone="amber">غير محفوظ</Badge>}
           {(() => { const a = ctl.out.autoSave || ''; if (!a) return null; if (a === 'nolog') return <span className="text-xs text-amber-700" title="المشاريع بتنحفظ على قاعدة البيانات: سجّل دخول من «قاعدة البيانات» وبيصير الحفظ تلقائي بعد كل تعديل">💾 الحفظ التلقائي بده تسجيل دخول</span>;
             if (a.indexOf('ok:') === 0) return <span className="text-xs text-emerald-700" title="كل تعديل بينحفظ لحاله بعد ثانيتين ونص من آخر تغيير">💾 انحفظ تلقائياً {a.slice(3)}</span>;
             return <span className="text-xs text-red-700" title={a.slice(4)}>💾 ما انحفظ تلقائياً، اضغط «حفظ»</span>; })()}
         </div>
       </div>
+      {ctl.viewOnly ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => ctl.printReport()}><Printer />تقرير PDF</Button></div> :
       <div className="flex flex-wrap gap-2">
+        {ctl.sess && <Button variant="outline" title="رابط عرض فقط لهالمشروع: بيفتح بدون كلمة سر وبدون تسجيل دخول، وما حدا بيقدر يعدّل عليه. اسم العميل وعرض السعر ما بيبينوا." onClick={() => ctl.shareMake()}><Link2 />{ctl.shareCur() ? 'انسخ رابط العرض' : 'رابط عرض'}</Button>}
         <Button className="bg-amber-500 text-white hover:bg-amber-600" title="مُحسِّن التصميم (بحوث العمليات): بيجرب كل لوح وانفيرتر وطول سلسلة وميل ومسافة صفوف وبيطلع أرخص 3 تصاميم للكيلوواط ساعة" onClick={() => ctl.orOpen()}><Gauge />⚙ أفضل تصميم</Button>
         <Button variant="outline" disabled={!ctl.canUndo()} title="تراجع عن آخر حركة (Ctrl+Z)" onClick={() => ctl.undo()}><Undo2 />تراجع</Button>
         <Button onClick={() => ctl.projSave(false)}><Save />حفظ</Button>
         <Button variant="outline" onClick={() => ctl.projSave(true)}><Copy />نسخة</Button>
         <Button variant="outline" onClick={() => ctl.downloadJSON()}><Download />JSON</Button>
         <Button variant="outline" onClick={() => ctl.printReport()}><Printer />تقرير PDF</Button>
-      </div>
+      </div>}
     </div>
+    {!ctl.viewOnly && ctl.shareCur() ? <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-emerald-50/60 px-5 py-1.5 text-xs text-emerald-800">
+      <LinkIcon className="size-3.5" />رابط العرض شغّال:<a className="font-mono underline" dir="ltr" href={ctl.shareUrl(ctl.shareCur())} target="_blank" rel="noreferrer">{ctl.shareUrl(ctl.shareCur())}</a>
+      <button className="ms-auto cursor-pointer text-red-700 underline" onClick={() => ctl.shareStop()}>إلغاء الرابط</button></div> : null}
     <div className="grid grid-cols-2 border-t border-slate-100 bg-slate-50/60 sm:grid-cols-5">
       {kv.map(([k, v]) => <div key={k} className="border-e border-slate-100 px-5 py-2.5 last:border-e-0"><div className="text-[11.5px] font-medium text-slate-500">{k}</div><div className="font-bold text-slate-800">{v}</div></div>)}
     </div>
     <Tabs value={ctl.page === '7' ? '1' : ctl.page} onValueChange={v => ctl.go(v)}>
       <TabsList className="bg-white">
-        {STEPS.map(([k, t], i) => <TabsTrigger key={k} value={k}>
+        {STEPS.filter(([k]) => !(ctl.viewOnly && k === '9')).map(([k, t], i) => <TabsTrigger key={k} value={k}>
           <span className={cn('grid size-5 place-items-center rounded-full text-[10.5px] font-bold', done[k] ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600')}>{done[k] ? <Check className="size-3" /> : i + 1}</span>{t}
           {k === '3' && ctl.sysOk === 'x' && <span className="size-1.5 rounded-full bg-red-500" />}</TabsTrigger>)}
       </TabsList>
