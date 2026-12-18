@@ -177,6 +177,8 @@ const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor
 const SHIFT = 8 * 3600 * 1000;
 function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
   const [d0, setD] = useState(null), [frac, setFrac] = useState(0), [play, setPlay] = useState(false), [blk, setBlk] = useState(null), [focus, setFocus] = useState(null), [scene, setScene] = useState(null), [spSel, setSpSel] = useState(null), [tick, setTick] = useState(Date.now());
+  /* 🏷 crew labels in the 3D: small number (default), full text, or hidden; remembered in this browser */
+  const [labs, setLabs0] = useState(() => { try { return localStorage.getItem('sanamCrewLabs') || 'min'; } catch (e) { return 'min'; } }), setLabs = v => { setLabs0(v); try { localStorage.setItem('sanamCrewLabs', v); } catch (e) { } };
   const d = d0 != null ? d0 : st.day3 != null && st.day3 >= curDay ? Math.min(X.days - 1, st.day3) : Math.max(0, curDay);
   const R0 = useMemo(() => ctl.roof(), [ctl.f.roof]), ground = ctl.f.mount === 'ground', Rv = ground ? Object.assign({}, R0, { hb: 0.02, hp: 0 }) : R0, z0 = ground ? 0 : +R0.hb || 0; // eslint-disable-line
   const nA = useMemo(() => { const m = {}; return p => m[p.id] != null ? m[p.id] : (m[p.id] = atomsOf(p, X).length); }, [X]);
@@ -257,11 +259,12 @@ function Day3D({ ctl, X, PC, st, put, isD, curDay, setMsg }) {
       <label className="b3-clock">🕖 {hhmm(frac)} <input type="range" min="0" max="1" step="0.0125" value={frac} onChange={e => { setPlay(false); setFrac(+e.target.value); }} /></label>
       <button className="b ok2" onClick={finish} title="بتحط كل شغل اليوم بمكانه وبتنقلك لليوم الجاي">✓ خلصنا شغل اليوم</button>
       {X.plant ? <select style={{ width: 'auto' }} value={String(b)} onChange={e => setBlk(e.target.value === 'all' ? 'all' : +e.target.value)}>{X.blocks.map(k => <option key={k} value={k}>بلوك {k + 1}</option>)}<option value="all">كل المحطة</option></select> : null}
+      <select style={{ width: 'auto' }} value={labs} title="لافتات الطواقم بالـ 3D" onChange={e => setLabs(e.target.value)}><option value="min">🏷 لافتات صغيرة (رقم الطاقم)</option><option value="full">🏷 لافتات كاملة (الطاقم · الشغلة · المقاسات)</option><option value="off">🚫 بدون لافتات</option></select>
     </div>
     <div className="b3-main">
       <div className="b3-view"><Safe3D onSave={() => ctl.projSave && ctl.projSave(false)}>
         <Roof3D R={Rv} img={ctl.f.roofImg} Y={Yb} sun={sunAt(ctl.num('lat') || 32, 80, 10)} sel={null} tool="select" el={elB} str={str} ut={Ub} utZone={X.plant ? String(b) : 'all'} height={540} bkey={bk} keepView onScene={setScene} onSelect={() => { }} onMove={() => { }} /></Safe3D>
-        {scene ? <Build3D host={scene} X={X} z0={z0} full={full} cur={cur} now={now} ghost={ghost} focus={focus} crewN={X.crew} cName={cName} dimOf={dimOf} view={X.bb} /> : null}
+        {scene ? <Build3D host={scene} X={X} z0={z0} full={full} cur={cur} now={now} ghost={ghost} focus={focus} crewN={X.crew} cName={cName} dimOf={dimOf} labels={labs} view={X.bb} /> : null}
         <div className="b3-leg"><span>🏗 نفس رسمة المشروع: اللي انبنى بس</span><span><i style={{ background: '#f97316', opacity: 0.5 }} />شغل اليوم اللي لسا</span><span><i style={{ background: '#fff', border: '1px solid #94a3b8' }} />طاولات لسا ما بلّشت</span><span>👷 الطاقم بخوذ صفرا مع ماكنته/أغراضه</span><span className="mute">🖱 اضغط على أي إشي بالرسمة لمواصفاته</span></div></div>
       <div className="b3-tasks">
         <div className="xp-k">📋 مهام اليوم {d + 1}</div>
