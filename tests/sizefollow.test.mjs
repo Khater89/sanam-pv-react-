@@ -72,3 +72,9 @@ test('a project saved while the roof was auto-enlarged opens with its drawn outl
   const R = { pts: [[-2, -1.5], [10, -1.5], [10, 7.5], [-2, 7.5]], bld: [], trees: [], hb: 6, lay: Object.assign({}, RF.DEF_LAY, { fill: 'design', off: [], grow: { a0: 48, a1: 108, k: 1.5, n0: 20, n: 40 } }) };
   const d = c.collect(); d.fields.roof = JSON.stringify(R); c.applyData(d);
   const R2 = c.roof(); assert.deepEqual(R2.pts, [[0, 0], [8, 0], [8, 6], [0, 6]]); assert.ok(!R2.lay.grow); });
+
+test('an outline auto-enlarged twice is restored to the first drawing, not the middle step', () => {
+  const c = mk({ mount: 'roof', uMode: '0', stype: 'grid', sector: 'commercial' }, null);
+  const R = { pts: [[-2, -1.5], [10, -1.5], [10, 7.5], [-2, 7.5]], bld: [], trees: [], hb: 6, lay: Object.assign({}, RF.DEF_LAY, { fill: 'design', off: [], grow: { a0: 48, a1: 108, k: 1.2, n0: 20, n: 40 } }) };
+  const d = c.collect(); d.fields.roof = JSON.stringify(R); c.applyData(d);
+  assert.deepEqual(c.roof().pts, [[0, 0], [8, 0], [8, 6], [0, 6]]); });
