@@ -46,18 +46,20 @@ function kit(k) { const g = new THREE.Group();
   else if (k === 'tripod') { [0, 2.1, 4.2].forEach(a => box(g, '#facc15', [0.04, 1.6, 0.04], [Math.cos(a) * 0.3, 0.75, Math.sin(a) * 0.3], 0.18)); box(g, '#0f172a', [0.25, 0.2, 0.2], [0, 1.6, 0]); }
   else box(g, '#0f172a', [0.5, 0.3, 0.35], [0, 0.15, 0]);
   return g; }
-function sprite(txt, col, k) { const c = document.createElement('canvas'), x = c.getContext('2d'), F = 'bold 42px Tajawal, system-ui, sans-serif'; x.font = F;
-  const W = Math.max(640, Math.ceil(x.measureText(txt).width) + 60); c.width = W; c.height = 96; x.font = F; /* wide enough for long text (sizes) */
+/* a label that keeps the same size on screen (h = share of the view's height), so on a big plant it never covers the drawing; up = how many label-heights it sits above its point */
+function sprite(txt, col, h, up = 0) { const c = document.createElement('canvas'), x = c.getContext('2d'), F = 'bold 42px Tajawal, system-ui, sans-serif'; x.font = F;
+  const W = Math.max(110, Math.ceil(x.measureText(txt).width) + 60); c.width = W; c.height = 96; x.font = F;
   const w = x.measureText(txt).width + 40; x.fillStyle = col; x.beginPath(); x.roundRect((W - w) / 2, 8, w, 80, 20); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(txt, W / 2, 50);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(k * W / 96, k, 1); s.renderOrder = 10; return s; }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, opacity: 0.92, sizeAttenuation: false }));
+  s.scale.set(h * W / 96, h, 1); s.center.set(0.5, -up); s.renderOrder = 10; return s; }
 function addGhost(g0, ghost, z0) { if (!ghost || !ghost.length) return; const P = []; ghost.forEach(T => { const c = T.poly; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; P.push(a[0], z0 + 0.04, -a[1], b[0], z0 + 0.04, -b[1]); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }))); }
 const free = g => g.children.slice().forEach(c => { g.remove(c); c.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && o.geometry !== UNIT) o.geometry.dispose(); if (o.material && o.material.isMaterial && o.material.map) { o.material.map.dispose(); o.material.dispose(); } }); });
 
 /* props: X (the puzzle), z0 (roof height or 0), site (outline of the roof / land), roof (draw the building), view [x0,y0,x1,y1] in metres,
    full: pieces built, cur: [{ p, n, today }] pieces part-built (n actions shown; today's rest as ghost), now: { crew: { p, i } }, ghost: tables still empty,
-   focus: { p, i, t } → the camera flies there, crewN: people per crew */
-export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, ghost, focus, fit = 0, crewN = 6, height = 520, host = null, cName = k => 'طاقم ' + (k + 1), dimOf = null }) {
+   focus: { p, i, t } → the camera flies there, crewN: people per crew, labels: 'min' (a small crew number), 'full' (crew · stage · sizes) or 'off' */
+export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, ghost, focus, fit = 0, crewN = 6, height = 520, host = null, cName = k => 'طاقم ' + (k + 1), dimOf = null, labels = 'min' }) {
   const el = useRef(null), S = useRef(null);
   /* host: the project's own 3D (Roof3D) — the crews, today's work and the empty tables are added to ITS scene, nothing else is drawn here */
   useEffect(() => { if (!host) return; const base = new THREE.Group(), built = new THREE.Group(), live = new THREE.Group(); host.scene.add(base, built, live);
@@ -91,7 +93,7 @@ export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, g
   useEffect(() => { const s = S.current; if (!s) return; free(s.built); const B = inst(), shadow = (full || []).length < 1500;
     (full || []).forEach(p => parts3D(p, X, z0).forEach(a => a.prims.forEach(r => B(r)))); B.build(s.built, shadow); }, [fKey, host]); // eslint-disable-line
   /* today: the part done so far (solid), the rest of today (orange ghost), the crews with their kit and a label */
-  const cKey = JSON.stringify((cur || []).map(c => [c.p.id, c.n, c.today ? 1 : 0])) + JSON.stringify(Object.keys(now || {}).map(k => [k, now[k].p.id, now[k].i])) + '|' + z0 + '|' + crewN;
+  const cKey = JSON.stringify((cur || []).map(c => [c.p.id, c.n, c.today ? 1 : 0])) + JSON.stringify(Object.keys(now || {}).map(k => [k, now[k].p.id, now[k].i])) + '|' + z0 + '|' + crewN + '|' + labels;
   useEffect(() => { const s = S.current; if (!s) return; free(s.live); const B = inst(), span = view ? Math.max(12, view[2] - view[0], view[3] - view[1]) : 40;
     (cur || []).forEach(c => parts3D(c.p, X, z0).forEach((a, i) => { if (i < c.n) a.prims.forEach(r => B(r)); else if (c.today) a.prims.forEach(r => B(r, true)); }));
     B.build(s.live, true);
@@ -100,8 +102,8 @@ export default function Build3D({ X, z0 = 0, site, roof, view, full, cur, now, g
       for (let j = 0; j < n; j++) { const w = worker(col), ang = (j / n) * Math.PI * 1.4 - 0.7, rr = 1.2 + (j % 2) * 0.7; w.position.set(Math.cos(ang) * rr, 0, Math.sin(ang) * rr); w.rotation.y = -ang + Math.PI / 2; g.add(w); }
       const K = kit(kitOf(p.stg, X).eq); K.position.set(-3.5, 0, 2.5); g.add(K);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 8), mat(col)); pole.position.set(0, 2, 0); g.add(pole);
-      const lab = sprite('👷 ' + cName(+k) + ' · ' + STG[p.stg].t, col, Math.max(0.9, span / 28)); lab.position.set(0, 4.2 + span / 40, 0); g.add(lab);
-      const dt = dimOf ? dimOf(p) : ''; if (dt) { const ds = sprite('📏 ' + dt, '#0f172a', Math.max(0.7, span / 36)); ds.position.set(0, 4.2 + span / 40 - Math.max(0.9, span / 28), 0); g.add(ds); }
+      if (labels !== 'off') { const full = labels === 'full', lab = sprite(full ? '👷 ' + cName(+k) + ' · ' + STG[p.stg].t : '👷 ' + (/[0-9]+/.exec(cName(+k)) || ['⚡'])[0], col, full ? 0.04 : 0.035); lab.position.set(0, 4.2, 0); g.add(lab);
+        const dt = full && dimOf ? dimOf(p) : ''; if (dt) { const ds = sprite('📏 ' + dt, '#0f172a', 0.032, 1.25); ds.position.set(0, 4.2, 0); g.add(ds); } }
       s.live.add(g); }); }, [cKey, host]); // eslint-disable-line
   /* fly to a crew / a piece */
   useEffect(() => { const s = S.current; if (!s || !focus || !focus.p) return; const A = parts3D(focus.p, X, z0), a = (A[Math.max(0, Math.min(A.length - 1, focus.i || 0))] || {}).at || (A.find(q => q.at) || {}).at; if (!a) return;
