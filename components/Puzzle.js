@@ -188,7 +188,9 @@ function Day3D({ ctl, X, PC, st, put, isD, setMsg }) {
      It is either waiting for «▶ ابدأ» or running (its 8-hour clock ticking with the real time); «✓ خلصنا» closes it, and the next day waits for its own «▶ ابدأ».
      Looking at any other day (a click on the timeline) never builds or closes anything. ── */
   const dayOk = k => { const L = PC.filter(p => p.day <= k && p.dEnd >= k); return L.every(p => isD(p.id) || (p.dEnd > k && ((st.at || {})[p.id] || []).length >= Math.round(nA(p) * (k - p.day + 1) / Math.max(1, p.days)))); };
-  let dNow = 0; while (dNow < X.days && dayOk(dNow)) dNow++;
+  /* a day is closed only by its own «✓ خلصنا» (st.closed); progress saved before that existed counts by its work (dayOk) */
+  const legacy = !st.closed && Object.keys(st.done || {}).length > 0, isClosed = k => st.closed ? !!st.closed[k] : legacy && dayOk(k);
+  let dNow = 0; while (dNow < X.days && isClosed(dNow)) dNow++;
   const allDone = dNow >= X.days, run = st.dayT && st.dayT.d === dNow ? st.dayT : null, live = !!(run || st.start);
   const d = d0 != null ? Math.max(0, Math.min(X.days - 1, d0)) : Math.min(X.days - 1, dNow);
   const kind = d < dNow ? 'done' : d === dNow ? (run ? 'run' : 'wait') : 'later';
@@ -232,13 +234,14 @@ function Day3D({ ctl, X, PC, st, put, isD, setMsg }) {
   const finish = () => { const k = dNow, o = JSON.parse(JSON.stringify(st)), t = Date.now(), L = PC.filter(p => p.dEnd <= k && !o.done[p.id]); let n = 0, ch = true;
     while (ch) { ch = false; L.forEach(p => { if (!o.done[p.id] && (p.need || []).every(id => o.done[id])) { o.done[p.id] = t; n++; ch = true; } }); }
     PC.filter(p => p.day <= k && p.dEnd > k && !o.done[p.id]).forEach(p => { const nn = nA(p), m = Math.round(nn * (k - p.day + 1) / Math.max(1, p.days)), A = new Set(((o.at = o.at || {})[p.id]) || []); for (let i = 0; i < m; i++) A.add(i); o.at[p.id] = [...A]; (o.br = o.br || {})[p.id] = o.br[p.id] || t; });
+    if (!o.closed) { o.closed = {}; for (let j = 0; j < k; j++) o.closed[j] = t; } o.closed[k] = t;
     o.start = o.start || t; if (o.dayT && o.dayT.d === k) { (o.dayLog = o.dayLog || {})[k] = t - o.dayT.t0; } o.dayT = null;
     put(o); setD(k); setFrac(1); setPlay(false);
     setMsg({ t: '✓ خلص اليوم ' + (k + 1) + (o.dayLog && o.dayLog[k] ? ' بـ ' + dur(o.dayLog[k]) : '') + ' (' + n + ' شغلة خلصت). ' + (k + 1 < X.days ? 'اليوم ' + (k + 2) + ' مستني: اكبس «▶ ابدأ شغل اليوم ' + (k + 2) + '» لما تبلّشوا.' : 'خلص المشروع كامل 🎉') }); };
   /* ↩ re-open the last closed day (a mistake) */
   const undoLast = () => { const k = dNow - 1; if (k < 0) return; const o = JSON.parse(JSON.stringify(st)); PC.filter(p => p.dEnd >= k && o.done[p.id]).forEach(p => { delete o.done[p.id]; });
     PC.filter(p => p.day <= k && p.dEnd >= k && o.at && o.at[p.id]).forEach(p => { const m = Math.round(nA(p) * (k - p.day) / Math.max(1, p.days)); o.at[p.id] = o.at[p.id].filter(i => i < m); });
-    if (o.dayLog) delete o.dayLog[k]; o.dayT = null; put(o); setD(k); setMsg({ t: '↩ رجع اليوم ' + (k + 1) + ' مش مخلّص. اكبس «▶ ابدأ» لما تشتغلوه.' }); };
+    if (o.dayLog) delete o.dayLog[k]; if (!o.closed) { o.closed = {}; for (let j = 0; j < k; j++) o.closed[j] = 1; } delete o.closed[k]; o.dayT = null; put(o); setD(k); setMsg({ t: '↩ رجع اليوم ' + (k + 1) + ' مش مخلّص. اكبس «▶ ابدأ» لما تشتغلوه.' }); };
   const go = p => { if (X.plant && p.b === -1 && b !== 'all') setBlk('all'); else if (X.plant && p.b != null && p.b >= 0 && p.b !== b) setBlk(p.b); setFocus({ p, i: Math.max(0, (prog.shown[p.id] || 0) - 1), t: Date.now() }); };
   const goDay = (k, s) => { setD(Math.max(0, Math.min(X.days - 1, k))); setFrac(1); setPlay(false); setBlk(s && X.plant && s.b != null ? s.b : null); };
   const strTxt = p => { const ks = (strOf[p.id] || []).sort((a, c) => ord[a] - ord[c]); if (!ks.length) return ''; const a = ord[ks[0]], z = ord[ks[ks.length - 1]];
