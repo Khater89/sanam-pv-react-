@@ -232,7 +232,7 @@ export function ProjectHeader({ ctl }) {
       </div>
       {ctl.viewOnly ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => ctl.printReport()}><Printer />تقرير PDF</Button></div> :
       <div className="flex flex-wrap gap-2">
-        {ctl.sess && <Button variant="outline" title="رابط عرض فقط لهالمشروع: بيفتح بدون كلمة سر وبدون تسجيل دخول، وما حدا بيقدر يعدّل عليه. اسم العميل وعرض السعر ما بيبينوا." onClick={() => ctl.shareMake()}><Link2 />{ctl.shareTok ? 'انسخ رابط العرض' : 'رابط عرض'}</Button>}
+        {ctl.sess && <Button variant="outline" title="رابط عرض فقط لهالمشروع: بيفتح بدون كلمة سر وبدون تسجيل دخول، وما حدا بيقدر يعدّل عليه. اسم العميل وعرض السعر ما بيبينوا." onClick={() => ctl.shareMake()}><Link2 />{ctl.shareCur() ? 'انسخ رابط العرض' : 'رابط عرض'}</Button>}
         <Button className="bg-amber-500 text-white hover:bg-amber-600" title="مُحسِّن التصميم (بحوث العمليات): بيجرب كل لوح وانفيرتر وطول سلسلة وميل ومسافة صفوف وبيطلع أرخص 3 تصاميم للكيلوواط ساعة" onClick={() => ctl.orOpen()}><Gauge />⚙ أفضل تصميم</Button>
         <Button variant="outline" disabled={!ctl.canUndo()} title="تراجع عن آخر حركة (Ctrl+Z)" onClick={() => ctl.undo()}><Undo2 />تراجع</Button>
         <Button onClick={() => ctl.projSave(false)}><Save />حفظ</Button>
@@ -241,8 +241,8 @@ export function ProjectHeader({ ctl }) {
         <Button variant="outline" onClick={() => ctl.printReport()}><Printer />تقرير PDF</Button>
       </div>}
     </div>
-    {!ctl.viewOnly && ctl.shareTok ? <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-emerald-50/60 px-5 py-1.5 text-xs text-emerald-800">
-      <LinkIcon className="size-3.5" />رابط العرض شغّال:<a className="font-mono underline" dir="ltr" href={ctl.shareUrl(ctl.shareTok)} target="_blank" rel="noreferrer">{ctl.shareUrl(ctl.shareTok)}</a>
+    {!ctl.viewOnly && ctl.shareCur() ? <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-emerald-50/60 px-5 py-1.5 text-xs text-emerald-800">
+      <LinkIcon className="size-3.5" />رابط العرض شغّال:<a className="font-mono underline" dir="ltr" href={ctl.shareUrl(ctl.shareCur())} target="_blank" rel="noreferrer">{ctl.shareUrl(ctl.shareCur())}</a>
       <button className="ms-auto cursor-pointer text-red-700 underline" onClick={() => ctl.shareStop()}>إلغاء الرابط</button></div> : null}
     <div className="grid grid-cols-2 border-t border-slate-100 bg-slate-50/60 sm:grid-cols-5">
       {kv.map(([k, v]) => <div key={k} className="border-e border-slate-100 px-5 py-2.5 last:border-e-0"><div className="text-[11.5px] font-medium text-slate-500">{k}</div><div className="font-bold text-slate-800">{v}</div></div>)}
