@@ -261,6 +261,17 @@ body{background:#f4f6f9}
 .wo .page.on{animation:none}
 @media print{.fn-shell-chrome{display:none!important}.wo,.fn-main{padding:0!important;margin:0!important}}
 
+/* ===================== v1.1 one button style for the older pages (same look as the ui-kit Button) =====================
+   .b = secondary (white, grey border), .b.pri = the main action (solid sun-orange). No gradients, no jumping on hover. */
+button.b{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:8px;padding:8px 14px;font-family:inherit;font-weight:600;font-size:13.5px;line-height:1.4;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:background-color .15s,border-color .15s,color .15s}
+button.b:hover{background:#f8fafc;border-color:#94a3b8;color:#0f172a;transform:none;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+button.b.pri{background:#f59e0b;border:1px solid #f59e0b;color:#fff;font-weight:700;font-size:14px;padding:9px 18px;border-radius:8px;box-shadow:0 1px 2px rgba(15,23,42,.1)}
+button.b.pri:hover{background:#d97706;border-color:#d97706;color:#fff;box-shadow:0 1px 2px rgba(15,23,42,.1)}
+button.b.sm{padding:5px 10px;font-size:12.5px}
+button.sm:hover{border-color:#94a3b8;color:#0f172a}
+button.b:not(.pri) .rip,button.sm .rip{background:rgba(15,23,42,.08)}
+button.b:focus-visible{outline:0;box-shadow:0 0 0 3px rgba(51,115,245,.3)}
+
 }
 .batnet{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 10px}
 .batnet>div{border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#fff}
