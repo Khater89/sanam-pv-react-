@@ -9,7 +9,7 @@ export const buttonVariants = cva(
   { variants: {
       variant: {
         default: 'bg-brand-600 text-white shadow-sm hover:bg-brand-700',
-        accent: 'bg-gradient-to-l from-amber-500 to-orange-500 text-white shadow-sm shadow-orange-500/30 hover:brightness-105',
+        accent: 'bg-amber-500 text-white shadow-sm hover:bg-amber-600',
         outline: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400',
         ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
         danger: 'text-red-600 hover:bg-red-50',
@@ -37,9 +37,9 @@ export function Input({ className, ...p }) { return <input className={cn('h-9 w-
 export function NativeSelect({ className, children, ...p }) { return <select className={cn('h-9 w-full appearance-auto bg-none rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20', className)} {...p}>{children}</select>; }
 
 export const Tabs = TabsP.Root;
-export function TabsList({ className, ...p }) { return <TabsP.List className={cn('flex gap-1 overflow-x-auto border-b border-slate-200 px-2', className)} {...p} />; }
+export function TabsList({ className, ...p }) { return <TabsP.List className={cn('flex gap-1 overflow-x-auto overscroll-x-contain border-b border-slate-200 px-2 [scrollbar-width:thin]', className)} {...p} />; }
 export function TabsTrigger({ className, ...p }) {
-  return <TabsP.Trigger className={cn('relative -mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3.5 py-3 text-sm font-semibold text-slate-500 transition hover:text-slate-800 data-[state=active]:border-brand-600 data-[state=active]:text-brand-700 cursor-pointer', className)} {...p} />; }
+  return <TabsP.Trigger className={cn('relative -mb-px inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3.5 py-3 text-sm font-semibold text-slate-500 transition hover:text-slate-800 data-[state=active]:border-brand-600 data-[state=active]:text-brand-700 cursor-pointer', className)} {...p} />; }
 
 export function Table({ className, ...p }) { return <div className="w-full overflow-x-auto"><table className={cn('fn-table w-full text-sm', className)} {...p} /></div>; }
 
