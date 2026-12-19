@@ -1,0 +1,13 @@
+{
+  "appId": "com.sanampv.app",
+  "appName": "Sanam PV",
+  "webDir": "www",
+  "server": {
+    "url": "https://sanam-pv-production.up.railway.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "backgroundColor": "#0c2238",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "automatic" }
+}
