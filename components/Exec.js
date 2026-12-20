@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { buildExec, XDEF } from '@/lib/exec';
 import { fmt, CITIES } from '@/lib/controller';
-import { load3D, el3Of, sunAt, Safe3D } from './Roof';
+import { load3D, el3Of, sunAt, Safe3D, PlantGap } from './Roof';
 import { PumpSketch } from './Pages';
 import InstallClips from './InstallClips';
 import ExecPlan from './ExecPlan';
@@ -56,6 +56,7 @@ export default function ExecPage({ ctl }) {
   const today = new Date().toLocaleDateString('en-GB'), city = (CITIES[+ctl.f.city || 0] || [''])[0];
   if (X.miss) return <div className="card warn">{X.miss}</div>;
   return <>
+    <PlantGap ctl={ctl} />
     <div className="grid noprint">
       <div className="card"><h2>🏗 تقرير التنفيذ <small>كل اللي بيلزم فريق الموقع</small></h2>
         <div className="mute">التقرير بيتجمّع لحاله من التصميم: المخططات 2D وصور الـ 3D ومواصفات كل عنصر وطرق التركيب والمقاسات وجدول الـ Strings وقائمة المواد والعدة والفحص والتسليم. أي تعديل بالتصميم بيتحدّث هون فوراً.</div>
