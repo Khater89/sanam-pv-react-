@@ -15,3 +15,6 @@ test('plant plan: every string cable, DC main and box named, string labels carry
 test('rooftop: string, inverter, cables and protections from SLD texts', () => { const c = roof();
   const s = partFind(c, 'S3/1 · 15 لوح'); assert.equal(s.id, 'S3'); assert.ok(s.pts.length >= 2);
   assert.equal(partFind(c, 'الانفيرتر').k, 'inv'); assert.equal(partFind(c, 'DC Isolator').k, 'prot'); assert.equal(partFind(c, 'RCD 4P').k, 'prot'); assert.equal(partFind(c, '18 × H1Z2Z2-K 1×4 mm²').k, 'cab'); });
+test('review fixes: an AC cable label is the cable (not earthing), parallel strings share their MPPT', () => { const c = roof();
+  assert.equal(partFind(c, 'Cu XLPE 5×70 mm² · 3~ L1 L2 L3 N PE').k, 'cab'); assert.equal(partFind(c, 'قضيب التأريض ≤ 10 Ω').k, 'prot');
+  c.lastC.perMPPT = 2; const s = partFind(c, 'S3'); if (!c.lastE.cb) assert.match(s.lines[0], /MPPT 2\b/); });
