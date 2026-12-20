@@ -434,7 +434,7 @@ export default function Roof({ ctl, part }) {
   const horCSV = () => { const h = RF.horizon(R, Y); if (!h) return; const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['# Sanam PV horizon — Azimuth from South, West positive (PVsyst convention); Height in degrees\nAzimuth;Height\n' + h.map(p => p[0] + ';' + p[1]).join('\n')], { type: 'text/csv' }));
     a.download = 'horizon-pvsyst.csv'; a.click(); };
-  const set = (k, x) => commit(n => { n.lay[k] = x; });
+  const set = (k, x) => commit(n => { n.lay[k] = x; if (k === 'orient' || k === 'nr') n.lay.arrAuto = '0'; }); // picked by hand: the ground auto-arrangement stops
   const num = (lbl, val, on, step, w) => <label className="rf-f" style={w ? { width: w } : null}><span>{lbl}</span><input type="number" step={step || 'any'} value={val ?? ''} onChange={e => on(e.target.value === '' ? '' : +e.target.value)} /></label>;
 
   /* modules + frames in the editor */
@@ -893,7 +893,7 @@ export function FullDesign({ ctl }) {
   const R = ctl.roof(), Y = R ? ctl.roofLayout(R) : null, L = R ? R.lay : null;
   if (!R || R.pts.length < 3) return <div className="card"><div className="warn">ارسم السطح بتبويب "الاتجاه" عشان يطلع التصميم الكلي.</div></div>;
   if (!ctl.lastC || !Y || !Y.n) return <div className="card"><div className="warn">صمّم النظام أول (تبويب الاستهلاك ثم النظام)، وبعدها الهيكل والرسومات بيطلعوا هون لحالهم.</div></div>;
-  const ST = RF.structure(Y, L), FXo = ctl.fixOf(R), gnd = ctl.f.mount === 'ground', set = (k, x) => { const n = JSON.parse(JSON.stringify(R)); n.lay[k] = x; ctl.roofSet(n); };
+  const ST = RF.structure(Y, L), FXo = ctl.fixOf(R), gnd = ctl.f.mount === 'ground', set = (k, x) => { const n = JSON.parse(JSON.stringify(R)); n.lay[k] = x; if (k === 'orient' || k === 'nr') n.lay.arrAuto = '0'; ctl.roofSet(n); };
   const num = (lbl, val, on, step, w) => <label className="rf-f" style={w ? { width: w } : null}><span>{lbl}</span><input type="number" step={step || 'any'} value={val ?? ''} onChange={e => on(e.target.value === '' ? '' : +e.target.value)} /></label>;
   const c = ctl.lastC, E = ctl.lastE, fd = (id, lbl, step) => <label className="rf-f"><span>{lbl}</span><input type="number" step={step || 'any'} value={ctl.f[id] ?? ''} onChange={e => ctl.input(id, e.target.value)} /></label>;
   return <>
@@ -954,9 +954,16 @@ function TrafoCard({ ctl, fd }) { const T = ctl.trafo(); if (!T) return null;
     <div dangerouslySetInnerHTML={{ __html: ctl.trafoHTML() }} /></div>; }
 
 /* a MW plant whose land is drawn too small: the plant (blocks, stations, SLD, 3D, execution) only covers what is drawn → one click draws land that holds the whole design */
-export function PlantGap({ ctl }) { const G = ctl.plantGap && ctl.plantGap(); if (!G) return null;
-  return <div className="warn noprint">⚠ محطة ميغا: التصميم {fmt(G.kwNeed / 1000, 2)} MWp ({G.need} لوح)، بس الأرض المرسومة ({fmt(G.ha, 2)} هكتار) بتساع {G.drawn} لوح ({fmt(G.kwDrawn / 1000, 2)} MWp) بس. البلوكات ومحطات الـ MV والـ SLD والـ 3D وتقرير التنفيذ بتطلع للجزء المرسوم بس، مش للمحطة كلها زي معان.
-    {' '}<button className="b pri" onClick={() => { if (ctl.plantLand()) ctl.emit(); }}>📐 ارسم أرض تكفي المحطة كلها</button> <small className="mute">(مستطيل بنفس المكان، بمسافات صفوف المحطات والممرات؛ بتقدر ترجع بـ «تراجع»)</small></div>; }
+export function PlantGap({ ctl }) { const G = ctl.plantGap && ctl.plantGap(), R = ctl.roof(), A = R && R.lay && R.lay.arrWas, L = R && R.lay; if (!G && !ctl.out.landMod) return null; const best = ctl.LT && ctl.LT.best;
+  return <div className="warn noprint">{G ? <>⚠ الأرض المرسومة ({fmt(G.ha, 2)} هكتار) بتساع {G.drawn} لوح ({fmt(G.kwDrawn / 1000, 2)} MWp) من التصميم {fmt(G.kwNeed / 1000, 2)} MWp ({G.need} لوح){ctl.utilOn() ? '. البلوكات ومحطات الـ MV والـ SLD والـ 3D وتقرير التنفيذ بتطلع للجزء المرسوم بس' : ''}.</> : null}
+    {ctl.out.landMod ? <div dangerouslySetInnerHTML={{ __html: ctl.out.landMod }} /> : null}
+    {A && L ? <div>🧩 رتبت الألواح على الطاولات {L.orient === 'L' ? 'عرضي' : 'طولي'} × {L.nr} فوق بعض بدل {A.orient === 'L' ? 'عرضي' : 'طولي'} × {A.nr} ({A.n} لوح): هيك بتساع أكثر بنفس الميل ومسافة الصفوف. بتقدر تغيّرها من «الألواح والهيكل» وبيوقف الترتيب التلقائي.</div> : null}
+    {G ? <div style={{ marginTop: 6 }}><button className="b pri" onClick={() => { if (ctl.plantLand()) ctl.emit(); }}>📐 ارسم أرض تكفي التصميم كله</button> <button className="b" onClick={() => ctl.landTilts()}>🔎 قارن الميل: كم لوح وكم إنتاج</button>
+      {best && best.t !== ctl.num('tilt') ? <> <button className="b" onClick={() => ctl.input('tilt', String(best.t))}>طبّق الميل {best.t}°</button></> : null}
+      {L && L.arrAuto === '0' ? <> <button className="sm" onClick={() => { const n = JSON.parse(JSON.stringify(R)); delete n.lay.arrAuto; ctl.roofSet(n); ctl.emit(); }}>🧩 رجّع الترتيب التلقائي</button></> : null}
+      {ctl.f.modBig === '0' ? <> <button className="sm" onClick={() => { ctl.set('modBig', ''); ctl.LMK = null; ctl.landMax(); }}>🔆 خذ أكبر لوح</button></> : null}
+      {' '}<small className="mute">(الأرض بتنرسم مستطيل بنفس المكان؛ بتقدر ترجع بـ «تراجع»)</small></div> : null}
+    {ctl.out.landTilt ? <div style={{ marginTop: 6 }} dangerouslySetInnerHTML={{ __html: ctl.out.landTilt }} /> : null}</div>; }
 
 function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPlan() : null, sel = (k, l, opts) => <label className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
   return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
