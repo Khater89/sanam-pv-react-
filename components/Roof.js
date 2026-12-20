@@ -13,6 +13,7 @@ import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects'
 import * as SC from '@/lib/engine/sitecheck';
 import dynamic from 'next/dynamic';
 import { wiringSpec } from '@/lib/engine/wiring';
+import { partAtClick, partFind } from '@/lib/engine/parts';
 const Wiring3D = dynamic(() => import('./Wiring3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل رسمة التوصيلات…</div> });
 export const load3D = () => import('./Roof3D');
 const Roof3D = dynamic(load3D, { ssr: false, loading: () => <div className="rf-3d mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل العرض الثلاثي الأبعاد…</div> });
@@ -928,6 +929,7 @@ export default function Roof({ ctl, part }) {
 
 /* last tab: full design — structure + complete system drawings */
 export function FullDesign({ ctl }) {
+  const [pick, setPick] = useState(null), [hi, setHi] = useState(null), planRef = useRef(null); // 🔎 a part clicked on the SLD or the plan, and its place on the plan
   const R = ctl.roof(), Y = R ? ctl.roofLayout(R) : null, L = R ? R.lay : null;
   if (!R || R.pts.length < 3) return <div className="card"><div className="warn">ارسم السطح بتبويب "الاتجاه" عشان يطلع التصميم الكلي.</div></div>;
   if (!ctl.lastC || !Y || !Y.n) return <div className="card"><div className="warn">صمّم النظام أول (تبويب الاستهلاك ثم النظام)، وبعدها الهيكل والرسومات بيطلعوا هون لحالهم.</div></div>;
@@ -940,7 +942,7 @@ export function FullDesign({ ctl }) {
     </div>
     <div className="card"><h2>الرسمة الكاملة: الألواح والهيكل والكوابل على السطح</h2>
       <div className="noprint" style={{ margin: '4px 0' }}><button className="sm" onClick={e => { const w = e.currentTarget.parentNode.nextSibling; ctl.dxfDownload(w && w.innerHTML, 'PLAN'); }}>⬇ تنزيل الرسمة DXF (أوتوكاد)</button></div>
-      <div className="sldw" dangerouslySetInnerHTML={{ __html: RF.planSVG(R, Y, { structure: true, st: ST, fix: FXo, ...ctl.planEl(), strings: ctl.strOpt(R), ut: ctl.utilOn && ctl.utilOn(R) ? ctl.utilPlan() : null, tabLab: ctl.utilOn && ctl.utilOn(R) ? (ctl.utilPlan() || {}).tabLab : null, routes: E && E.routes, inv: (E && E.invAt) || L.invPos || R.pts[0], drop: E && E.dropPos, cableTxt: E ? (E.nRuns + ' خط كابل · DC: ' + E.cab[0].spec.split('،')[0] + ' · AC: ' + E.cab.find(x => x.id === 'ac').spec.split('،')[0].replace(/ \(.*\)/, '') + ' × ' + fmt(E.cab.find(x => x.id === 'ac').L, 0) + ' m · الانفيرتر: ' + (E.mode === 'room' ? 'غرفة الكهرباء' : E.mode === 'roof' ? 'السطح' : 'مكانك')) : '' }) }} />
+      <div className="sldw" ref={planRef} style={{ cursor: 'pointer' }} title="اكبس على أي string أو صندوق تجميع أو انفيرتر لتشوف معلوماته" onClick={e => { const p = partAtClick(ctl, e.target); if (p) { setPick(p); setHi({ pts: p.pts, lab: p.lab }); } }} dangerouslySetInnerHTML={{ __html: RF.planSVG(R, Y, { hi, structure: true, st: ST, fix: FXo, ...ctl.planEl(), strings: ctl.strOpt(R), ut: ctl.utilOn && ctl.utilOn(R) ? ctl.utilPlan() : null, tabLab: ctl.utilOn && ctl.utilOn(R) ? (ctl.utilPlan() || {}).tabLab : null, routes: E && E.routes, inv: (E && E.invAt) || L.invPos || R.pts[0], drop: E && E.dropPos, cableTxt: E ? (E.nRuns + ' خط كابل · DC: ' + E.cab[0].spec.split('،')[0] + ' · AC: ' + E.cab.find(x => x.id === 'ac').spec.split('،')[0].replace(/ \(.*\)/, '') + ' × ' + fmt(E.cab.find(x => x.id === 'ac').L, 0) + ' m · الانفيرتر: ' + (E.mode === 'room' ? 'غرفة الكهرباء' : E.mode === 'roof' ? 'السطح' : 'مكانك')) : '' }) }} />
       {E && !E.routes && <div className="mute">أطوال كوابل الـ DC من الحقل اليدوي. لتنحسب من الرسمة: امسح الطول اليدوي، وحط مكان الانفيرتر بتبويب الخسائر (🔌).</div>}
       <div className="mute">البرتقالي = الإطارات (مدادة مائلة + رجلين + دعامة)، والأصفر = المدادات الأفقية اللي بتنقط عليها الألواح (على ربع وثلاث أرباع طول اللوح).</div></div>
     <div className="card"><h2>الهيكل المعدني <small>Steel structure</small></h2>
@@ -976,8 +978,14 @@ export function FullDesign({ ctl }) {
       <div className="mute">التلقائي: الـ DC تحت الألواح بحرارة {DR.JO.tRoofDC}°C ({DR.JO.why.tRoofDC})؛ الهواء {DR.JO.tAir}°C ({DR.JO.why.tAir})؛ المحطات الكبيرة {DR.JO.tAirUtil}°C ({DR.JO.why.tAirUtil})؛ الأرض {DR.JO.tGnd}°C ({DR.JO.why.tGnd})؛ التربة {DR.JO.rho} ({DR.JO.why.rho}). جدول «معاملات التخفيض» تحت بيشرح كل رقم ومصدره.</div>
       <div className="rf-row">{fd('eDvDC', 'أقصى هبوط جهد DC %', 0.1)}{fd('eDvAC', 'أقصى هبوط جهد AC %', 0.1)}{fd('eFuse', 'أقصى فيوز للوح (Max series fuse) A', 1)}
         <label className="rf-ck"><input type="checkbox" checked={ctl.f.eAuto !== '0'} onChange={e => ctl.input('eAuto', e.target.checked ? '1' : '0')} /> خسائر الكوابل بالمحاكاة من هالحساب</label></div>
-      {E ? <><div className="sldw" dangerouslySetInnerHTML={{ __html: ctl.sldFull() }} /><div dangerouslySetInnerHTML={{ __html: ctl.elecTables() }} /></> : <div className="warn">صمّم النظام (اللوح والانفيرتر والـ strings) عشان تنحسب الكوابل والحمايات.</div>}
+      {E ? <><div className="mute">🔎 المخطط تفاعلي: اكبس على أي جزء فيه (string، صندوق تجميع، انفيرتر، كابل، حماية، محول…) بتطلعلك كل معلوماته وزر «📍 وين بالرسمة».</div>
+        <div className="sldw" style={{ cursor: 'pointer' }} onClick={e => { if (e.target.closest && e.target.closest('a,summary,button')) return; const p = partAtClick(ctl, e.target); if (p) setPick(p); }} dangerouslySetInnerHTML={{ __html: ctl.sldFull() }} /><div dangerouslySetInnerHTML={{ __html: ctl.elecTables() }} /></> : <div className="warn">صمّم النظام (اللوح والانفيرتر والـ strings) عشان تنحسب الكوابل والحمايات.</div>}
     </div>
+    {pick && <div className="card" style={{ position: 'fixed', insetInlineStart: 12, bottom: 12, zIndex: 60, maxWidth: 460, maxHeight: '60vh', overflow: 'auto', boxShadow: '0 8px 30px rgba(0,0,0,.25)', border: '2px solid #facc15' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><b style={{ flex: 1 }}>{pick.title}</b><button className="sm" onClick={() => setPick(null)}>✕</button></div>
+      <ul style={{ margin: '6px 0', paddingInlineStart: 18 }}>{pick.lines.map((x, i) => <li key={i}>{x}</li>)}</ul>
+      {pick.pts && pick.pts.length ? <button className="b pri" onClick={() => { setHi({ pts: pick.pts, lab: pick.lab }); const el = planRef.current; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>📍 وين بالرسمة</button> : <span className="mute">ما إله مكان محدد على الرسمة.</span>}
+      {hi && <button className="b" style={{ marginInlineStart: 6 }} onClick={() => setHi(null)}>شيل التحديد</button>}</div>}
     {ctl.trafo() && <TrafoCard ctl={ctl} fd={fd} />}
     {ctl.f.mount === 'ground' && <UtilityCard ctl={ctl} fd={fd} />}
   </>;

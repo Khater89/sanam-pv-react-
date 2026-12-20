@@ -46,7 +46,7 @@ function linkify(t, go) { const s = String(t), out = []; let last = 0, m; ID_RE.
 export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, onZone = null, locate = null, shot = null, bkey = '', onScene = null, keepView = false }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
-  const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
+  const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [dimOn, setDimOn] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
   if (fatal) throw fatal; // the lightest settings lost the GPU too: hand over to the error box (it has a retry button) instead of looping
   // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -131,7 +131,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo, onZone }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
+  const key = JSON.stringify([dimOn, boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -272,6 +272,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       if (big) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(Y.mU, 0.035, Y.mS), [sideM, sideM, modM, backM, sideM, sideM], mInst.length); mInst.forEach(([mx], i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; im.userData.keys = mInst.map(x => x[1]); S.mods.push(im); root.add(im);
         bars.forEach((L, mat) => { const ib = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
       if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS, !!(ut && ut.net)); }
+    if (dimOn && Y && Y.n && !Y.single) drawDims(root, Y, R);
     if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
     S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
@@ -295,6 +296,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       <div>كرت الشاشة وقّف العرض الثلاثي الأبعاد لحظة (ضغط على الرسوم). عم برجّعه، وإذا ما رجع بشغّله بإعدادات أخف…</div></div> : null}
     <div dir="rtl" style={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
       <div style={{ display: 'flex', gap: 4 }}>
+        <button className="sm" title="القياسات: المسافة بين الصفوف (Pitch)، الفراغ، عمق الطاولة، ارتفاع الحافة الأمامية والخلفية، والبعد عن حدود الأرض" style={{ background: dimOn ? '#fde68a' : '#fff' }} onClick={() => setDimOn(!dimOn)}>📏 القياسات</button>
         <button className="sm" title="اليد: اسحب الرسمة بالماوس لأي مكان (الكبسة اليمين أو Shift كمان بتسحب). دبل كليك على نقطة بيجيبها للنص، والعجلة بتقرّب على مكان الماوس" style={{ background: hand ? '#1d4ed8' : '#fff', color: hand ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setHand(h => !h)}>✋ {hand ? 'اليد شغالة' : 'اليد (سحب)'}</button>
         {(ut && utNet) || (el && el.G) ? <button className="sm" title="أسهم بتمشي على الكوابل باتجاه الطاقة" style={{ background: flow ? '#ca8a04' : '#fff', color: flow ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button> : null}
       </div>
@@ -304,6 +306,20 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         ⚡ الأسهم الصفرا بتمشي باتجاه الطاقة: <span style={{ color: '#fdba74' }}>String</span> ← {ut.U && ut.U.topo === 'central' ? <><span style={{ color: '#fca5a5' }}>كومباينر ← DC رئيسي</span> ← انفيرتر بغرفة الكهرباء</> : <>انفيرتر ← <span style={{ color: '#93c5fd' }}>AC</span></>} ← محول ← <span style={{ color: '#c4b5fd' }}>33 kV</span> ← NEPCO</div> : null}
     </div></div>;
 }
+
+/* 📏 spacing dimensions in the 3D: the same ones as the 2D drawing (pitch, clear gap, table depth, distance to the land edge, road) on the ground,
+   plus the front and back edge heights of the first table, each with its value in metres */
+function drawDims(root, Y, R) { const D = RF.rowDims(Y, R); if (!D) return; const v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]), g = new THREE.Group(); g.userData.noPick = 1;
+  const COL = { pitch: '#7c3aed', gap: '#059669', depth: '#2563eb', sbF: '#b45309', sbS: '#b45309', road: '#475569', h: '#be123c' }, NM = { pitch: 'Pitch', gap: 'فراغ', depth: 'عمق الطاولة', sbF: 'عن الحد', sbS: 'عن الحد', road: 'طريق' };
+  const k = Math.max(0.5, Math.min(3, Math.sqrt(Math.max(1, Y.pitch)) * 0.5)), seg = (A, B, col) => { const L = new THREE.Line(new THREE.BufferGeometry().setFromPoints([A, B]), new THREE.LineBasicMaterial({ color: col, depthTest: false })); L.renderOrder = 9; L.userData.noPick = 1; g.add(L); };
+  const lab = (t, P, col) => { const l = label(t); l.scale.multiplyScalar(1.3 * k); l.position.copy(P); l.material.color = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.55); l.userData.noPick = 1; g.add(l); };
+  D.segs.forEach((d, i) => { const y = 0.06, A = v3(d.a, y), B = v3(d.b, y), col = d.k === 'gap' && D.shade ? '#dc2626' : COL[d.k]; seg(A, B, col);
+    [A, B].forEach(P => seg(P.clone().setY(0), P.clone().setY(0.45 * k), col)); // ticks standing up at both ends
+    lab(NM[d.k] + ' ' + (Math.round(d.v * 100) / 100) + ' m', A.clone().add(B).multiplyScalar(0.5).setY(0.5 * k + (i % 2) * 0.45 * k), col); });
+  const t = Y.tables.slice().sort((a, b) => a.row - b.row || a.u0 - b.u0)[0]; if (t) { const F = Y.F, u = t.u0 - 0.25, f = RF.toW(F, u, t.vF), b = RF.toW(F, u, t.vF - Y.D), hf = Y.h1, hb = Y.h1 + Y.H;
+    seg(v3(f, 0), v3(f, hf), COL.h); seg(v3(b, 0), v3(b, hb), COL.h); seg(v3(f, hf), v3(b, hb), COL.h);
+    lab('الحافة الأمامية ' + (Math.round(hf * 100) / 100) + ' m', v3(f, hf / 2 + 0.2), COL.h); lab('الحافة الخلفية ' + (Math.round(hb * 100) / 100) + ' m · ميل ' + Math.round(Y.tilt) + '°', v3(b, hb + 0.35 * k), COL.h); }
+  root.add(g); }
 
 function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.centre, el = Math.max(2, sun ? sun.el : 45) * Math.PI / 180, az = (sun ? sun.az : 0) * Math.PI / 180, d = span * 5;
   // towards the sun: South = −y (three: +z), West = −x; azimuth from South, West +

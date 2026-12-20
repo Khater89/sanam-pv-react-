@@ -12,4 +12,4 @@ test('rooftop: one block part with strings, inverter and AC', () => { const c = 
   const X = buildPlan(c); assert.deepEqual(X.parts.map(p => p.id), ['p0', 'b0', 'end']); assert.ok(X.parts[1].steps.some(s => /Strings \(9 string/.test(s.t))); });
 test('2D plan: every string named with a red + start and a black − end', async () => { const RF = await import('../lib/engine/roof.js'); const c = load(), R = c.roof(); R.pts = [[0, 0], [40, 0], [40, 25], [0, 25]]; R.hb = 6; c.f.roof = JSON.stringify(R); c.f.mount = 'roof'; c.f.uMode = '0'; c.f.nInv = '1'; c.f.nstr = '9'; c.f.ns = '15'; c.lastC = c.sysCheck();
   const Y = c.roofLayout(c.roof()), h = RF.planSVG(c.roof(), Y, { strings: c.strOpt() }); assert.equal((h.match(/fill="#dc2626" stroke="#fff"/g) || []).length, 9); assert.equal((h.match(/fill="#111827" stroke="#fff"/g) || []).length, 9);
-  for (let k = 1; k <= 9; k++) assert.ok(h.includes('>S' + k + '<'), 'S' + k); });
+  for (let k = 1; k <= 9; k++) assert.ok(h.includes('>S' + k + ' · '), 'S' + k); });
