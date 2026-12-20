@@ -992,7 +992,7 @@ function TrafoCard({ ctl, fd }) { const T = ctl.trafo(); if (!T) return null;
     <div dangerouslySetInnerHTML={{ __html: ctl.trafoHTML() }} /></div>; }
 
 /* a MW plant whose land is drawn too small: the plant (blocks, stations, SLD, 3D, execution) only covers what is drawn → one click draws land that holds the whole design */
-export function PlantGap({ ctl }) { const G = ctl.plantGap && ctl.plantGap(), R = ctl.roof(), A = R && R.lay && R.lay.arrWas, L = R && R.lay; if (!G && !ctl.out.landMod) return null; const best = ctl.LT && ctl.LT.best;
+export function PlantGap({ ctl }) { if (ctl.ltFresh) ctl.ltFresh(); const G = ctl.plantGap && ctl.plantGap(), R = ctl.roof(), A = R && R.lay && R.lay.arrWas, L = R && R.lay; if (!G && !ctl.out.landMod) return null; const best = ctl.LT && ctl.LT.best;
   return <div className="warn noprint">{G ? <>⚠ الأرض المرسومة ({fmt(G.ha, 2)} هكتار) بتساع {G.drawn} لوح ({fmt(G.kwDrawn / 1000, 2)} MWp) من التصميم {fmt(G.kwNeed / 1000, 2)} MWp ({G.need} لوح){ctl.utilOn() ? '. البلوكات ومحطات الـ MV والـ SLD والـ 3D وتقرير التنفيذ بتطلع للجزء المرسوم بس' : ''}.</> : null}
     {ctl.out.landMod ? <div dangerouslySetInnerHTML={{ __html: ctl.out.landMod }} /> : null}
     {A && L ? <div>🧩 رتبت الألواح على الطاولات {L.orient === 'L' ? 'عرضي' : 'طولي'} × {L.nr} فوق بعض بدل {A.orient === 'L' ? 'عرضي' : 'طولي'} × {A.nr} ({A.n} لوح): هيك بتساع أكثر بنفس الميل ومسافة الصفوف. بتقدر تغيّرها من «الألواح والهيكل» وبيوقف الترتيب التلقائي.</div> : null}

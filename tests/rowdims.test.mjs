@@ -17,3 +17,7 @@ test('spacing dimensions: pitch = depth + gap, edge distances ≥ setback, manua
   assert.ok(Math.abs(D.pitch - (Y.D + 0.5)) < 0.15); assert.equal(D.shade, true); assert.equal(D.manual, true); assert.ok(D.gapMin > 0.5); });
 test('mega 20 plant: dimensions exist and the plan drawing carries them', () => { const c = load(), R = c.roof(), Y = c.roofLayout(R), D = RF.rowDims(Y, R);
   assert.ok(D && D.segs.some(s => s.k === 'pitch') && D.segs.some(s => s.k === 'gap')); const svg = RF.planSVG(R, Y, {}); assert.match(svg, /فراغ/); assert.match(svg, /Pitch/); });
+test('review fixes from PR 75: module opt-out and tilt table do not leak to another project or to changed inputs', () => { const c = load();
+  c.f.modBig = '0'; c.applyData({ fields: { mount: 'ground' } }); assert.notEqual(c.f.modBig, '0');
+  const c2 = load(); c2.LT = { rows: [], best: { tilt: 20 }, key: c2.ltKey() }; c2.out.landTilt = '<table></table>'; assert.ok(c2.ltFresh());
+  c2.f.modP = 'other'; assert.equal(c2.ltFresh(), null); assert.equal(c2.out.landTilt, ''); });
