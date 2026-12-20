@@ -466,7 +466,7 @@ export default function Roof({ ctl, part }) {
       boxes.push([mx, my, w]);
       return <g key={d.k} data-dim={d.k}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeWidth="5" strokeOpacity=".8" /><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={col} strokeWidth="2" />{tk(x1, y1)}{tk(x2, y2)}
         {(mx !== cx0 || my !== cy0) && <line x1={cx0} y1={cy0} x2={mx} y2={my} stroke={col} strokeWidth="1" strokeDasharray="3 2" />}
-        <g transform={'translate(' + mx + ',' + my + ')'} style={{ cursor: ctl.viewOnly ? 'default' : 'pointer' }} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (ctl.viewOnly) return; setDimEd(on ? null : d.k); setDimV(String(Math.round(d.v * 100) / 100)); }}>
+        <g transform={'translate(' + mx + ',' + my + ')'} style={{ cursor: ctl.viewOnly ? 'default' : 'pointer' }} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (ctl.viewOnly) return; setDimEd(on ? null : d.k); setDimV(String(d.k === 'depth' ? (+L.nr || 1) : Math.round(d.v * 100) / 100)); }}>
           <title>{ctl.viewOnly ? tx : 'اكبس لتعدّل ' + DLAB[d.k]}</title><rect x={-w / 2} y="-10" width={w} height="20" rx="10" fill={on ? col : '#fff'} stroke={col} strokeWidth="1.5" />
           <text y="4" textAnchor="middle" style={{ font: '700 11px system-ui', fill: on ? '#fff' : col }}>{tx}{ctl.viewOnly ? '' : ' ✎'}</text></g></g>; })}</g>; })() : null;
   const dimApply = k => { const x = +dimV; if (!(x >= 0) || !DIMS) return; const D = DIMS.D;
@@ -484,7 +484,7 @@ export default function Roof({ ctl, part }) {
       {d && <div className="info" style={{ width: '100%' }}>
         <b>{DLAB[k]}</b>: {k === 'pitch' ? 'من أول صف لأول الصف اللي بعده. ' + why : k === 'gap' ? 'الفراغ الصافي بين آخر الطاولة وأول الطاولة اللي وراها (ممر الصيانة والتنظيف). ' + why : k === 'depth' ? 'عمق الطاولة على الأرض = عدد الألواح فوق بعض × طول اللوح × cos(الميل ' + fmt(Yv.tilt, 0) + '°). بتغيّره بعدد الألواح فوق بعض (اكتبه هون) أو بالميل من تبويب النظام.' : k === 'road' ? 'عرض طريق الصيانة بين الطاولات.' : 'أقل بُعد بين الألواح وحدود الأرض (البعد الفعلي بيطلع أكبر شوي لما الصف ينزاح عن العوائق).'}
         <div className="rf-row" style={{ marginTop: 6 }}><label className="rf-f" style={{ width: 160 }}><span>{k === 'depth' ? 'ألواح فوق بعض' : k === 'sbF' || k === 'sbS' ? 'البعد الأدنى عن الحد m' : DLAB[k] + ' m'}</span>
-          <input type="number" step={k === 'depth' ? 1 : 0.05} value={k === 'depth' ? (L.nr || 1) : dimV} onChange={e => setDimV(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') dimApply(k); }} autoFocus /></label>
+          <input type="number" step={k === 'depth' ? 1 : 0.05} value={dimV} onChange={e => setDimV(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') dimApply(k); }} autoFocus /></label>
           <button className="b pri" onClick={() => dimApply(k)}>طبّق</button><button className="b" onClick={() => setDimEd(null)}>سكّر</button>
           {(k === 'pitch' || k === 'gap') && <span className="mute">أقل شي ممكن: {k === 'pitch' ? 'Pitch ' + fmt(DIMS.D + 0.05, 2) : 'فراغ 0.05'} m</span>}</div></div>}</div>; })() : null;
 
