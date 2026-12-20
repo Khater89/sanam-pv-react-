@@ -1,0 +1,28 @@
+// «فاتورتك الشهرية قبل وبعد»: before/after per month, fixed charges on both, installment + new bill vs the current bill
+import test from 'node:test'; import assert from 'node:assert/strict';
+const { billCompare, billHTML, BDEF } = await import('../lib/billcard.js'); const { default: J } = await import('../lib/engine/jo-rules.js');
+const rows = [], pv = [], load = [];
+for (let m = 1; m <= 12; m++) for (let d = 0; d < 30; d++) for (let h = 0; h < 24; h++) { rows.push({ month: m, hour: h }); load.push(400 / 30 / 24); pv.push(h >= 7 && h < 17 ? (m > 4 && m < 10 ? 1.6 : 1.1) : 0); }
+const bill = J.netValueYear({ rows, pvKWh: pv, loadKWh: load, sector: 'dom_nosub', kWac: 3, gridFee: 1, mech: 'netOn' });
+const get = o => k => (o[k] != null ? o[k] : BDEF[k]);
+test('before / after: tariff months + fixed charges, average of the year', () => {
+  const X = billCompare({ bill, st: 'grid' }, get({ bFix: '2', lnOn: '0' }), 3000);
+  assert.equal(X.months.length, 12); assert.ok(Math.abs(X.before - (400 * 0.12 + 2)) < 0.01, '400 kWh × 120 fils + 2 JD fixed');
+  assert.ok(X.after < X.before && X.after >= 2 + 3 - 1e-9, 'after keeps the fixed charges and the grid fee (3 kW × 1 JD)');
+  assert.ok(Math.abs(X.save * 12 - bill.year.saving) < 0.01); assert.equal(X.L, null); assert.ok(X.payback > 0);
+});
+test('installment: flat profit, compared with the current bill', () => {
+  const X = billCompare({ bill, st: 'grid' }, get({ lnOn: '1', lnDown: '20', lnMonths: '48', lnRate: '5' }), 3000), L = X.L;
+  assert.equal(L.fin, 2400); assert.ok(Math.abs(L.inst - 2400 * 1.2 / 48) < 1e-9); assert.ok(Math.abs(L.withBill - (L.inst + X.after)) < 1e-9);
+  const h = billHTML(X, { st: 'hybrid' }); assert.match(h, /القسط \+ الفاتورة الجديدة/); assert.match(h, /البطارية/); assert.match(h, /<svg/);
+  assert.equal(billCompare({ bill, st: 'offgrid' }, get({}), 3000), null, 'off-grid has no bill');
+});
+test('coverage = panel output ÷ the client\'s own consumption (hybrid bills carry grid export/import)', () => {
+  const hb = J.netValueYear({ rows, pvKWh: pv.map(x => x * 0.1), loadKWh: load.map(x => x * 0.2), baseLoadKWh: load, sector: 'dom_nosub', kWac: 3, gridFee: 1, mech: 'netOn' });
+  const X = billCompare({ bill: hb, st: 'hybrid', sim: { year: { eOut: 4800 } } }, get({}), 0); assert.ok(Math.abs(X.cover - 4800 / 4800) < 0.01, 'got ' + X.cover);
+});
+test('a new or opened project does not inherit the previous client\'s fixed charges / installment', async () => {
+  const { default: Controller } = await import('../lib/controller.js'); const c = new Controller(); c.emit = () => {}; c.toast = () => {};
+  Object.assign(c.f, { bFix: '25', lnPrice: '20000', lnMonths: '120', lnOn: '0' }); c.applyData({ pname: 'x' });
+  ['bFix', 'lnPrice', 'lnMonths', 'lnOn'].forEach(k => assert.equal(c.f[k], undefined, k));
+});

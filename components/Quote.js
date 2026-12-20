@@ -2,6 +2,7 @@
 /* 🧾 client quotation page: the settings (margin, rates, terms) and the printable quote with every part of the project priced */
 import { useState } from 'react';
 import { buildQuote, QDEF } from '@/lib/quote';
+import { billCompare, billHTML, BDEF } from '@/lib/billcard';
 import { fmt, CITIES, STATUS } from '@/lib/controller';
 
 const LS = 'sanam:quoteDefaults';
@@ -26,6 +27,9 @@ export default function QuotePage({ ctl }) {
   const R = ctl.lastR, y = R && R.sim ? R.sim.year : null, off = R && R.stor && (R.st === 'offgrid' || R.st === 'offgrid_nb'), eYear = y ? (off ? R.stor.year.eUser : y.eOut) : null, save = R && R.bill ? R.bill.year.saving : null;
   const city = (CITIES[+ctl.f.city || 0] || [''])[0], pump = ctl.isPump && ctl.isPump();
   const lbl = id => (ctl.optLabel(id) || '').split(' — ')[0];
+  const bval = k => ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : BDEF[k];
+  const BIn = (k, label, step) => <div><label>{label}</label><input type="number" step={step} value={ctl.f[k] != null ? ctl.f[k] : (k === 'lnPrice' ? '' : BDEF[k])} placeholder={k === 'lnPrice' ? String(Math.round(Q.total || 0)) : ''} onChange={e => ctl.input(k, e.target.value)} /></div>;
+  const BX = !Q.miss && R && R.bill && (R.st === 'grid' || R.st === 'hybrid') ? billCompare(R, bval, Q.total) : null;
 
   return <>
     <div className="grid noprint">
@@ -35,6 +39,12 @@ export default function QuotePage({ ctl }) {
         {ctl.isPump && ctl.isPump() && <div className="r2">{In({ k: "qPump", label: "سعر المضخة الغاطسة مع الموتور JD (0 = مش ضمن العرض)", step: "10" })}</div>}
         <div className="mute">هامش الربح والاحتياط بيتوزعوا على كل بند، فالعميل بيشوف سعر كل بند نهائي. ضريبة المبيعات: أنظمة الطاقة المتجددة بالأردن عادةً معفاة، تأكد من وضع مشروعك وعدّل النسبة.</div>
       </div>
+      {(Q.st === 'grid' || Q.st === 'hybrid') && <div className="card"><h2>💡 الفاتورة الشهرية والتقسيط <small>للكرت «فاتورتك الشهرية قبل وبعد»</small></h2>
+        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={bval('lnOn') === '1'} onChange={e => ctl.input('lnOn', e.target.checked ? '1' : '0')} /> العميل بيشتري بالتقسيط (بيبيّن القسط + الفاتورة الجديدة)</label>
+        {bval('lnOn') === '1' && <div className="r4">{BIn('lnPrice', 'سعر النظام JD (فاضي = مجموع العرض ' + j0(Q.total || 0) + ')', '10')}{BIn('lnDown', 'دفعة أولى %', '5')}{BIn('lnMonths', 'عدد الأشهر', '6')}{BIn('lnRate', 'مرابحة سنوية ثابتة %', '0.5')}</div>}
+        <div className="r4">{BIn('bFix', 'رسوم ثابتة على الفاتورة JD/شهر', '0.5')}</div>
+        <div className="mute">القسط = (السعر − الدفعة الأولى) × (1 + المرابحة × السنين) ÷ الأشهر، زي ما البنوك بتحسب قروض الطاقة الشمسية. الرسوم الثابتة (نفايات، عداد…) من فاتورة العميل، وبتنضاف قبل وبعد.</div>
+      </div>}
       <div className="card"><h2>بيانات الشركة والشروط</h2>
         <div className="r2">{In({ k: "qCo", label: "اسم الشركة", type: "text", })}{In({ k: "qCoInfo", label: "هاتف / إيميل / عنوان", type: "text" })}</div>
         {In({ k: "qPay", label: "شروط الدفع", area: true, })}{In({ k: "qWarr", label: "الكفالات", area: true, })}{In({ k: "qExcl", label: "غير مشمول بالعرض", area: true, })}
@@ -72,6 +82,9 @@ export default function QuotePage({ ctl }) {
           {eYear != null && <tr><td>{off ? 'الطاقة المستخدمة المتوقعة' : 'الإنتاج السنوي المتوقع'}</td><td dir="ltr" style={{ textAlign: 'right' }}>{j0(eYear)} kWh / yr</td></tr>}
           {save > 0 && <tr><td>التوفير السنوي المتوقع</td><td>{j0(save)} JD · فترة الاسترداد ≈ {fmt(Q.total / save, 1)} سنة</td></tr>}
         </tbody></table>
+
+        {BX && <><h3>💡 فاتورتك الشهرية قبل وبعد النظام</h3><div dangerouslySetInnerHTML={{ __html: billHTML(BX, { st: R.st, card: false, title: false, table: false }) }} /></>}
+        {!BX && (Q.st === 'grid' || Q.st === 'hybrid') && <div className="mute noprint">شغّل المحاكاة (تبويب المحاكاة) عشان يطلع هون كرت «فاتورتك الشهرية قبل وبعد» للعميل.</div>}
 
         <h3>تفصيل السعر</h3>
         <table className="q-tbl"><thead><tr><th>#</th><th>البند</th><th>المواصفة</th><th className="n">الكمية</th><th className="n">سعر الوحدة JD</th><th className="n">المجموع JD</th>{inner && <th className="n noprint">التكلفة JD</th>}{inner && <th className="noprint">المصدر</th>}</tr></thead>
