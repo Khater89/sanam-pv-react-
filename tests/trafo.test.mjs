@@ -16,3 +16,9 @@ test("Ma'an stays a plant with its transformers; the plant voltage rule applies"
   const T = c.trafo(); assert.equal(T.need, true); assert.ok(c.utilOn()); assert.equal(c.utilPlan().grid, 'hv132'); });
 test('a big ground project fed by the client\'s own transformer is not laid out as a plant with MV stations', () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65-live.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields, { cTrKVA: '63000' }); c.lastC = c.sysCheck();
   assert.equal(c.trafo().need, false); assert.equal(c.utilOn(), false); });
+test("Ma'an block transformers stay within 90 % after derating", () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65-live.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
+  const T = c.utilPlan(); assert.ok(T.trLoad <= 90.5, 'load ' + T.trLoad); assert.match(c.trafoAll(), /محولات البلوكات: \d+ × \d+ kVA/); });
+test('land too small for the size asked: biggest module + fullest table arrangement', async () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p72.json', import.meta.url), 'utf8')), DB = JSON.parse(fs.readFileSync(new URL('./fixture-db.json', import.meta.url), 'utf8')), c = new Controller();
+  c.DB = Object.assign(c.DB || {}, DB); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC); const g0 = c.plantGap(); assert.ok(g0);
+  c.landMaxLater(); await new Promise(r => setTimeout(r, 30)); c.lastC = c.sysCheck(); const maxW = Math.max(...DB.modules.map(r => r.pmax_w));
+  assert.equal(c.mod().Pmax, maxW); assert.ok(Math.abs(c.lastC.kWp - 20000) / 20000 < 0.05); assert.ok(c.plantGap().kwDrawn > g0.kwDrawn); });
