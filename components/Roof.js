@@ -597,6 +597,7 @@ export default function Roof({ ctl, part }) {
       {rcMsg && <div className={rcMsg[0] === '✓' ? 'info' : 'warn'}>{rcMsg}</div>}
       {ctl.out.syncMsg && <div className={/⚠/.test(ctl.out.syncMsg) ? 'warn' : 'info'}>🔗 {ctl.out.syncMsg}</div>}
       {ctl.tightNote() && <div className="info">📐 {ctl.tightNote()}</div>}
+      <PlantGap ctl={ctl} />
       {Yv.single && !Yv.split && <div className="mute">🏗 هيكل واحد مرفوع فوق السطح: {Yv.nr} لوح فوق بعض × {Yv.tables[0].cols} عمود ({fmt(Yv.tables[0].len, 1)} × {fmt(Yv.D, 1)} m). الهيكل بيتخطى بس الأماكن اللي فيها جسم أعلى منه أو منور.</div>}
       {Yv.gridCapN > 0 && (() => { const g = ctl.mod().Pmax ? ctl.gridCap(ctl.mod().Pmax) : null, mA = (J.MECH[ctl.f.mech] || {}).ar || '';
         if (g && g.by === 'inverter') return <div className="info">⚡ الألواح وقفت عند {Yv.gridCapN} لوح بسبب <b>الانفيرترات المختارة</b> مش السطح: قدرتها {fmt(g.ac, 2)} kW AC، والألواح بتوصل لحد {g.dc} × قدرة الانفيرتر. آلية الربط «{mA}» بتسمح لحد <b>{fmt(g.kw, 2)} kW AC</b>، فإذا اخترت انفيرترات مجموعها أقرب لهالرقم (بدون ما تتجاوزه) بتقدر تحط ألواح أكثر.</div>;
@@ -944,13 +945,19 @@ export function FullDesign({ ctl }) {
 }
 
 /* utility-scale ground plant: settings and the full electrical chain (lib/engine/utility.js) */
+/* a MW plant whose land is drawn too small: the plant (blocks, stations, SLD, 3D, execution) only covers what is drawn → one click draws land that holds the whole design */
+export function PlantGap({ ctl }) { const G = ctl.plantGap && ctl.plantGap(); if (!G) return null;
+  return <div className="warn noprint">⚠ محطة ميغا: التصميم {fmt(G.kwNeed / 1000, 2)} MWp ({G.need} لوح)، بس الأرض المرسومة ({fmt(G.ha, 2)} هكتار) بتساع {G.drawn} لوح ({fmt(G.kwDrawn / 1000, 2)} MWp) بس. البلوكات ومحطات الـ MV والـ SLD والـ 3D وتقرير التنفيذ بتطلع للجزء المرسوم بس، مش للمحطة كلها زي معان.
+    {' '}<button className="b pri" onClick={() => { if (ctl.plantLand()) ctl.emit(); }}>📐 ارسم أرض تكفي المحطة كلها</button> <small className="mute">(مستطيل بنفس المكان، بمسافات صفوف المحطات والممرات؛ بتقدر ترجع بـ «تراجع»)</small></div>; }
+
 function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPlan() : null, sel = (k, l, opts) => <label className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
   return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
-    <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار)'], ['1', 'شغّال'], ['0', 'مطفي']])}
+    <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار أو تصميم ≥ 1 MWp)'], ['1', 'شغّال'], ['0', 'مطفي']])}
       {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي حسب الانفيرتر (مركزي ≥ 500 kW → غرفة كهرباء)'], ['central', 'Combiner boxes ← كوابل DC ← الانفيرترات بغرفة الكهرباء'], ['string', 'انفيرترات string على الطاولات']])}
       {sel('uShade', 'ساعات بدون ظل بين الصفوف (21 ك1)', [['', '9:00–15:00 (المعتاد للمحطات)'], ['10', '10:00–14:00 (صفوف أقرب، ألواح أكثر)']])}
       {sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (فوق حد الـ MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
     {on ? <>
+      <PlantGap ctl={ctl} />
       <div className="rf-row">{fd('uCbIn', 'strings لكل Combiner (فاضي = 20)', 1)}{fd('uBlk', 'قدرة البلوك MVA (فاضي = 3.15)', 0.05)}{fd('uVLV', 'جهد خرج الانفيرتر V (فاضي = 800)', 10)}{fd('uFdr', 'أقصى قدرة لخط MV واحد MVA (فاضي = 15)', 1)}{fd('uPocKm', 'المسافة لمحطة NEPCO km (فاضي = 5)', 0.5)}</div>
       <div className="rf-row">{fd('uRoad', 'عرض ممر الصيانة m (0 = بدون، فاضي = 6)', 0.5)}{fd('uRoadEvery', 'ممر كل كم متر على طول الصفوف (فاضي = 120)', 5)}{fd('uRoadRows', 'ممر بالعرض كل كم صف (فاضي/0 = بدون)', 1)}{fd('uDvMain', 'أقصى هبوط بالكابل الرئيسي % (فاضي = 1)', 0.1)}{fd('uDvMV', 'أقصى هبوط بخطوط MV % (فاضي = 1.5)', 0.1)}</div>
       <div className="rf-row">{fd('uHvMW', 'حد اقتراح 132 kV MW (فاضي = 25)', 1)}{fd('uTrMax', 'أقصى تحميل للمحول بعد التخفيض % (فاضي = 90)', 1)}{fd('uThd', 'THDi الانفيرتر % (فاضي = 3)', 0.5)}</div>
@@ -960,5 +967,5 @@ function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPl
       <div className="mute">ثوابت الموقع لتخفيض المحول (IEC 60076-2/-7): الفاضي بياخذ أقرب مدينة من بيانات PVGIS المدمجة (لحد 60 km)، والحرارة العظمى 50°C حسب IRPP.</div>
       <div className="mute">نقطة الربط (لوحة الـ MV الرئيسية) = مكان «📍 الأحمال» على الرسمة؛ إذا مش محدد بتنحط على طرف الأرض. شوف المحطات والخنادق والصناديق بالـ 3D.</div>
       {T ? <div dangerouslySetInnerHTML={{ __html: ctl.utilReport() }} /> : <div className="warn">صمّم النظام أول (اللوح والانفيرتر والـ strings) عشان تطلع البلوكات والخنادق.</div>}</>
-      : <div className="mute">مطفي: الأرض أصغر من هكتار أو اخترت «مطفي». شغّله لمحطة ميغا.</div>}
+      : <div className="mute">مطفي: الأرض أصغر من هكتار والتصميم أصغر من 1 MWp، أو اخترت «مطفي». شغّله لمحطة ميغا.</div>}
   </div>; }
