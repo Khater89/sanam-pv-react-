@@ -451,6 +451,43 @@ export default function Roof({ ctl, part }) {
               <text y="24" textAnchor="middle" className="rf-dim" style={{ fill: '#991b1b', paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 }}>{b.strs.length + ' string ← ' + b.outs * 2 + ' خط'}</text></g></g>) : [])
           .concat([<g key="inv" transform={'translate(' + SX(iv[0]) + ',' + SY(iv[1]) + ')'}><rect x="-22" y="-12" width="44" height="24" rx="5" fill="#eef2ff" stroke="#4f46e5" strokeWidth="2" /><text y="4" textAnchor="middle" className="rf-dim" style={{ fontWeight: 700 }}>INV</text><text y="24" textAnchor="middle" className="rf-dim" style={{ fill: '#3730a3', paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 }}>{(E.mode === 'room' ? (E.geo && E.geo.onRoof ? '⚡ غرفة الكهرباء على السطح' : '⬇ نزول لغرفة الكهرباء') : E.mode === 'best' ? 'أرخص مكان' : '') + ' · ' + E.dcRuns + ' خط DC'}</text></g>]); })()).concat((Y.ghost || []).map(m => { const a = m.j * (Y.mS + (Y.nr > 1 ? g : 0)) * cb; return <polygon key={'g' + m.key} points={poly(m.u0, m.u1, m.vF - a, m.vF - a - Y.mS * cb)} fill="#22c55e" fillOpacity=".15" stroke="#16a34a" strokeDasharray="3 2" strokeWidth=".8" />; })); } }
 
+  /* spacing dimensions on the drawing (pitch, clear gap, table depth, distance from the land edge, road): each label is a button that opens its
+     edit row under the drawing, and the drawing follows the new value at once */
+  const [dimEd, setDimEd] = useState(null), [dimOn, setDimOn] = useState(true), [dimV, setDimV] = useState('');
+  const DIMS = !AZ && !view3 && Yv ? RF.rowDims(Yv, R) : null;
+  const DLAB = { pitch: 'Pitch', gap: 'فراغ', depth: 'عمق الطاولة', sbF: 'عن الحد', sbS: 'عن الحد', road: 'طريق' }, DCOL = { pitch: '#7c3aed', gap: '#059669', depth: '#2563eb', sbF: '#b45309', sbS: '#b45309', road: '#475569' };
+  const dimsG = DIMS && dimOn && DIMS.segs.length ? (() => { const boxes = []; /* labels never sit on each other: each one slides along its line's normal to the first free spot, with a leader back to its line */
+    return <g>{DIMS.segs.map(d => { const x1 = SX(d.a[0]), y1 = SY(d.a[1]), x2 = SX(d.b[0]), y2 = SY(d.b[1]), Lp = Math.hypot(x2 - x1, y2 - y1); if (Lp < 6) return null;
+      const col = d.k === 'gap' && DIMS.shade ? '#dc2626' : DCOL[d.k], tx = DLAB[d.k] + ' ' + fmt(d.v, 2) + ' m', cx0 = (x1 + x2) / 2, cy0 = (y1 + y2) / 2, w = tx.length * 6.2 + 22, on = dimEd === d.k;
+      const ux = (x2 - x1) / Lp, uy = (y2 - y1) / Lp, tk = (x, y) => <line x1={x - uy * 6} y1={y + ux * 6} x2={x + uy * 6} y2={y - ux * 6} stroke={col} strokeWidth="2" />;
+      const hit = (x, y) => boxes.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 + 3 && Math.abs(b[1] - y) < 23); let mx = cx0, my = cy0;
+      for (const n of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) { const px = cx0 + uy * n * 24, py = cy0 - ux * n * 24, qx = cx0 + ux * n * 24, qy = cy0 + uy * n * 24; // across the line first, then along it
+        if (!hit(px, py)) { mx = px; my = py; break; } if (!hit(qx, qy)) { mx = qx; my = qy; break; } }
+      boxes.push([mx, my, w]);
+      return <g key={d.k} data-dim={d.k}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeWidth="5" strokeOpacity=".8" /><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={col} strokeWidth="2" />{tk(x1, y1)}{tk(x2, y2)}
+        {(mx !== cx0 || my !== cy0) && <line x1={cx0} y1={cy0} x2={mx} y2={my} stroke={col} strokeWidth="1" strokeDasharray="3 2" />}
+        <g transform={'translate(' + mx + ',' + my + ')'} style={{ cursor: ctl.viewOnly ? 'default' : 'pointer' }} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (ctl.viewOnly) return; setDimEd(on ? null : d.k); setDimV(String(d.k === 'depth' ? (+L.nr || 1) : Math.round(d.v * 100) / 100)); }}>
+          <title>{ctl.viewOnly ? tx : 'اكبس لتعدّل ' + DLAB[d.k]}</title><rect x={-w / 2} y="-10" width={w} height="20" rx="10" fill={on ? col : '#fff'} stroke={col} strokeWidth="1.5" />
+          <text y="4" textAnchor="middle" style={{ font: '700 11px system-ui', fill: on ? '#fff' : col }}>{tx}{ctl.viewOnly ? '' : ' ✎'}</text></g></g>; })}</g>; })() : null;
+  const dimApply = k => { const x = +dimV; if (!(x >= 0) || !DIMS) return; const D = DIMS.D;
+    if (k === 'pitch' || k === 'gap') { const P = k === 'pitch' ? x : D + x; if (P < D + 0.05) return; commit(n => { n.lay.pitchMode = 'manual'; n.lay.pitch = Math.round(P * 100) / 100; delete n.lay.pitchFit; }); }
+    else if (k === 'sbF' || k === 'sbS') set('setback', x);
+    else if (k === 'road') { if (ctl.utilOn && ctl.utilOn(R)) ctl.input('uRoad', String(x)); else set('road', x); } // a plant takes its road width from the plant settings
+    else if (k === 'depth') set('nr', Math.max(1, Math.round(x))); };
+  const dimRow = DIMS && DIMS.segs.length ? (() => { const k = dimEd, d = k && DIMS.segs.find(q => q.k === k), H = Yv.H, lim = DIMS.lim, tF = Yv.tF || 10, tT = Yv.tT || 14;
+    const why = 'بدون ظل يوم 21 ك1 من الساعة ' + tF + ' لـ ' + tT + ' (توقيت شمسي)' + (lim ? ': أوطى شمس ' + fmt(lim.el, 1) + '°، فالفراغ = ارتفاع اللوح ' + fmt(H, 2) + ' m × cos(الفرق بالاتجاه) ÷ tan(' + fmt(lim.el, 1) + '°) = ' + fmt(DIMS.gapMin, 2) + ' m' : '');
+    return <div className="rf-row rf-imgrow" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <label className="rf-ck"><input type="checkbox" checked={dimOn} onChange={e => setDimOn(e.target.checked)} /> 📏 القياسات على الرسمة</label>
+      <span className="mute">Pitch <b>{fmt(DIMS.pitch, 2)}</b> m = عمق الطاولة {fmt(DIMS.D, 2)} + فراغ <b style={{ color: DIMS.shade ? '#dc2626' : undefined }}>{fmt(DIMS.gap, 2)}</b> m · {DIMS.manual ? 'يدوي' : 'محسوب تلقائي'} · الحد الأدنى بدون ظل: فراغ {fmt(DIMS.gapMin, 2)} m (Pitch {fmt(DIMS.pitchAuto, 2)} m)</span>
+      {DIMS.manual && !ctl.viewOnly && <button className="b" onClick={() => { commit(n => { n.lay.pitchMode = 'auto'; }); setDimEd(null); }}>↺ رجّع المسافة المحسوبة</button>}
+      {DIMS.shade && <div className="warn" style={{ width: '100%' }}>الفراغ {fmt(DIMS.gap, 2)} m أقل من {fmt(DIMS.gapMin, 2)} m: الصف الأمامي رح يظلل اللي وراه بالشتا بالساعات المختارة. بتربح مساحة وبتخسر إنتاج.</div>}
+      {d && <div className="info" style={{ width: '100%' }}>
+        <b>{DLAB[k]}</b>: {k === 'pitch' ? 'من أول صف لأول الصف اللي بعده. ' + why : k === 'gap' ? 'الفراغ الصافي بين آخر الطاولة وأول الطاولة اللي وراها (ممر الصيانة والتنظيف). ' + why : k === 'depth' ? 'عمق الطاولة على الأرض = عدد الألواح فوق بعض × طول اللوح × cos(الميل ' + fmt(Yv.tilt, 0) + '°). بتغيّره بعدد الألواح فوق بعض (اكتبه هون) أو بالميل من تبويب النظام.' : k === 'road' ? 'عرض طريق الصيانة بين الطاولات.' : 'أقل بُعد بين الألواح وحدود الأرض (البعد الفعلي بيطلع أكبر شوي لما الصف ينزاح عن العوائق).'}
+        <div className="rf-row" style={{ marginTop: 6 }}><label className="rf-f" style={{ width: 160 }}><span>{k === 'depth' ? 'ألواح فوق بعض' : k === 'sbF' || k === 'sbS' ? 'البعد الأدنى عن الحد m' : DLAB[k] + ' m'}</span>
+          <input type="number" step={k === 'depth' ? 1 : 0.05} value={dimV} onChange={e => setDimV(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') dimApply(k); }} autoFocus /></label>
+          <button className="b pri" onClick={() => dimApply(k)}>طبّق</button><button className="b" onClick={() => setDimEd(null)}>سكّر</button>
+          {(k === 'pitch' || k === 'gap') && <span className="mute">أقل شي ممكن: {k === 'pitch' ? 'Pitch ' + fmt(DIMS.D + 0.05, 2) : 'فراغ 0.05'} m</span>}</div></div>}</div>; })() : null;
+
   /* live shadow preview of the parapet, objects, neighbouring buildings and trees on the roof (sun at the chosen date/hour) */
   const sun = sunAt(lat || 32, sh.doy, sh.hr), kS = sun.el > 1 ? 1 / Math.tan(sun.el * Math.PI / 180) : 0, ux = Math.sin(sun.az * Math.PI / 180), uy = Math.cos(sun.az * Math.PI / 180);
   const off = (q, h) => [q[0] + ux * h * kS, q[1] + uy * h * kS], shPolys = [];
@@ -772,6 +809,7 @@ export default function Roof({ ctl, part }) {
       {I && R.pts.length > 2 && !full && <path d={'M0 0H' + Wpx + 'V' + Hpx + 'H0Z M' + R.pts.map(p => SX(p[0]) + ' ' + SY(p[1])).join(' L') + 'Z'} fillRule="evenodd" fill="#0f172a" fillOpacity=".62" pointerEvents="none" />}
       {shadows}
       {mods}
+      {dimsG}
       {!AZ && L.dbPos && <g transform={'translate(' + SX(L.dbPos[0]) + ',' + SY(L.dbPos[1]) + ')'}><circle r="11" fill="#ecfdf5" stroke="#059669" strokeWidth="2" /><text y="4" textAnchor="middle" className="rf-dim">⬇</text></g>}
       {(() => { const target = 120 / v.s, p10 = Math.pow(10, Math.floor(Math.log10(target))), st = [1, 2, 5, 10].map(k => k * p10).filter(x => x <= target).pop() || p10; return <g transform={'translate(' + (Wpx - 20 - st * v.s) + ',' + (Hpx - 22) + ')'}><rect width={st * v.s} height="5" fill="#0f172a" /><rect width={st * v.s / 2} height="5" fill="#fff" stroke="#0f172a" /><text y="-4" className="rf-dim">{st >= 1 ? st + ' m' : st * 100 + ' cm'}</text></g>; })()}
       {E2 && E2.geo && R.pts.length > 2 && (() => { const G = E2.geo, rc = G.room.c, D = G.drop, Lp = G.loads, U = [Math.cos(G.room.a), Math.sin(G.room.a)], path = (p, q) => { const du = (q[0] - p[0]) * U[0] + (q[1] - p[1]) * U[1]; return [p, [p[0] + du * U[0], p[1] + du * U[1]], q]; };
@@ -795,7 +833,7 @@ export default function Roof({ ctl, part }) {
     </svg>}
     {cmMenu}
     {ana && anaView}
-    {!view3 && !AZ && flRow}{!view3 && !AZ && vmsg && (mode === 'load' || mode === 'eroom') && <div className="rf-hint">{vmsg}</div>}
+    {!view3 && !AZ && dimRow}{!view3 && !AZ && flRow}{!view3 && !AZ && vmsg && (mode === 'load' || mode === 'eroom') && <div className="rf-hint">{vmsg}</div>}
     {AZ ? <>
     <div className="rf-secs">{SECS.map(([k, l, n]) => <button key={k} className={'rf-sec' + (sec === k ? ' on' : '')} onClick={() => setSec(k)}>{l}{n ? <span className="rf-secn">{n}</span> : null}</button>)}</div>
     {vmsg && sec !== 'img' && <div className="rf-row rf-imgrow"><span className={vmsg[0] === '✓' ? 'okc' : 'mute'}>{vmsg}</span></div>}
@@ -954,7 +992,7 @@ function TrafoCard({ ctl, fd }) { const T = ctl.trafo(); if (!T) return null;
     <div dangerouslySetInnerHTML={{ __html: ctl.trafoHTML() }} /></div>; }
 
 /* a MW plant whose land is drawn too small: the plant (blocks, stations, SLD, 3D, execution) only covers what is drawn → one click draws land that holds the whole design */
-export function PlantGap({ ctl }) { const G = ctl.plantGap && ctl.plantGap(), R = ctl.roof(), A = R && R.lay && R.lay.arrWas, L = R && R.lay; if (!G && !ctl.out.landMod) return null; const best = ctl.LT && ctl.LT.best;
+export function PlantGap({ ctl }) { if (ctl.ltFresh) ctl.ltFresh(); const G = ctl.plantGap && ctl.plantGap(), R = ctl.roof(), A = R && R.lay && R.lay.arrWas, L = R && R.lay; if (!G && !ctl.out.landMod) return null; const best = ctl.LT && ctl.LT.best;
   return <div className="warn noprint">{G ? <>⚠ الأرض المرسومة ({fmt(G.ha, 2)} هكتار) بتساع {G.drawn} لوح ({fmt(G.kwDrawn / 1000, 2)} MWp) من التصميم {fmt(G.kwNeed / 1000, 2)} MWp ({G.need} لوح){ctl.utilOn() ? '. البلوكات ومحطات الـ MV والـ SLD والـ 3D وتقرير التنفيذ بتطلع للجزء المرسوم بس' : ''}.</> : null}
     {ctl.out.landMod ? <div dangerouslySetInnerHTML={{ __html: ctl.out.landMod }} /> : null}
     {A && L ? <div>🧩 رتبت الألواح على الطاولات {L.orient === 'L' ? 'عرضي' : 'طولي'} × {L.nr} فوق بعض بدل {A.orient === 'L' ? 'عرضي' : 'طولي'} × {A.nr} ({A.n} لوح): هيك بتساع أكثر بنفس الميل ومسافة الصفوف. بتقدر تغيّرها من «الألواح والهيكل» وبيوقف الترتيب التلقائي.</div> : null}
