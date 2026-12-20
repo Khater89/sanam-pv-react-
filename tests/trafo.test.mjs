@@ -22,3 +22,8 @@ test('land too small for the size asked: biggest module + fullest table arrangem
   c.DB = Object.assign(c.DB || {}, DB); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); c.elecUpd(c.lastC); const g0 = c.plantGap(); assert.ok(g0);
   c.landMaxLater(); await new Promise(r => setTimeout(r, 30)); c.lastC = c.sysCheck(); const maxW = Math.max(...DB.modules.map(r => r.pmax_w));
   assert.equal(c.mod().Pmax, maxW); assert.ok(Math.abs(c.lastC.kWp - 20000) / 20000 < 0.05); assert.ok(c.plantGap().kwDrawn > g0.kwDrawn); });
+test('review fixes: an undersized client transformer above 6300 kVA splits, transformer and RMU are priced, inputs redo the design', () => {
+  const u = trafoNeed({ kWac: 10000, own: 1000 }); assert.equal(u.rule, 'own-up'); assert.ok(u.nTr * u.trKVA * 0.9 >= u.kVA, u.nTr + ' × ' + u.trKVA);
+  const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65-live.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields, { uMode: '0' }); c.lastC = c.sysCheck(); c.elecUpd(c.lastC);
+  const tr = c.lastE.prot.find(x => /محول رفع/.test(x.k)); assert.ok(tr && tr.unit > 1000 && tr.cost >= tr.unit);
+  c.input('cTrKVA', '63000'); assert.ok(!c.lastE.prot.some(x => /محول رفع/.test(x.k))); });
