@@ -17,3 +17,12 @@ test('installment: flat profit, compared with the current bill', () => {
   const h = billHTML(X, { st: 'hybrid' }); assert.match(h, /القسط \+ الفاتورة الجديدة/); assert.match(h, /البطارية/); assert.match(h, /<svg/);
   assert.equal(billCompare({ bill, st: 'offgrid' }, get({}), 3000), null, 'off-grid has no bill');
 });
+test('coverage = panel output ÷ the client\'s own consumption (hybrid bills carry grid export/import)', () => {
+  const hb = J.netValueYear({ rows, pvKWh: pv.map(x => x * 0.1), loadKWh: load.map(x => x * 0.2), baseLoadKWh: load, sector: 'dom_nosub', kWac: 3, gridFee: 1, mech: 'netOn' });
+  const X = billCompare({ bill: hb, st: 'hybrid', sim: { year: { eOut: 4800 } } }, get({}), 0); assert.ok(Math.abs(X.cover - 4800 / 4800) < 0.01, 'got ' + X.cover);
+});
+test('a new or opened project does not inherit the previous client\'s fixed charges / installment', async () => {
+  const { default: Controller } = await import('../lib/controller.js'); const c = new Controller(); c.emit = () => {}; c.toast = () => {};
+  Object.assign(c.f, { bFix: '25', lnPrice: '20000', lnMonths: '120', lnOn: '0' }); c.applyData({ pname: 'x' });
+  ['bFix', 'lnPrice', 'lnMonths', 'lnOn'].forEach(k => assert.equal(c.f[k], undefined, k));
+});
