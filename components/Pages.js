@@ -141,6 +141,8 @@ export function PLoads({ ctl }) {
         <div className="r2">{ctl.f.mech === 'zero' ? <div className="mute">سعر شراء الفائض: ما بينطبق بالتصدير الصفري، لأنه ما في ولا ك.و.س بيطلع عالشبكة.</div> : <Fd ctl={ctl} id="bb" label={ctl.f.mech === 'sellAll' ? 'سعر بيع الإنتاج (فلس/ك.و.س)' : 'سعر شراء الفائض (فلس/ك.و.س)'} />}
           {ctl.f.mech === 'sellAll' ? <div className="mute">بدل خدمات الشبكة: معفى بتصدير الكل (نظام 58/2024 م9/أ).</div> : <Fd ctl={ctl} id="fee" label="بدل خدمات الشبكة (دينار/ك.و AC/شهر)" step="0.5" />}</div>
         {ctl.f.mech !== 'sellAll' && <div className="mute">بدل الشبكة بالشهر = {fmt(ctl.num('fee'), 1)} دينار × قدرة الانفيرتر AC{ctl.lastC ? ' (' + fmt(ctl.lastC.kWac, 1) + ' kW) = ' + fmt(ctl.num('fee') * ctl.lastC.kWac, 1) + ' دينار' : ''}. المادة 9/أ بتطلبه من كل طرق الربط إلا تصدير الكل{ctl.f.mech === 'zero' ? '، فالتصدير الصفري بيدفعه لأنه النظام مربوط عالشبكة' : ''}.</div>}
+        {(ctl.stype() === 'grid' || ctl.stype() === 'hybrid') && <div className="r2"><Fd ctl={ctl} id="bFix" label="رسوم ثابتة على فاتورة العميل (دينار/شهر)" step="0.5" placeholder="0" />
+          <div className="mute">من فاتورة العميل نفسها: رسوم النفايات والعداد وأي مبلغ ثابت ما بيتغير مع الاستهلاك. بتنضاف على الفاتورة قبل وبعد النظام بكرت «فاتورتك الشهرية قبل وبعد».</div></div>}
         <div className="mute">{ctl.out.tarsrc}</div>
       </div>}
       {ctl.isPump() && <PumpCard ctl={ctl} />}
