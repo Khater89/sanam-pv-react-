@@ -28,12 +28,16 @@ function BasisLine({ ctl }) { if (ctl.isOff() && ctl.f.dBasis === 'draw') return
     {b === 'max' && <div className="info" style={{ width: '100%' }}>التصميم على أكبر قدرة بتسمح فيها الهيئة للمنزلي ({ph === '1ph' ? 'سنغل فيز 3.68 kW' : '3 فاز 10 kW'} AC). الفواتير صارت {fmt(ctl.maxBill(ph), 0)} ك.و.س/شهر (القدرة × 150 ك.و.س/ك.و)، والرسمة والمحاكاة عليها. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : 'لما تدخل فواتير العميل، التصميم بيرجع على استهلاكه.'}</div>}</div>; }
 function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwpNow() * 100) / 100) : '', [kw, setKw] = useState(cur), [msg, setMsg] = useState(''), [dirty, setDirty] = useState(false);
   useEffect(() => { if (!dirty) setKw(cur); }, [cur]); // eslint-disable-line
-  const go = () => { setMsg(ctl.designKWp(kw).msg); setDirty(false); const k = ctl.kwpNow(); if (k) setKw(String(Math.round(k * 100) / 100)); };
+  const after = r => { setMsg(r.msg); setDirty(false); const k = ctl.kwpNow(); if (k) setKw(String(Math.round(k * 100) / 100)); }, go = () => after(ctl.designKWp(kw)), L = msg && ctl.out.kwLand;
   return <div className="card"><h2>⚡ حجم النظام المطلوب <small>Target size</small></h2>
     <div className="r2"><label>kWp<input type="number" step="0.1" min="0" value={kw} onChange={e => { setKw(e.target.value); setDirty(true); }} placeholder={ctl.kwpNow() ? fmt(ctl.kwpNow(), 2) : 'مثلاً 20'} onKeyDown={e => { if (e.key === 'Enter') go(); }} /></label>
       <button className="b pri" style={{ alignSelf: 'end' }} onClick={go}>صمّم على هالحجم</button></div>
     <div className="mute" style={{ marginTop: 6 }}>الخانة بتعرض الحجم الحالي، وبتتحدث لما تغيّر الرسمة أو التصميم. اكتب حجم جديد واضغط صمّم: الألواح والـ strings والانفيرتر والبطاريات والرسمة كلهم بيتبعوه.</div>
-    {msg && <div className={msg[0] === '✓' ? 'info' : 'warn'}>{msg}</div>}<EKLine ctl={ctl} /><BasisLine ctl={ctl} /></div>; }
+    {msg && <div className={msg[0] === '✓' && !L ? 'info' : 'warn'}>{msg}</div>}
+    {L && <div className="rf-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+      <button className="b sm pri" onClick={() => after(ctl.kwpFitLand())}>✂ صمّم على أكبر حجم بتساعه {L.gnd ? 'الأرض' : 'الرسمة'}</button>
+      {L.gnd && <button className="b sm" onClick={() => { if (ctl.plantLand()) { ctl.out.kwLand = null; setMsg('✓ الأرض اتكبّرت لتكفي التصميم كله (' + fmt(ctl.kwpNow(), 2) + ' kWp) على نفس المكان.'); ctl.emit(); } }}>📐 كبّر الأرض لتكفي {fmt(ctl.kwpNow(), 2)} kWp</button>}</div>}
+    <EKLine ctl={ctl} /><BasisLine ctl={ctl} /></div>; }
 
 /* grid / hybrid: how the system is connected to the distribution company (Regulation 58/2024), with its EMRC rules */
 export const MECHS = [['netOn', 'صافي القيمة — نفس الموقع (صافي القياس)'], ['netOff', 'صافي القيمة — خارج الموقع (الوشاح، ≥30 ك.و)'], ['zero', 'التصدير الصفري'], ['sellAll', 'تصدير الكل واستجرار الكل']];
