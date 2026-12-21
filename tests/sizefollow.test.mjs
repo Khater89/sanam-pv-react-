@@ -22,7 +22,7 @@ test('commercial roof too small for the bills: the panels stay, the roof is NOT 
 
 test('typed kWp bigger than the roof: the roof stays as drawn; a home never passes the 3-phase cap of its scheme', () => {
   const c = mk({ mount: 'roof', uMode: '0', stype: 'grid', sector: 'commercial', mech: 'zero', mechMan: '1', modP: 'd:1', invP: 'd:42', nInv: '1', ns: '9', nstr: '2', tilt: '20' }, [[0, 0], [8, 0], [8, 6], [0, 6]]);
-  bills(c, 30000); const r = c.designKWp(40); assert.ok(r.ok, r.msg); assert.doesNotMatch(r.msg, /وسّعنا/); assert.match(r.msg, /بدهم مساحة ثانية/); assert.equal(area(c), 48); assert.ok(c.roofLayout().n < c.lastC.nModules); console.log(r.msg);
+  bills(c, 30000); const r = c.designKWp(40); assert.ok(r.ok, r.msg); assert.doesNotMatch(r.msg, /وسّعنا/); assert.match(r.msg, /ما إلهم مكان/); assert.equal(area(c), 48); assert.ok(c.roofLayout().n < c.lastC.nModules); console.log(r.msg);
   const h = mk({ mount: 'roof', uMode: '0', stype: 'grid', sector: 'dom_nosub', btype: 'villa', mech: 'netOn', mechMan: '', modP: 'd:1', invP: 'd:42', nInv: '1', ns: '9', nstr: '1', tilt: '20' }, [[0, 0], [6, 0], [6, 4], [0, 4]]);
   bills(h, 500); const r2 = h.designKWp(30); assert.ok(r2.ok, r2.msg); const kwp = h.kwpNow(); assert.ok(kwp <= 12 + 1e-6, 'home kept under 10 kW AC × 1.2 = 12 kWp, got ' + kwp);
   const gc = h.gridCap(h.mod().Pmax); assert.ok(h.roofLayout().n <= gc.n, 'never past the cap'); console.log(kwp, r2.msg); });
