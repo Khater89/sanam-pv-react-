@@ -11,10 +11,10 @@ import Assistant from './Assistant';
 import { hookErrors } from '@/lib/assistant';
 import { TopBar, ViewBar, SideNav, Dashboard, ProjectsList, NewProject, ProjectHeader } from './Shell';
 
-export default function App({ share }) {
+export default function App({ share, pid }) {
   const ctl = useMemo(() => new Controller(), []);
   useSyncExternalStore(ctl.subscribe, ctl.snapshot, ctl.snapshot);
-  useEffect(() => { hookErrors(ctl); if (share) ctl.openShared(share); else ctl.start(); initI18n(); if (typeof window !== 'undefined') window.__sanam = ctl; }, [ctl]);
+  useEffect(() => { hookErrors(ctl); if (share) ctl.openShared(share, pid); else ctl.start(); initI18n(); if (typeof window !== 'undefined') window.__sanam = ctl; }, [ctl]);
   useRipple();
   /* read-only link: every field, list and text box is locked (tabs, buttons that only show things and the 3D view still work; the controller puts back any change) */
   const mainRef = useRef(null);
