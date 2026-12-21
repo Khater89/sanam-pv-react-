@@ -4,6 +4,8 @@
 create table if not exists public.portfolio_links (
   token text primary key check (length(token) >= 20),
   created_at timestamptz not null default now());
+-- one link at most: a second insert (double click, another tab) fails, so a cancelled link can never leave an older one still open
+create unique index if not exists portfolio_links_one on public.portfolio_links ((true));
 alter table public.portfolio_links enable row level security;
 drop policy if exists portfolio_links_rw on public.portfolio_links;
 create policy portfolio_links_rw on public.portfolio_links for all to authenticated using (private.is_app_user()) with check (private.is_app_user());
