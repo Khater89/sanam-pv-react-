@@ -76,10 +76,12 @@ export function PSite({ ctl }) {
       </div>
       <div className="card"><h2>بيانات الطقس <small>Meteo</small></h2>
         <div className="info">PVGIS 5.3 TMY ساعي (SARAH3 + ERA5) لأي إحداثيات، بيوصل عن طريق سيرفر الموقع نفسه. النموذج معاير على تقرير PVsyst لمشروع مدامة يجوز 2 (VCZ)، والفرق +0.1٪ سنوياً.</div>
-        <div className="mute">إذا PVGIS ما رد: الأداة بتعيد المحاولة (3 مرات على السيرفر وبعدها عن طريق Supabase)، وبعدها بتستعمل بيانات طقس مدمجة لأقرب مدينة أردنية (13 مدينة من PVGIS نفسه، معدل يوم لكل شهر، ±1–3٪ على السنة) وبتكتب تحذير بالتقرير. فالمحطة ما بتضل بلا إنتاج.</div>
-        <label>أو حمّل ملف طقس: PVGIS JSON/CSV، أو CSV ساعي من PVsyst/Meteonorm (أعمدة GlobHor/DiffHor/T_Amb أو GHI/DHI/T) — 8760 ساعة</label>
-        <input type="file" accept=".json,.csv,.txt,.met,.MET,.tm2" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); }} />
+        <div className="mute">إذا PVGIS ما رد: الأداة بتعيد المحاولة (3 مرات على السيرفر وبعدها عن طريق Supabase)، وبعدها بتجيب <b>NASA POWER</b> (سنة نموذجية من آخر 5 سنين ساعية، شبكة ~50 km، أقل دقة)، وإذا كمان ما رد بتستعمل بيانات مدمجة لأقرب مدينة أردنية (13 مدينة من PVGIS، معدل يوم لكل شهر، ±1–3٪). وبتكتب المصدر بالتقرير.</div>
+        <Sel ctl={ctl} id="wxS" label="المصدر الأول (بدون ملف)" options={[['', 'PVGIS (الافتراضي) ← NASA POWER احتياط'], ['nasa', 'NASA POWER أولاً (للمقارنة)']]} />
+        <label>ملف Meteonorm / PVsyst عشان النتائج تطابق تقرير PVsyst: من PVsyst صدّر بيانات الطقس الساعية CSV (Meteo tables and graphs ← Export)، أو من Meteonorm بصيغة PVsyst / Standard / EPW / TMY3. كمان بيقبل PVGIS JSON/CSV وأي CSV ساعي فيه GHI + DHI — 8760 ساعة (سنة كبيسة بتنشال 29 شباط). الملف بينحفظ مع المشروع وبينستعمل بدل PVGIS.</label>
+        <input type="file" accept=".json,.csv,.txt,.met,.MET,.tm2,.tm3,.epw,.dat,.prn" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); e.target.value = ''; }} />
         <Html html={ctl.out.wInfo} className="mute" />
+        {ctl.fileWeather && !ctl.viewOnly ? <button className="b" onClick={() => ctl.clearWeatherFile()}>شيل الملف وارجع لـ PVGIS</button> : null}
       </div>
       <div className="card"><h2>إعدادات المشروع <small>Project settings — design temperatures</small></h2>
         <div className="r2"><Fd ctl={ctl} id="tMin" label="أدنى حرارة لحد الجهد المطلق (Voc max) °C" /><Fd ctl={ctl} id="tWin" label="حرارة تشغيل الشتاء (Vmpp max) °C" /></div>
