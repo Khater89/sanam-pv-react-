@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, Droplets, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2, Link2, Eye, LinkIcon, Menu, X, MoreHorizontal } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, Plus, Database, Search, LogIn, User, Sun, Zap, BatteryCharging, Gauge, ChevronLeft, ChevronRight, Droplets, Trash2, ExternalLink, Filter, Save, Copy, Download, Upload, Printer, Check, MapPin, Undo2, Link2, Eye, EyeOff, LinkIcon, Menu, X, MoreHorizontal } from 'lucide-react';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { fmt, CITIES, STATUS, statusOf, TYPE_INFO, BTYPES } from '@/lib/controller';
 import { Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, NativeSelect, Table, Stat, Tabs, TabsList, TabsTrigger } from './ui-kit';
@@ -85,6 +85,7 @@ export function ViewBar({ ctl }) {
       <img src="/logo.png" alt="" className="h-8 w-auto" />
       <span className="text-[17px] font-extrabold tracking-tight">Sanam PV</span>
       <span className="flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-100 ring-1 ring-amber-300/40"><Eye className="size-3.5" />عرض فقط</span>
+      {ctl.folio ? <a href={'/view/all/' + ctl.folio} className="flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/20"><ChevronRight className="size-3.5" />كل المشاريع</a> : null}
       <span className="hidden text-xs text-blue-100/80 md:inline">بتقدر تتنقل بين التبويبات وتشوف الرسومات والنتائج، وأي تغيير ما بينحفظ.</span>
       <button translate="no" title="Language / اللغة" onClick={() => setLang(getLang() === 'en' ? 'ar' : 'en')}
         className="ms-auto h-8 cursor-pointer rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-bold text-white hover:bg-white/20">{lg === 'en' ? 'عربي' : 'EN'}</button>
@@ -137,7 +138,9 @@ function ProjectsTable({ ctl, rows, compact }) {
       {!compact && <td className="n">{pj.kwac ? fmt(pj.kwac, 2) : '—'}</td>}{!compact && <td className="n">{pj.battery_kwh ? fmt(pj.battery_kwh, 1) : '—'}</td>}
       <td className="text-slate-600"><span className="inline-flex items-center gap-1"><MapPin className="size-3.5 text-slate-400" />{cityName(pj.city)}</span></td>
       <td className="text-slate-500" dir="ltr" style={{ textAlign: 'right' }}>{dateAr(pj.updated_at)}</td>
-      <td className="w-20"><div className="flex justify-end gap-1">
+      <td className={compact ? 'w-20' : 'w-28'}><div className="flex justify-end gap-1">
+        {!compact && (+pj.kwp > 0 ? <Button variant="ghost" size="icon" title={pj.in_portfolio === false ? 'مخفي من رابط كل المشاريع: اكبس عشان يبين' : 'ظاهر برابط كل المشاريع: اكبس عشان تخفيه'} onClick={e => { e.stopPropagation(); ctl.folioShow(pj.id, pj.in_portfolio === false); }}>{pj.in_portfolio === false ? <EyeOff className="text-slate-300" /> : <Eye className="text-emerald-600" />}</Button>
+          : <span className="inline-grid size-9 place-items-center" title="ما فيه تصميم (0 kWp)، فما بيبين برابط كل المشاريع"><EyeOff className="size-4 text-slate-200" /></span>)}
         <Button variant="ghost" size="icon" title="فتح" onClick={e => { e.stopPropagation(); ctl.projOpen(pj.id); }}><ExternalLink /></Button>
         <Button variant="danger" size="icon" title="حذف" onClick={e => { e.stopPropagation(); if (confirm('حذف المشروع "' + pj.name + '" نهائياً؟')) ctl.projDelete(pj.id); }}><Trash2 /></Button></div></td>
     </tr>)}</tbody>
@@ -175,15 +178,22 @@ export function Dashboard({ ctl }) {
 /* ---------- projects list with filters ---------- */
 export function ProjectsList({ ctl }) {
   const [q, setQ] = useState(ctl.searchQ || ''), [t, setT] = useState(''), [s, setS] = useState(ctl.filterS || '');
+  useEffect(() => { if (ctl.sess) ctl.folioGet(); }, [ctl, ctl.sess]);
+  const shown = ctl.PJ.filter(pj => +pj.kwp > 0 && pj.in_portfolio !== false).length;
   const rows = ctl.PJ.filter(pj => (!q || ((pj.name || '') + ' ' + (pj.client || '') + ' ' + pj.id).toLowerCase().includes(q.toLowerCase())) && (!t || pj.system_type === t) && (!s || statusOf(pj) === s));
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="text-2xl font-extrabold tracking-tight text-slate-900">المشاريع</h1><p className="text-sm text-slate-500">{ctl.PJ.length} مشروع محفوظ.</p></div>
       <div className="flex gap-2">
+        {ctl.sess && <Button variant="outline" title="رابط واحد لكل المشاريع اللي فيها تصميم: بيفتح بدون كلمة سر، كل مشروع برسوماته وحساباته، وما حدا بيقدر يعدّل. اسم العميل وعرض السعر ما بيبينوا." onClick={() => ctl.folioMake()}><Link2 />{ctl.folioTok ? 'انسخ رابط كل المشاريع' : 'رابط كل المشاريع'}</Button>}
         <label className="inline-flex"><span className={cn('inline-flex h-9 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer')}><Upload className="size-4" />فتح ملف JSON</span>
           <input type="file" accept=".json" className="hidden" onChange={async e => { const f = e.target.files[0]; if (f) { ctl.openJSON(await readFile(f)); ctl.view = 'work'; ctl.emit(); } e.target.value = ''; }} /></label>
 </div>
     </div>
+    {ctl.sess && ctl.folioTok ? <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-4 py-2 text-xs text-emerald-800 ring-1 ring-emerald-200">
+      <LinkIcon className="size-3.5" /><span>رابط كل المشاريع شغّال ({shown} مشروع ظاهر). المشاريع اللي بدون تصميم ما بتبين، وبتقدر تخفي أي مشروع من عين 👁 بالجدول.</span>
+      <a className="font-mono underline" dir="ltr" href={ctl.folioUrl(ctl.folioTok)} target="_blank" rel="noreferrer">{ctl.folioUrl(ctl.folioTok)}</a>
+      <button className="ms-auto cursor-pointer text-red-700 underline" onClick={() => { if (confirm('إلغاء رابط كل المشاريع؟ اللي معه الرابط ما عاد بيقدر يفتحه.')) ctl.folioStop(); }}>إلغاء الرابط</button></div> : null}
     {!ctl.sess ? <LoginCard ctl={ctl} /> : <Card>
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3">
         <div className="relative min-w-60 flex-1"><Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><Input className="ps-9" placeholder="بحث بالاسم أو العميل أو الرقم" value={q} onChange={e => { setQ(e.target.value); ctl.searchQ = e.target.value; }} /></div>
