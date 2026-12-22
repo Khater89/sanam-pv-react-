@@ -30,3 +30,5 @@ test('batteries: filter by type, add once, and the design engine reads them', as
   const add = async m => (await addFromLibrary(c, 'batteries', B.find(x => x.model === m))).row, p = await add('OPzV2-1000 (24 × 2 V)'), h = await add('LUNA2000-14-S1'); assert.equal(p.verified, false);
   const s = c.getBatSpec('d:' + p.id); assert.equal(s.V, 48); assert.equal(s.kWh, 48); assert.equal(s.dod, 50); assert.equal(s.rte, 80); assert.equal(s.Ich, 200);
   c.isOff = () => true; c.f.iPh = '3ph'; assert.equal(c.getBatSpec('d:' + h.id).V, 600); c.f.iPh = '1ph'; assert.equal(c.getBatSpec('d:' + h.id).V, 450); });
+test('adding: "SE-F12 Max" in the database is not taken for "SE-F12"', async () => { const c = new Controller(); c.emit = () => {}; c.toast = () => {}; c.sess = { access_token: 'x' }; let id = 0; c.rest = (p, o) => Promise.resolve([Object.assign({ id: ++id }, o.body)]);
+  for (const [t, L] of [['batteries', B], ['inverters', I]]) { c.DB[t] = []; for (const r of [...L].reverse()) { const a = await addFromLibrary(c, t, r); assert.equal(a.had, false, r.brand + ' ' + r.model); assert.equal(a.row.model, r.model); } } });
