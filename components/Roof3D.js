@@ -240,7 +240,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const SC = ST.sec || {}, hOf = (q, d) => SC[q] ? SC[q].h / 1000 : d, zRail = 0.012 - hOf('rail', 0.041) / 2, zRaf = 0.012 - hOf('rail', 0.041) - hOf('raf', 0.041) / 2, zLeg = zRaf - hOf('raf', 0.041) / 2 / Math.max(0.5, cb); // modules → purlins → rafter → legs, stacked with their real depths
       const FXo = FX.fixing(Y, ST, R.lay || {}, hb < 0.1), concM = new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.95 }), blkM = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 1 }), pileM = new THREE.MeshStandardMaterial({ color: '#57534e', metalness: 0.5, roughness: 0.5 });
       const foot = (u, v) => { if (!FXo) return; const k = FXo.k;
-        if (k === 'ballast') { const B = FXo.base; bar(W3(u, v, 0), W3(u, v, B.h), B.a, concM); for (let i = 0; i < Math.min(FXo.extra, 4); i++) { const dv = (i % 2 ? 1 : -1) * 0.14, z = B.h + 0.1 + Math.floor(i / 2) * 0.2; bar(W3(u - 0.2, v + dv, z), W3(u + 0.2, v + dv, z), 0.2, blkM); } }
+        if (k === 'ballast') { const B = FXo.base; bar(W3(u - B.a / 2, v, B.h / 2), W3(u + B.a / 2, v, B.h / 2), B.h, concM, { b: B.b * 1000, h: B.h * 1000 }); for (let i = 0; i < Math.min(FXo.extra, 4); i++) { const dv = (i % 2 ? 1 : -1) * 0.14, z = B.h + 0.1 + Math.floor(i / 2) * 0.2; bar(W3(u - 0.2, v + dv, z), W3(u + 0.2, v + dv, z), 0.2, blkM); } }
         else if (k === 'footing') bar(W3(u, v, -0.05), W3(u, v, 0.12), 0.4, concM);
         else if (k === 'anchor') bar(W3(u, v, 0), W3(u, v, 0.012), 0.2, pileM);
         else bar(W3(u, v, -0.02), W3(u, v, 0.1), 0.12, pileM); };
