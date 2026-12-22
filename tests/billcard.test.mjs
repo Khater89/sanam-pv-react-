@@ -26,3 +26,10 @@ test('a new or opened project does not inherit the previous client\'s fixed char
   Object.assign(c.f, { bFix: '25', lnPrice: '20000', lnMonths: '120', lnOn: '0' }); c.applyData({ pname: 'x' });
   ['bFix', 'lnPrice', 'lnMonths', 'lnOn'].forEach(k => assert.equal(c.f[k], undefined, k));
 });
+test('commercial zero export: no surplus credit in the text, and a warning when the grid fee eats the saving', () => {
+  const cl = load.map(() => 15000 / 30 / 24), cp = pv.map(x => x * 100 / 1.6 * 1.9);
+  const zb = J.netValueYear({ rows, pvKWh: cp, loadKWh: cl, sector: 'commercial', kWac: 100, gridFee: 13, mech: 'zero' });
+  const X = billCompare({ bill: zb, st: 'grid', mech: 'zero', c: { kWac: 100 }, sim: { year: { eOut: cp.reduce((a, b) => a + b, 0) } } }, get({ lnOn: '0' }), 0);
+  assert.equal(X.feeYear, 13 * 100 * 12); assert.ok(X.feeShare > 0.4, 'fee share ' + X.feeShare);
+  const h = billHTML(X, { st: 'grid' }); assert.match(h, /تصدير صفري/); assert.doesNotMatch(h, /بتنحسب لك رصيد/); assert.match(h, /بدل خدمات الشبكة بياكل/); assert.match(h, /translate="no"/);
+});
