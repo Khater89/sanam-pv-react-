@@ -934,6 +934,8 @@ export function FullDesign({ ctl }) {
   if (!R || R.pts.length < 3) return <div className="card"><div className="warn">ارسم السطح بتبويب "الاتجاه" عشان يطلع التصميم الكلي.</div></div>;
   if (!ctl.lastC || !Y || !Y.n) return <div className="card"><div className="warn">صمّم النظام أول (تبويب الاستهلاك ثم النظام)، وبعدها الهيكل والرسومات بيطلعوا هون لحالهم.</div></div>;
   const ST = RF.structure(Y, L), FXo = ctl.fixOf(R), gnd = ctl.f.mount === 'ground', set = (k, x) => { const n = JSON.parse(JSON.stringify(R)); n.lay[k] = x; if (k === 'orient' || k === 'nr') n.lay.arrAuto = '0'; ctl.roofSet(n); };
+  const setMany = o => { const n = JSON.parse(JSON.stringify(R)); Object.assign(n.lay, o); ctl.roofSet(n); }, sc = ST.sec || {}; // by hand starts from the automatic design
+  const seed = { stMode: 'man', span: ST.span, legPos: Math.round(ST.e / Math.min(ST.S, 3.5) * 1000) / 1000, ...Object.fromEntries([['raf', 'pRaf', 'kgRaf'], ['leg', 'pLeg', 'kgLeg'], ['rail', 'pRail', 'kgRail'], ['br', 'pBr', 'kgBr']].flatMap(([q, p, k]) => sc[q] ? [[p, sc[q].n], [k, sc[q].kg]] : [])) };
   const num = (lbl, val, on, step, w) => <label className="rf-f" style={w ? { width: w } : null}><span>{lbl}</span><input type="number" step={step || 'any'} value={val ?? ''} onChange={e => on(e.target.value === '' ? '' : +e.target.value)} /></label>;
   const c = ctl.lastC, E = ctl.lastE, fd = (id, lbl, step) => <label className="rf-f"><span>{lbl}</span><input type="number" step={step || 'any'} value={ctl.f[id] ?? ''} onChange={e => ctl.input(id, e.target.value)} /></label>;
   return <>
@@ -946,9 +948,12 @@ export function FullDesign({ ctl }) {
       {E && !E.routes && <div className="mute">أطوال كوابل الـ DC من الحقل اليدوي. لتنحسب من الرسمة: امسح الطول اليدوي، وحط مكان الانفيرتر بتبويب الخسائر (🔌).</div>}
       <div className="mute">البرتقالي = الإطارات (مدادة مائلة + رجلين + دعامة)، والأصفر = المدادات الأفقية اللي بتنقط عليها الألواح (على ربع وثلاث أرباع طول اللوح).</div></div>
     <div className="card"><h2>الهيكل المعدني <small>Steel structure</small></h2>
-      <div className="rf-row">{num('أقصى بُعد بين الإطارات m', L.span, x => set('span', x), 0.1)}{num('مكان الأرجل من طرف المدادة (نسبة)', L.legPos, x => set('legPos', x), 0.05)}{num('ارتفاع الحافة السفلى m', L.h1, x => set('h1', x), 0.05)}</div>
-      <div className="rf-row">{[['pRaf', 'مقطع المدادة المائلة', 'kgRaf'], ['pLeg', 'مقطع الأرجل', 'kgLeg'], ['pRail', 'مقطع المدادات الأفقية', 'kgRail'], ['pBr', 'مقطع الدعامات', 'kgBr']].map(([k, l, kg]) => <span key={k} className="rf-prof">
-        <label className="rf-f"><span>{l}</span><input value={L[k]} onChange={e => set(k, e.target.value)} /></label>{num('kg/m', L[kg], x => set(kg, x), 0.05, 70)}</span>)}</div>
+      <div className="rf-row"><label className="rf-f"><span>تصميم الهيكل</span><select value={ST.auto ? 'auto' : 'man'} onChange={e => e.target.value === 'auto' ? setMany({ stMode: 'auto' }) : setMany(seed)}><option value="auto">تلقائي: أرخص هيكل بيتحمل الريح</option><option value="man">يدوي</option></select></label>
+        {num('ارتفاع الحافة السفلى m', L.h1, x => set('h1', x), 0.05)}
+        {ST.auto ? null : <>{num('أقصى بُعد بين الإطارات m', L.span, x => setMany({ stMode: 'man', span: x }), 0.1)}{num('مكان الأرجل من طرف المدادة (نسبة)', L.legPos, x => setMany({ stMode: 'man', legPos: x }), 0.05)}</>}</div>
+      {ST.auto ? null : <div className="rf-row">{[['pRaf', 'مقطع المدادة المائلة', 'kgRaf'], ['pLeg', 'مقطع الأرجل', 'kgLeg'], ['pRail', 'مقطع المدادات الأفقية', 'kgRail'], ['pBr', 'مقطع الدعامات', 'kgBr']].map(([k, l, kg]) => <span key={k} className="rf-prof">
+        <label className="rf-f"><span>{l}</span><input value={L[k] ?? ''} onChange={e => setMany({ stMode: 'man', [k]: e.target.value })} /></label>{num('kg/m', L[kg], x => setMany({ stMode: 'man', [kg]: x }), 0.05, 70)}</span>)}</div>}
+      <div dangerouslySetInnerHTML={{ __html: ctl.steelCard(Y, ST) }} />
       <h4>🔩 طريقة تثبيت الهيكل <small>{FXo ? FXo.t : ''}</small></h4>
       <div className="rf-row"><label className="rf-f"><span>طريقة التثبيت</span><select value={L.fix || 'auto'} onChange={e => set('fix', e.target.value)}><option value="auto">تلقائي ({gnd ? 'حسب التربة' : 'بلوكات اسمنتية على قواعد'})</option>{Object.entries(FX.FIX).filter(([, v]) => !!v.roof === !gnd).map(([k, v]) => <option key={k} value={k}>{v.t}</option>)}</select></label>
         {gnd ? <label className="rf-f"><span>نوع الأرض بالموقع</span><select value={L.soil || 'soil'} onChange={e => set('soil', e.target.value)}>{Object.entries(FX.SOIL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label> : null}
