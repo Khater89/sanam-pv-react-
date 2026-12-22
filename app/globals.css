@@ -451,3 +451,5 @@ html[dir=ltr] select{background-position:right 9px top 55%,right 14px top 55%;pa
 
 /* read-only project link (/view/<token>): hide the buttons that only edit (the controller puts back any change anyway) */
 .view-only .rf-steps, .view-only .tl-main, .view-only .rf-hint { display: none !important; }
+/* 🤖 the most suitable system */
+.best-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.best-ask ul{margin:6px 0;padding-inline-start:18px;line-height:1.8}.best-card .bc-box b{font-size:18px}

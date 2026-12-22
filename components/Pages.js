@@ -9,6 +9,7 @@ import { HELP } from '@/lib/help';
 import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
 import ORCard from './ORCard';
+import BestCard from './BestCard';
 import ORPlus from './ORPlus';
 export { FullDesign };
 
@@ -109,6 +110,7 @@ export function POrient({ ctl }) {
     </div>
     <div className="card"><h2>رسم السطح لتحديد الاتجاه <small>Roof drawing — Azimuth</small></h2>
       <Roof ctl={ctl} part="az" />
+      <BestCard ctl={ctl} />
     </div>
   </>);
 }
@@ -206,6 +208,7 @@ export function PLoads({ ctl }) {
           <button className="b pri" onClick={() => { ctl.go('6'); ctl.run(); }}>شغّل المحاكاة ←</button></div>}
       </div>
     </div>
+    <BestCard ctl={ctl} />
     {!off && <div className="card"><h2>التحجيم حسب أنظمة الهيئة <small>نظام 58/2024 — للمربوط والهجين المربوط فقط</small></h2><Html html={ctl.out.emrc} /></div>}
   </>);
 }
@@ -303,6 +306,7 @@ export function PSystem({ ctl }) {
   const off = ctl.isOff();
   const OR = ctl.orRes, ob = OR && OR.top && OR.top[0];
   return (<>
+    <BestCard ctl={ctl} />
     <div className="info" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>⚙ <b>مُحسِّن التصميم (بحوث العمليات)</b>: بيجرب كل لوح وانفيرتر بالقاعدة مع طول السلسلة والميل والمسافة بين الصفوف، وبيطلعلك أرخص 3 تصاميم للكيلوواط ساعة مع المعادلات.{ob && OR.base ? ' آخر نتيجة: الأفضل ' + fmt(ob.lcoe, 2) + ' فلس/kWh بدل ' + fmt(OR.base.lcoe, 2) + ' لتصميمك.' : ''}</span>
       <button className="b pri" onClick={() => ctl.orOpen(!ob)}>{OR && OR.busy ? 'جاري التجريب…' : ob ? 'شوف النتيجة ↓' : '⚙ احسب أفضل تصميم'}</button></div>
     <div className="grid">
