@@ -962,6 +962,7 @@ export function FullDesign({ ctl }) {
       {FXo ? <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}><div className="sldw" dangerouslySetInnerHTML={{ __html: FX.fixDetailSVG(FXo, ST) }} />
         <ul style={{ flex: 1, minWidth: 260 }}>{FXo.lines.map((x, i) => <li key={i}>{x}</li>)}<li className="mute">الريح {FXo.wind} m/s → ضغط {FXo.q} Pa × معامل {FXo.cf} (EN 1991-1-4) على مساحة إطار {FXo.A} m²: رفع ≈ {FXo.up} kg، دفع ≈ {FXo.slide} kg، وزن الإطار مع ألواحه ≈ {FXo.dead} kg. أرقام أولية، والمهندس الإنشائي وفحص الموقع بيأكدوها.</li></ul></div> : null}
       <h4>مقطع جانبي</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.sectionSVG(Y, ST, FXo) }} />
+      <h4>مسقط الطاولة بالقياسات</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.tableSVG(Y, ST, FXo) }} />
       <h4>واجهة أمامية</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.elevSVG(Y, ST) }} />
       <h4>جدول الكميات</h4><div dangerouslySetInnerHTML={{ __html: ctl.bomTable(ST) }} />
       <div className="mute">الأبعاد تقديرية للتصميم الأولي، والمقاطع لازم يتحقق منها مهندس إنشائي حسب أحمال الرياح.</div></div>
