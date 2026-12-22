@@ -4,15 +4,18 @@ import { createPortal } from 'react-dom';
 import { Search, X, Plus, Check, ExternalLink, Library as LibIcon } from 'lucide-react';
 import { Button, Input, NativeSelect } from './ui-kit';
 import { fmt } from '@/lib/controller';
-import { loadLibrary, searchLibrary, inDB, addFromLibrary } from '@/lib/library';
+import { loadLibrary, searchLibrary, inDB, addFromLibrary, LIB_TITLE } from '@/lib/library';
 
 const MAX = 150, KIND = { grid: 'مربوط', hybrid: 'هجين' };
-const HEAD = { modules: ['الماركة', 'الموديل', 'Pmax W', 'Vmp V', 'Imp A', 'Voc V', 'Isc A', 'γPmax', 'المقاس m', 'وجهين'], inverters: ['الماركة', 'الموديل', 'النوع', 'الطور', 'AC kW', 'Vmax DC', 'مدى MPPT V', 'MPPT', 'Imax/MPPT', 'Isc/MPPT', 'داتا شيت'] };
+const HEAD = { modules: ['الماركة', 'الموديل', 'Pmax W', 'Vmp V', 'Imp A', 'Voc V', 'Isc A', 'γPmax', 'المقاس m', 'وجهين'], inverters: ['الماركة', 'الموديل', 'النوع', 'الطور', 'AC kW', 'Vmax DC', 'مدى MPPT V', 'MPPT', 'Imax/MPPT', 'Isc/MPPT', 'داتا شيت'],
+  batteries: ['الماركة', 'الموديل', 'الكيمياء', 'الجهد V', 'السعة kWh', 'المتاح kWh', 'شحن A', 'DoD %', 'دورات', 'داتا شيت'] };
 const L = x => <span dir="ltr">{x}</span>;
-const cells = (t, r) => t === 'modules'
+const DS = r => <a key="d" href={r.datasheet_url} target="_blank" rel="noreferrer" aria-label="داتا شيت" className="inline-flex text-brand-600"><ExternalLink className="size-4" /></a>;
+const nz = (x, d) => x == null ? '—' : fmt(x, d);
+const cells = (t, r) => t === 'batteries' ? [r.brand, <b key="m">{L(r.model)}</b>, r.chemistry, fmt(r.voltage_nom, 1), fmt(r.capacity_kwh, 2), nz(r.usable_kwh ?? (r.dod_pct ? r.capacity_kwh * r.dod_pct / 100 : null), 2), nz(r.max_charge_a, 0), nz(r.dod_pct, 0), nz(r.cycles, 0), DS(r)] : t === 'modules'
   ? [r.brand, <b key="m">{L(r.model)}</b>, fmt(r.pmax_w, 0), fmt(r.vmp, 2), fmt(r.imp, 2), fmt(r.voc, 2), fmt(r.isc, 2), fmt(r.gamma_p, 3), L(fmt(r.length_m, 3) + ' × ' + fmt(r.width_m, 3)), r.bifacial ? '✓' : '']
   : [r.brand, <b key="m">{L(r.model)}</b>, KIND[r.kind] || r.kind, r.phase === '1ph' ? '1 فاز' : '3 فاز', fmt(r.pac_kw, 2), fmt(r.vmax_dc, 0), L(r.vmpp_min + '–' + r.vmpp_max), r.n_mppt, fmt(r.imax_mppt, 1), fmt(r.isc_mppt, 1),
-    <a key="d" href={r.datasheet_url} target="_blank" rel="noreferrer" aria-label="داتا شيت" className="inline-flex text-brand-600"><ExternalLink className="size-4" /></a>];
+    DS(r)];
 
 /* onPick(row): called with the database row after adding (or the one already there); without it the item is only added */
 export default function Library({ ctl, t, onPick, onClose }) {
@@ -24,10 +27,10 @@ export default function Library({ ctl, t, onPick, onClose }) {
   const list = useMemo(() => rows ? searchLibrary(t, rows, f) : [], [rows, f, t]);
   const act = async r => { if (busy) return; setBusy(r); setErr('');
     try { const x = await addFromLibrary(ctl, t, r); if (onPick) { onPick(x.row); onClose(); } } catch (e) { setErr('خطأ: ' + e.message); } finally { setBusy(null); } };
-  const unit = t === 'modules' ? 'W' : 'kW';
+  const unit = t === 'modules' ? 'W' : t === 'batteries' ? 'kWh' : 'kW';
   return createPortal(<div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 sm:p-6" onClick={onClose}>
-    <div role="dialog" aria-modal="true" aria-label={t === 'modules' ? 'مكتبة الألواح' : 'مكتبة الانفيرترات'} className="flex h-full max-h-[860px] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
-      <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3"><LibIcon className="size-5 text-brand-600" /><div className="text-lg font-bold text-slate-900">{t === 'modules' ? 'مكتبة الألواح' : 'مكتبة الانفيرترات'}</div>
+    <div role="dialog" aria-modal="true" aria-label={LIB_TITLE[t]} className="flex h-full max-h-[860px] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3"><LibIcon className="size-5 text-brand-600" /><div className="text-lg font-bold text-slate-900">{LIB_TITLE[t]}</div>
         <span className="text-xs text-slate-500">{rows ? fmt(list.length, 0) + ' من ' + fmt(rows.length, 0) : ''}</span><Button variant="ghost" size="icon" className="ms-auto" aria-label="إغلاق" onClick={onClose}><X /></Button></div>
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/50 p-3">
         <div className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><Input autoFocus className="ps-9" placeholder="ماركة، موديل أو قدرة" value={f.q || ''} onChange={e => set('q', e.target.value)} /></div>
@@ -35,6 +38,8 @@ export default function Library({ ctl, t, onPick, onClose }) {
         <Input type="number" className="w-24" dir="ltr" placeholder={'من ' + unit} value={f.lo || ''} onChange={e => set('lo', e.target.value)} /><Input type="number" className="w-24" dir="ltr" placeholder={'لحد ' + unit} value={f.hi || ''} onChange={e => set('hi', e.target.value)} />
         {t === 'inverters' && <><NativeSelect className="w-28" aria-label="النوع" value={f.kind || ''} onChange={e => set('kind', e.target.value)}><option value="">كل الأنواع</option><option value="grid">مربوط</option><option value="hybrid">هجين</option></NativeSelect>
           <NativeSelect className="w-28" aria-label="الطور" value={f.phase || ''} onChange={e => set('phase', e.target.value)}><option value="">كل الأطوار</option><option value="1ph">1 فاز</option><option value="3ph">3 فاز</option></NativeSelect></>}
+        {t === 'batteries' && <NativeSelect className="w-40" aria-label="النوع" value={f.bat || ''} onChange={e => set('bat', e.target.value)}><option value="">كل الأنواع</option><option value="lv">ليثيوم 24–48V</option><option value="hv">ليثيوم جهد عالي</option><option value="lead">رصاص (GEL / AGM / OPzV)</option></NativeSelect>}
+        {t === 'batteries' && <NativeSelect className="w-40" aria-label="الترتيب" value={f.sort || ''} onChange={e => set('sort', e.target.value)}><option value="">ترتيب: الماركة</option><option value="v">ترتيب: الجهد</option><option value="k">ترتيب: السعة</option></NativeSelect>}
       </div>
       {err && <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
       <div className="flex-1 overflow-auto">
@@ -52,8 +57,8 @@ export default function Library({ ctl, t, onPick, onClose }) {
   </div>, document.body);
 }
 
-const T = { modP: 'modules', invP: 'inverters' };
-/* button under the module / inverter picker of the design page */
+const T = { modP: 'modules', invP: 'inverters', batP: 'batteries' };
+/* button under the module / inverter / battery picker of the design page */
 export function LibraryPick({ ctl, id }) {
   const [open, setOpen] = useState(false); if (!T[id] || ctl.viewOnly || ctl.frozen) return null;
   return <><button type="button" className="b" style={{ margin: '6px 0' }} onClick={() => setOpen(true)}>📚 اختار من المكتبة</button>

@@ -328,6 +328,7 @@ export function PSystem({ ctl }) {
       </div>}
       {ctl.hasBat() && <div className="card"><h2>البطاريات <small>Storage — battery bank</small></h2>
         <Picker ctl={ctl} id="batP" />
+        <LibraryPick ctl={ctl} id="batP" />
         <div className="r4"><Fd ctl={ctl} id="bV" label="جهد الوحدة V" step="0.1" /><Fd ctl={ctl} id="bK" label="سعة الوحدة kWh" step="0.01" /><Fd ctl={ctl} id="bD" label="DoD %" /><Fd ctl={ctl} id="bR" label="RTE %" /></div>
         <div className="r4"><Fd ctl={ctl} id="bI" label="Imax شحن/تفريغ A" /><Fd ctl={ctl} id="bN" label="عدد الوحدات" /><Fd ctl={ctl} id="bSmin" label="SOC أدنى %" /><Fd ctl={ctl} id="bSmax" label="إيقاف الشحن SOC %" /></div>
         <div className="r3"><Fd ctl={ctl} id="bShed" label="فصل غير الحرج تحت SOC %" placeholder="فاضي = بدون فصل" /><Fd ctl={ctl} id="bDays" label="أيام الاستقلالية" step="0.5" placeholder="1" />
