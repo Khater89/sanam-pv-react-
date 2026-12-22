@@ -45,6 +45,15 @@ test('a project saved before this feature keeps its design when the roof is touc
   c.applyData(d); c.calls = 0; assert.ok(!c.bestOn()); draw(c, 38, 25); assert.equal(c.calls, 0);
   const e = JSON.parse(JSON.stringify(mk({ sec: 'commercial', b: 15000 }).collect())); c.applyData(e); assert.ok(c.bestOn(), 'a new project is the tool\'s to choose'); });
 
+test('big consumption on a small roof: the inverter is sized to the roof, not to the EMRC limit', async () => {
+  const c = mk({ sec: 'commercial', b: 150000 }); draw(c, 12, 9); await c.autoDesign(); const roofKW = c.bestRes.nRoof * c.bestRes.P / 1000;
+  assert.ok(c.bestRes.rows.filter(r => r.mech === 'zero').length > 2, 'several real sizes compared'); assert.ok(c.bestRes.pick.kac <= roofKW + 1e-6, c.bestRes.pick.kac + ' kW AC for ' + roofKW + ' kWp'); assert.ok(c.lastC.kWac <= roofKW + 1e-6, 'built ' + c.lastC.kWac); });
+
+test('a new site or new money settings are compared again, and the card says its figures are old', async () => {
+  const c = mk({ sec: 'commercial', b: 15000 }); draw(c, 40, 25); await c.autoDesign(); const r0 = c.bestRes; await c.autoDesign(); assert.equal(c.bestRes, r0, 'same inputs: not compared again'); assert.ok(!/قديمة/.test(c.bestHTML()));
+  c.set('lat', '29.53'); c.set('lon', '35.01'); assert.match(c.bestHTML(), /قديمة/); await c.autoDesign(); assert.notEqual(c.bestRes, r0); assert.ok(!/قديمة/.test(c.bestHTML()));
+  const r1 = c.bestRes; c.set('orWacc', '12'); assert.match(c.bestHTML(), /قديمة/); await c.autoDesign(); assert.notEqual(c.bestRes, r1); });
+
 test('choose(): no payback at all → the biggest saving, flagged; near ties keep the usual scheme', () => {
   const r = (mech, npv, save) => ({ mech, npv, save }); assert.deepEqual([BE.choose([r('zero', -5, 3), r('zero', -9, 7)], 'zero').pays, BE.choose([r('zero', -5, 3), r('zero', -9, 7)], 'zero').pick.save], [false, 7]);
   assert.equal(BE.choose([r('netOn', 100, 50), r('sellAll', 102, 80)], 'netOn').pick.mech, 'netOn'); assert.equal(BE.choose([r('netOn', 100, 50), r('sellAll', 130, 80)], 'netOn').pick.mech, 'sellAll'); });
