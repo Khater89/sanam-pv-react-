@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import J from '@/lib/engine/jo-rules';
 import { Fd, Sel, Picker, Html, Help, readFile } from './ui';
+import { LibraryPick } from './Library';
 import { CITIES, STYPE_INFO, TARIFFS, BTYPES, MON, IAM_ANG, LOSS_SRC, DESIGN_T_SRC, fmt } from '@/lib/controller';
 import { importRows, parseCSV, loadXLSX, TEMPLATE_CSV } from '@/lib/loadsImport';
 import { HELP } from '@/lib/help';
@@ -308,6 +309,7 @@ export function PSystem({ ctl }) {
       <KwpCard ctl={ctl} />
       <div className="card"><h2>اللوح الشمسي <small>PV module — datasheet</small></h2>
         <Picker ctl={ctl} id="modP" />
+        <LibraryPick ctl={ctl} id="modP" />
         <div className="r4"><Fd ctl={ctl} id="mP" label="Pmax W" /><Fd ctl={ctl} id="mVmp" label="Vmp V" step="0.01" /><Fd ctl={ctl} id="mImp" label="Imp A" step="0.01" /><Fd ctl={ctl} id="mVoc" label="Voc V" step="0.01" /></div>
         <div className="r4"><Fd ctl={ctl} id="mIsc" label="Isc A" step="0.01" /><Fd ctl={ctl} id="mB" label="βVoc %/°C" step="0.01" /><Fd ctl={ctl} id="mA" label="αIsc %/°C" step="0.001" /><Fd ctl={ctl} id="mG" label="γPmax %/°C" step="0.01" /></div>
         <div className="r3"><Fd ctl={ctl} id="mL" label="الطول m" step="0.001" /><Fd ctl={ctl} id="mW" label="العرض m" step="0.001" /><Fd ctl={ctl} id="mEff" label="الكفاءة" type="text" disabled value={ctl.modEff()} /></div>
@@ -315,6 +317,7 @@ export function PSystem({ ctl }) {
       </div>
       <div className="card"><h2>الانفيرتر <small>Inverter — datasheet</small></h2>
         <Picker ctl={ctl} id="invP" />
+        <LibraryPick ctl={ctl} id="invP" />
         <div className="r4"><Fd ctl={ctl} id="iP" label="Pnom AC kW" step="0.01" /><Sel ctl={ctl} id="iPh" label="الطور" options={[['3ph', '3 فاز'], ['1ph', '1 فاز']]} /><Fd ctl={ctl} id="iVmax" label="Vmax DC V" /><Fd ctl={ctl} id="iN" label="عدد MPPT" /></div>
         <div className="r4"><Fd ctl={ctl} id="iVmin" label="Vmpp min V" /><Fd ctl={ctl} id="iVmpp" label="Vmpp max V" /><Fd ctl={ctl} id="iI" label="Imax/MPPT A" step="0.1" /><Fd ctl={ctl} id="iIsc" label="Isc max/MPPT A" step="0.1" /></div>
         <div className="r3"><Fd ctl={ctl} id="iMx" label="Max eff %" step="0.1" /><Fd ctl={ctl} id="iEu" label="EURO eff %" step="0.1" /><Fd ctl={ctl} id="iVac" label="جهد AC V" /></div>

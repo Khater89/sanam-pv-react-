@@ -1,0 +1,22 @@
+// Equipment library: every row is usable by the design engine, and nothing reaches the database unless it is added
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+const { parseLibrary, searchLibrary, inDB, toBody, addFromLibrary } = await import('../lib/library.js');
+const { default: Controller } = await import('../lib/controller.js');
+const J = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8')), M = parseLibrary('modules', J('../public/library/modules.json')), I = parseLibrary('inverters', J('../public/library/inverters.json')), DB = J('./fixture-db.json');
+test('modules: complete and physically consistent', () => { assert.ok(M.length > 9000);
+  for (const r of M) { const s = r.brand + ' ' + r.model; assert.ok(Math.abs(r.vmp * r.imp / r.pmax_w - 1) < 0.02, s); assert.ok(r.voc > r.vmp && r.isc > r.imp, s); assert.ok(r.beta_voc < 0 && r.gamma_p < 0 && r.alpha_isc > 0, s);
+    const eff = r.pmax_w / (r.length_m * r.width_m * 10); assert.ok(eff > 15.9 && eff < 25.6 && r.length_m > r.width_m, s); } });
+test('modules: same numbers as the datasheet rows already in the database', () => { let n = 0; for (const r of M) { const d = inDB(DB.modules, r); if (!d) continue; n++;
+  for (const k of ['pmax_w', 'vmp', 'imp', 'voc', 'isc', 'length_m', 'width_m']) assert.ok(Math.abs(r[k] / d[k] - 1) < 0.005, d.model + ' ' + k); } assert.ok(n >= 20, 'compared ' + n); });
+test('inverters: complete, unique and with a datasheet link', () => { const seen = new Set(); assert.ok(I.length > 150);
+  for (const r of I) { const s = r.brand + ' ' + r.model; assert.ok(!seen.has(s), 'twice: ' + s); seen.add(s); assert.match(r.datasheet_url, /^https:\/\//, s); assert.ok(['grid', 'hybrid'].includes(r.kind) && ['1ph', '3ph'].includes(r.phase), s);
+    assert.ok(r.pac_kw > 0 && r.n_mppt >= 1 && r.vmpp_min < r.vmpp_max && r.vmpp_max <= r.vmax_dc, s); assert.ok(r.imax_mppt > 0 && (r.isc_mppt == null || r.isc_mppt > r.imax_mppt), s);
+    assert.ok(r.n_mppt * r.imax_mppt * r.vmpp_max / 1000 >= r.pac_kw, 'the MPPTs can carry the rated power: ' + s); if (r.max_eff && r.euro_eff) assert.ok(r.euro_eff <= r.max_eff, s); } });
+test('search: words in any order, power range, brand', () => { assert.ok(searchLibrary('modules', M, { q: '620 jinko' }).every(r => r.brand === 'Jinko')); assert.ok(searchLibrary('modules', M, { q: '620 jinko' }).length);
+  const x = searchLibrary('inverters', I, { lo: '100', hi: '125', phase: '3ph', kind: 'grid' }); assert.ok(x.length && x.every(r => r.pac_kw >= 100 && r.pac_kw <= 125)); });
+test('adding: once only, not verified, and the design engine reads it', async () => { const c = new Controller(); c.DB = Object.assign(c.DB || {}, JSON.parse(JSON.stringify(DB))); c.emit = () => {}; c.toast = () => {}; const n0 = c.DB.inverters.length, posts = [];
+  const r = I.find(x => x.model === 'SG125CX-P2'); await assert.rejects(addFromLibrary(c, 'inverters', r)); assert.equal(c.DB.inverters.length, n0);
+  c.sess = { access_token: 'x' }; c.rest = (p, o) => { posts.push([p, o.method]); return Promise.resolve([Object.assign({ id: 9001 }, o.body)]); };
+  const a = await addFromLibrary(c, 'inverters', r), b = await addFromLibrary(c, 'inverters', r); assert.equal(a.had, false); assert.equal(b.had, true); assert.equal(b.row.id, 9001); assert.deepEqual(posts, [['inverters', 'POST']]);
+  assert.equal(a.row.verified, false); const s = c.getInvSpec('d:9001'); assert.equal(s.Pac, 125); assert.equal(s.nMPPT, 12); assert.equal(s.IscMPPT, 40); assert.equal(s.euroEff, 0.983);
+  assert.equal(toBody('modules', M[0]).verified, false); });
