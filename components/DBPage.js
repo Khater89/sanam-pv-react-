@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { templateCSV, rowsToBodies, readSheet, pdfLines, parseDatasheet, pickColumn } from '@/lib/dsImport';
 import { Upload, FileText, Download, Library as LibIcon } from 'lucide-react';
 import Library from './Library';
-import { hasLibrary } from '@/lib/library';
+import { hasLibrary, LIB_TITLE } from '@/lib/library';
 
 const blankFor = tt => { const o = {}; COLS[tt].forEach(c => { o[c[0]] = c[0] === 'quoted_on' ? new Date().toISOString().slice(0, 10) : c[0] === 'unit' ? 'unit' : c[2] === 's' ? c[3][0] : c[2] === 'b' ? false : ''; }); return o; };
 const ST_AR = { tilt: 'سطح مائل عادي', elevated: 'مرفوع فوق السطح', carport: 'كراج / مظلة', ground: 'أرضي', steel_kg: 'سعر كيلو الحديد' };
@@ -102,7 +102,7 @@ export default function DBPage({ ctl }) {
         {Object.keys(TITLES).map(k => { const I = TAB_ICON[k]; return <button key={k} onClick={() => sw(k)} className={cn('-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition cursor-pointer', t === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800')}>
           <I className="size-4" />{TITLES[k].replace(' المحليين', '')}<span className="rounded-full bg-slate-100 px-1.5 text-[11px] text-slate-600">{(D[k] || []).length}</span></button>; })}
         <div className="ms-auto flex flex-wrap gap-2 py-2">
-          {hasLibrary(t) && <Button size="sm" onClick={() => setLib(true)}><LibIcon />{t === 'modules' ? 'مكتبة الألواح' : 'مكتبة الانفيرترات'}</Button>}
+          {hasLibrary(t) && <Button size="sm" onClick={() => setLib(true)}><LibIcon />{LIB_TITLE[t]}</Button>}
           <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Upload className="size-4" />استيراد CSV / Excel<input type="file" accept=".csv,.xlsx,.xls,.txt" className="hidden" onChange={onSheet} /></label>
           {hasBrand && <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><FileText className="size-4" />من الداتا شيت PDF<input type="file" accept="application/pdf" className="hidden" onChange={onPdf} /></label>}
           <Button size="sm" variant="ghost" onClick={dlTpl}><Download />نموذج</Button>

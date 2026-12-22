@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const { parseLibrary, searchLibrary, inDB, toBody, addFromLibrary } = await import('../lib/library.js');
 const { default: Controller } = await import('../lib/controller.js');
-const J = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8')), M = parseLibrary('modules', J('../public/library/modules.json')), I = parseLibrary('inverters', J('../public/library/inverters.json')), DB = J('./fixture-db.json');
+const J = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8')), M = parseLibrary('modules', J('../public/library/modules.json')), I = parseLibrary('inverters', J('../public/library/inverters.json')), DB = J('./fixture-db.json'), B = parseLibrary('batteries', J('../public/library/batteries.json'));
 test('modules: complete and physically consistent', () => { assert.ok(M.length > 9000);
   for (const r of M) { const s = r.brand + ' ' + r.model; assert.ok(Math.abs(r.vmp * r.imp / r.pmax_w - 1) < 0.02, s); assert.ok(r.voc > r.vmp && r.isc > r.imp, s); assert.ok(r.beta_voc < 0 && r.gamma_p < 0 && r.alpha_isc > 0, s);
     const eff = r.pmax_w / (r.length_m * r.width_m * 10); assert.ok(eff > 15.9 && eff < 25.6 && r.length_m > r.width_m, s); } });
@@ -20,3 +20,15 @@ test('adding: once only, not verified, and the design engine reads it', async ()
   const a = await addFromLibrary(c, 'inverters', r), b = await addFromLibrary(c, 'inverters', r); assert.equal(a.had, false); assert.equal(b.had, true); assert.equal(b.row.id, 9001); assert.deepEqual(posts, [['inverters', 'POST']]);
   assert.equal(a.row.verified, false); const s = c.getInvSpec('d:9001'); assert.equal(s.Pac, 125); assert.equal(s.nMPPT, 12); assert.equal(s.IscMPPT, 40); assert.equal(s.euroEff, 0.983);
   assert.equal(toBody('modules', M[0]).verified, false); });
+test('batteries: complete, unique, energy = V × Ah, usable within the DoD', () => { const seen = new Set(); assert.ok(B.length > 200);
+  for (const r of B) { const s = r.brand + ' ' + r.model; assert.ok(!seen.has(s), 'twice: ' + s); seen.add(s); assert.match(r.datasheet_url, /^https:\/\//, s); assert.ok(r.voltage_nom >= 24 && r.voltage_nom <= 900 && r.capacity_kwh > 2, s);
+    assert.ok(r.max_charge_a == null || (r.max_charge_a > 0 && r.max_charge_a * r.voltage_nom / 1000 <= r.capacity_kwh * 1.3), 'charge rate: ' + s); if (r.usable_kwh) assert.ok(Math.abs(r.usable_kwh / (r.capacity_kwh * r.dod_pct / 100) - 1) < 0.03, 'usable: ' + s);
+    if (r.chemistry !== 'LFP') assert.ok(r.voltage_nom === 48 && r.dod_pct === 50 && r.rte_pct === 80 && r.max_charge_a <= r.capacity_ah * 0.31, s); } });
+test('batteries: filter by type, add once, and the design engine reads them', async () => { assert.ok(searchLibrary('batteries', B, { bat: 'lead' }).every(r => r.chemistry !== 'LFP')); assert.ok(searchLibrary('batteries', B, { bat: 'lv', q: 'deye', lo: '10' }).every(r => r.brand === 'Deye' && !r.hv && r.capacity_kwh >= 10));
+  const byV = searchLibrary('batteries', B, { sort: 'v' }); assert.ok(byV.every((r, i) => !i || r.voltage_nom >= byV[i - 1].voltage_nom)); assert.equal(byV.length, B.length);
+  const c = new Controller(); c.emit = () => {}; c.toast = () => {}; c.sess = { access_token: 'x' }; let id = 7000; c.rest = (p, o) => Promise.resolve([Object.assign({ id: ++id }, o.body)]);
+  const add = async m => (await addFromLibrary(c, 'batteries', B.find(x => x.model === m))).row, p = await add('OPzV2-1000 (24 × 2 V)'), h = await add('LUNA2000-14-S1'); assert.equal(p.verified, false);
+  const s = c.getBatSpec('d:' + p.id); assert.equal(s.V, 48); assert.equal(s.kWh, 48); assert.equal(s.dod, 50); assert.equal(s.rte, 80); assert.equal(s.Ich, 200);
+  c.isOff = () => true; c.f.iPh = '3ph'; assert.equal(c.getBatSpec('d:' + h.id).V, 600); c.f.iPh = '1ph'; assert.equal(c.getBatSpec('d:' + h.id).V, 450); });
+test('adding: "SE-F12 Max" in the database is not taken for "SE-F12"', async () => { const c = new Controller(); c.emit = () => {}; c.toast = () => {}; c.sess = { access_token: 'x' }; let id = 0; c.rest = (p, o) => Promise.resolve([Object.assign({ id: ++id }, o.body)]);
+  for (const [t, L] of [['batteries', B], ['inverters', I]]) { c.DB[t] = []; for (const r of [...L].reverse()) { const a = await addFromLibrary(c, t, r); assert.equal(a.had, false, r.brand + ' ' + r.model); assert.equal(a.row.model, r.model); } } });

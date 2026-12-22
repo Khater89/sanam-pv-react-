@@ -1,9 +1,11 @@
 /* Builds public/library/*.json, the equipment library (components/Library.js).
    Modules:   node scripts/build-library.mjs "CEC Modules.csv"
               CSV: https://github.com/NREL/SAM/blob/develop/deploy/libraries/CEC%20Modules.csv (BSD-3, see public/library/NOTICE.txt)
+   Batteries: scripts/batteries-src.mjs, typed from the manufacturers' datasheets.
    Inverters: scripts/inverters-src.mjs, typed from the manufacturers' datasheets (the CEC list has no MPPT count or current per MPPT). */
 import fs from 'node:fs';
 import { FAMILIES } from './inverters-src.mjs';
+import { BATTERIES } from './batteries-src.mjs';
 const OUT = new URL('../public/library/', import.meta.url), r = (x, d) => +(+x).toFixed(d);
 
 /* ---------- modules ---------- */
@@ -34,6 +36,12 @@ function modules(file) { const R = csv(fs.readFileSync(file, 'utf8')), H = R[0],
 function inverters() { const out = []; FAMILIES.forEach(f => f.models.forEach(m => { const [model, pac_kw, pdc_max_kw, o] = m;
   const x = Object.assign({ brand: f.brand, model, kind: 'grid', phase: '3ph', pac_kw, pdc_max_kw: pdc_max_kw || null }, f.spec, o, { datasheet_url: f.url }); if (f.note) x.note = f.note; out.push(x); })); return { source: 'manufacturer datasheets', rows: out }; }
 
+/* ---------- batteries ---------- */
+function batteries() { const out = []; BATTERIES.forEach(f => f.rows.forEach(m => { const x = Object.assign({ usable_kwh: null, capacity_ah: null, cycles: null, rte_pct: null, dod_pct: null }, { brand: f.brand, model: m.model, chemistry: f.chem, voltage_nom: m.voltage_nom, capacity_kwh: m.capacity_kwh });
+  const v = k => (m[k] !== undefined ? m[k] : f.d[k]) ?? null; Object.assign(x, { usable_kwh: v('u'), capacity_ah: v('ah'), max_charge_a: v('a'), max_discharge_a: v('ad') ?? v('a'), dod_pct: v('dod'), cycles: v('cyc'), rte_pct: v('rte'), hv: m.voltage_nom > 60, datasheet_url: f.url }); if (v('note')) x.note = v('note'); out.push(x); }));
+  return { source: 'manufacturer datasheets', rows: out }; }
+
 if (process.argv[1] && import.meta.url.endsWith('build-library.mjs') && process.argv[1].endsWith('build-library.mjs')) {
   if (process.argv[2]) { const M = modules(process.argv[2]); fs.writeFileSync(new URL('modules.json', OUT), JSON.stringify(M.data)); console.log('modules', M.data.rows.length, 'brands', M.data.brands.length, 'dropped', M.drop); }
-  const I = inverters(); fs.writeFileSync(new URL('inverters.json', OUT), JSON.stringify(I)); console.log('inverters', I.rows.length); }
+  const I = inverters(); fs.writeFileSync(new URL('inverters.json', OUT), JSON.stringify(I)); console.log('inverters', I.rows.length);
+  const B = batteries(); fs.writeFileSync(new URL('batteries.json', OUT), JSON.stringify(B)); console.log('batteries', B.rows.length); }
