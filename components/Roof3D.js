@@ -20,7 +20,8 @@ const wToImg = (I, x, y) => { const r = (I.rot || 0) * Math.PI / 180, dx = x * M
 const shapeOf = P => { const s = new THREE.Shape(); P.forEach((p, i) => i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])); s.closePath(); return s; };
 const extr = (P, depth, y0, mat) => { const g = new THREE.ExtrudeGeometry(shapeOf(P), { depth: Math.max(0.01, depth), bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, y0, 0);
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m; };
-const label = (t0) => { const txt = tr(t0); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = 96; x.font = 'bold 44px Tajawal, system-ui, sans-serif';
+const label = (t0) => { const t1 = tr(t0), txt = /[\u0600-\u06FF]/.test(t1) ? RF.ltrNum(t1) : t1; const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = 96; x.font = 'bold 44px Tajawal, system-ui, sans-serif';
+  const tw = x.measureText(txt).width; if (tw > 464) x.font = 'bold ' + Math.max(20, Math.floor(44 * 464 / tw)) + 'px Tajawal, system-ui, sans-serif'; // a long text gets smaller, not cut
   x.fillStyle = 'rgba(15,23,42,.78)'; const w = Math.min(500, x.measureText(txt).width + 36); x.beginPath(); x.roundRect((512 - w) / 2, 8, w, 80, 18); x.fill();
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = /[\u0600-\u06FF]/.test(txt) ? 'rtl' : 'ltr'; x.fillText(txt, 256, 50);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(4, 0.75, 1); s.renderOrder = 10; return s; };
@@ -47,7 +48,7 @@ function linkify(t, go) { const s = String(t), out = []; let last = 0, m; ID_RE.
 export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = 'select', onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, el, focus, look, xray, floorSel = null, groundImg = true, height = 520, str = null, ut = null, utZone = 'all', utNet = true, onZone = null, locate = null, shot = null, bkey = '', onScene = null, keepView = false }) {
   const box = useRef(null), st = useRef(null);
   // boot.n restarts the renderer (after a lost GPU context that did not come back), boot.t is the settings tier to start from; rb rebuilds the model after a restored context
-  const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [dimOn, setDimOn] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
+  const [hand, setHand] = useState(false), [flow, setFlow] = useState(true), [dimOn, setDimOn] = useState(true), [steelOn, setSteelOn] = useState(true), [info, setInfo] = useState(null), [boot, setBoot] = useState(() => ({ n: 0, t: savedTier() })), [lost, setLost] = useState(0), [rb, setRb] = useState(0), [fatal, setFatal] = useState(null);
   if (fatal) throw fatal; // the lightest settings lost the GPU too: hand over to the error box (it has a retry button) instead of looping
   // setup (again on each boot)
   useEffect(() => { const el = box.current, W = el.clientWidth || 900;
@@ -132,7 +133,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo, onZone }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([dimOn, boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
+  const key = JSON.stringify([dimOn, steelOn, boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -286,6 +287,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         bars.forEach(({ mat, geo, L }) => { const ib = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
       if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS, !!(ut && ut.net)); }
     if (dimOn && Y && Y.n && !Y.single) drawDims(root, Y, R);
+    S.steelAt = steelOn && Y && Y.n ? drawSteelDims(root, Y, RF.structure(Y, R.lay || {})) : null;
     if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
     S.drg = el && el.G && !ut ? elecRoom(root, el, hb) : null; // the room and the loads board can be dragged on their floor
     // camera target and shadow box
@@ -310,6 +312,8 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
     <div dir="rtl" style={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
       <div style={{ display: 'flex', gap: 4 }}>
         <button className="sm" title="القياسات: المسافة بين الصفوف (Pitch)، الفراغ، عمق الطاولة، ارتفاع الحافة الأمامية والخلفية، والبعد عن حدود الأرض" style={{ background: dimOn ? '#fde68a' : '#fff' }} onClick={() => setDimOn(!dimOn)}>📏 القياسات</button>
+        <button className="sm" title="قياسات الهيكل على أول طاولة: المسافة بين الإطارات، ارتفاع كل رجل، المسافة بين الأرجل، طول المدادة المائلة، والمسافة بين المدادات" style={{ background: steelOn ? '#fde68a' : '#fff' }} onClick={() => setSteelOn(!steelOn)}>🏗 قياسات الهيكل</button>
+        {steelOn ? <button className="sm" title="قرّب الكاميرا على الطاولة اللي عليها القياسات" onClick={() => { const S = st.current, q = S && S.steelAt; if (!q) return; S.ctr.target.copy(q.at); S.cam.position.copy(q.from); S.ctr.update(); }}>🔍 قرّب عليها</button> : null}
         <button className="sm" title="اليد: اسحب الرسمة بالماوس لأي مكان (الكبسة اليمين أو Shift كمان بتسحب). دبل كليك على نقطة بيجيبها للنص، والعجلة بتقرّب على مكان الماوس" style={{ background: hand ? '#1d4ed8' : '#fff', color: hand ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setHand(h => !h)}>✋ {hand ? 'اليد شغالة' : 'اليد (سحب)'}</button>
         {(ut && utNet) || (el && el.G) ? <button className="sm" title="أسهم بتمشي على الكوابل باتجاه الطاقة" style={{ background: flow ? '#ca8a04' : '#fff', color: flow ? '#fff' : '#0f172a', border: '1px solid #94a3b8' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button> : null}
       </div>
@@ -325,7 +329,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
 function drawDims(root, Y, R) { const D = RF.rowDims(Y, R); if (!D) return; const v3 = (p, y) => new THREE.Vector3(p[0], y, -p[1]), g = new THREE.Group(); g.userData.noPick = 1;
   const COL = { pitch: '#7c3aed', gap: '#059669', depth: '#2563eb', sbF: '#b45309', sbS: '#b45309', road: '#475569', h: '#be123c' }, NM = { pitch: 'Pitch', gap: 'فراغ', depth: 'عمق الطاولة', sbF: 'عن الحد', sbS: 'عن الحد', road: 'طريق' };
   const k = Math.max(0.5, Math.min(3, Math.sqrt(Math.max(1, Y.pitch)) * 0.5)), seg = (A, B, col) => { const L = new THREE.Line(new THREE.BufferGeometry().setFromPoints([A, B]), new THREE.LineBasicMaterial({ color: col, depthTest: false })); L.renderOrder = 9; L.userData.noPick = 1; g.add(L); };
-  const lab = (t, P, col) => { const l = label(t); l.scale.multiplyScalar(1.3 * k); l.position.copy(P); l.material.color = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.55); l.userData.noPick = 1; g.add(l); };
+  const lab = (t, P, col) => { const l = label(t); l.scale.multiplyScalar((Y.n > 400 ? 1.3 : 0.7) * k); l.position.copy(P); l.material.color = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.55); l.userData.noPick = 1; g.add(l); };
   D.segs.forEach((d, i) => { const y = 0.06, A = v3(d.a, y), B = v3(d.b, y), col = d.k === 'gap' && D.shade ? '#dc2626' : COL[d.k]; seg(A, B, col);
     [A, B].forEach(P => seg(P.clone().setY(0), P.clone().setY(0.45 * k), col)); // ticks standing up at both ends
     lab(NM[d.k] + ' ' + (Math.round(d.v * 100) / 100) + ' m', A.clone().add(B).multiplyScalar(0.5).setY(0.5 * k + (i % 2) * 0.45 * k), col); });
@@ -333,6 +337,21 @@ function drawDims(root, Y, R) { const D = RF.rowDims(Y, R); if (!D) return; cons
     seg(v3(f, 0), v3(f, hf), COL.h); seg(v3(b, 0), v3(b, hb), COL.h); seg(v3(f, hf), v3(b, hb), COL.h);
     lab('الحافة الأمامية ' + (Math.round(hf * 100) / 100) + ' m', v3(f, hf / 2 + 0.2), COL.h); lab('الحافة الخلفية ' + (Math.round(hb * 100) / 100) + ' m · ميل ' + Math.round(Y.tilt) + '°', v3(b, hb + 0.35 * k), COL.h); }
   root.add(g); }
+
+/* 🏗 dimensions of the steel under the first table: every bay between frames, the overhang, leg heights, leg to leg, the rafter and the purlins. Drawn at the back and at the far end, away from the row dimensions */
+function drawSteelDims(root, Y, ST) { const Q = RF.steelDims(Y, ST); if (!Q) return null; const F = Y.F, cb = Math.cos(Y.b), g = new THREE.Group(), f2 = v => String(Math.round(v * 100) / 100), P = (u, s, z) => { const p = RF.toW(F, u, Q.t.vF - s * cb); return new THREE.Vector3(p[0], z, -p[1]); }; g.userData.noPick = 1;
+  const seg = (A, B, col) => { const L = new THREE.Line(new THREE.BufferGeometry().setFromPoints([A, B]), new THREE.LineBasicMaterial({ color: col, depthTest: false })); L.renderOrder = 9; L.userData.noPick = 1; g.add(L); };
+  const lab = (t, p, col, k = 1) => { const l = label(t); l.scale.multiplyScalar(0.42 * k); l.position.copy(p); l.material.color = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.6); l.userData.noPick = 1; g.add(l); };
+  const dim = (A, B, t, col, tick, up = 0.16, k) => { seg(A, B, col); [A, B].forEach(q => seg(q.clone().sub(tick), q.clone().add(tick), col)); if (t) lab(t, A.clone().add(B).multiplyScalar(0.5).add(new THREE.Vector3(0, up, 0)), col, k); };
+  const nF = Q.frames.length, uE = Q.t.u1, sB = Y.S + 0.45 / cb, tz = new THREE.Vector3(0, 0.12, 0), C = { sp: '#ea580c', leg: '#be123c', gap: '#0d9488', raf: '#2563eb', pur: '#7c3aed' }, y = 0.08;
+  Q.frames.forEach((c, i) => dim(P(c.a, sB, y), P(c.b, sB, y), f2(c.v) + ' m', C.sp, tz)); // every bay along the back
+  if (nF > 1) dim(P(Q.U[0], sB + 0.6, y), P(Q.U[nF], sB + 0.6, y), nF + ' × ' + f2(Q.sp) + ' = ' + f2(nF * Q.sp) + ' m', C.sp, tz, 0.16, 1.3);
+  dim(P(Q.U[nF], sB, y), P(uE, sB, y), f2(Q.ov) + ' m', C.sp, tz);
+  Q.legs.forEach((l, i) => dim(P(uE + 0.15, l.s, 0), P(uE + 0.15, l.s, l.h), (i === 0 ? 'رجل أمامية ' : i === Q.legs.length - 1 ? 'رجل خلفية ' : 'رجل ') + f2(l.h) + ' m', C.leg, P(0, 0.08, 0).sub(P(0, 0, 0)), 0.05)); // height of each leg above the floor
+  Q.slope.forEach(c => dim(P(uE + 0.6, c.a, y), P(uE + 0.6, c.b, y), f2(c.v * cb) + ' m', C.gap, tz)); // on the floor: overhang, leg to leg, overhang
+  const n = 0.35, up = s => P(uE + 0.15, s, Q.z(s) + n); dim(up(0), up(Y.S), 'المدادة المائلة ' + f2(Y.S) + ' m · ' + Math.round(Y.tilt * 10) / 10 + '°', C.raf, tz, 0.3, 1.2);
+  const un = s => P(Q.U[nF] + (uE - Q.U[nF]) * 0.5, s, Q.z(s) - 0.12); Q.purGap.forEach(c => dim(un(c.a), un(c.b), f2(c.v) + ' m', C.pur, tz, -0.1, 0.85)); // purlin to purlin, under the modules
+  root.add(g); const d = Math.max(5, Y.D * 1.6), at = P(uE - Math.min(3, Q.Lt / 3), Y.S / 2, Y.h1 + Y.H / 2), from = P(uE + d * 0.75, Y.S + d * 0.75 / cb, Y.h1 + Y.H + d * 0.22); return { at, from }; }
 
 function placeSun(S, sun) { if (!S.centre) return; const [cx, cy, span] = S.centre, el = Math.max(2, sun ? sun.el : 45) * Math.PI / 180, az = (sun ? sun.az : 0) * Math.PI / 180, d = span * 5;
   // towards the sun: South = −y (three: +z), West = −x; azimuth from South, West +
