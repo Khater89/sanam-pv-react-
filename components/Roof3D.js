@@ -270,15 +270,18 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         // the steel follows the modules: each frame only under the modules it carries (a turned table or a plane with gaps has no steel in the air)
         const segAt = u => { const js = t.mods.filter(m => u >= m.u0 - 0.35 && u <= m.u1 + 0.35).map(m => m.j); if (!js.length) return null; return [Math.min(...js) * pS, Math.max(...js) * pS + Y.mS]; };
         const legsIn = sg => { let q = Ls0.filter(sd => sd >= sg[0] - 0.05 && sd <= sg[1] + 0.05); if (q.length < 2) { const len = sg[1] - sg[0], ee = Math.min(e, len * 0.2); q = len > 1.2 ? [sg[0] + ee, sg[1] - ee] : [sg[0] + len / 2]; } return q; };
-        for (let k = 0; k < T.nf; k++) { const u = t.u0 + ST.ov + k * T.sp; if (u > t.u1 + 0.01) break; const sg = segAt(u); if (!sg) continue;
+        for (let k = 0; k < T.nf; k++) { const u = t.u0 + T.ov + k * T.sp; if (u > t.u1 + 0.01) break; const sg = segAt(u); if (!sg) continue;
           bar(P3(t, u, sg[0] - 0.03, zRaf), P3(t, u, sg[1] + 0.02, zRaf), 0.041, steel, SC.raf); // rafter
           const Ls = legsIn(sg); Ls.forEach(sd => { bar(W3(u, t.vF - sd * cb, 0), P3(t, u, sd, zLeg), 0.041, steel, SC.leg); foot(u, t.vF - sd * cb); }); // columns → rafter → purlins → modules
-          for (const q of diagBays(Ls.length)) bar(W3(u, t.vF - Ls[q] * cb, 0.1), W3(u, t.vF - Ls[q + 1] * cb, (Y.h1 + Ls[q + 1] * sb) * 0.8), 0.035, steel, SC.br); // diagonal in the frame
+          if (Ls.length === Ls0.length && Ls.every((x, i) => Math.abs(x - Ls0[i]) < 1e-6)) (ST.br || []).forEach(q => bar(W3(u, t.vF - q.sa * cb, Math.max(0.1, q.za)), q.knee ? P3(t, u, q.sb, zLeg) : W3(u, t.vF - q.sb * cb, q.zb), 0.035, steel, SC.br)); // knee brace / diagonal in the frame
+          else for (const q of diagBays(Ls.length)) bar(W3(u, t.vF - Ls[q] * cb, 0.1), W3(u, t.vF - Ls[q + 1] * cb, (Y.h1 + Ls[q + 1] * sb) * 0.8), 0.035, steel, SC.br); // diagonal in the frame
           if ((T.xb || []).indexOf(k) >= 0 && segAt(u + T.sp)) (ST.xL && ST.xL.length > 1 ? [Ls[0], Ls[Ls.length - 1]] : [Ls[Ls.length - 1]]).forEach(sd => { const zt = (Y.h1 + sd * sb) * 0.85, v = t.vF - sd * cb; // X-brace to the next frame
             bar(W3(u, v, 0.1), W3(u + T.sp, v, zt), 0.03, steel, SC.xb); bar(W3(u + T.sp, v, 0.1), W3(u, v, zt), 0.03, steel, SC.xb); }); }
         const rows = Math.max(1, Y.nr); for (let j = 0; j < rows; j++) { const row = t.mods.filter(m => m.j === j).sort((a, b) => a.u0 - b.u0); if (!row.length) continue; // rails only along the modules of the row, split at gaps
           const runs = []; row.forEach(m => { const r = runs[runs.length - 1]; if (r && m.u0 - r[1] < Y.mU * 0.5 + 0.1) r[1] = m.u1; else runs.push([m.u0, m.u1]); });
-          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, zRail), P3(t, r[1] + 0.05, sd, zRail), 0.041, railM, SC.rail); })); } });
+          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, zRail), P3(t, r[1] + 0.05, sd, zRail), 0.041, railM, SC.rail);
+            if (!big) for (let x = r[0] + 5.95; x < r[1] - 0.3; x += 6) bar(P3(t, x - 0.2, sd, zRail), P3(t, x + 0.2, sd, zRail), hOf('rail', 0.041) + 0.012, steel); })); } // sleeve joint every 6 m bar
+        if (!big && T.sp > 3.001) for (let k = 0; k + 1 < T.nf; k++) { const u = t.u0 + T.ov + (k + 0.5) * T.sp, sg = segAt(u); if (sg) bar(P3(t, u, sg[0] + Y.mS * 0.25, zRail), P3(t, u, sg[1] - Y.mS * 0.25, zRail), 0.014, steel); } }); // sag rods between the purlins
       if (big) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(Y.mU, 0.035, Y.mS), [sideM, sideM, modM, backM, sideM, sideM], mInst.length); mInst.forEach(([mx], i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; im.userData.keys = mInst.map(x => x[1]); S.mods.push(im); root.add(im);
         bars.forEach(({ mat, geo, L }) => { const ib = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
       if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS, !!(ut && ut.net)); }
