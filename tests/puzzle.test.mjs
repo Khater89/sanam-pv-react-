@@ -36,7 +36,7 @@ test('3D build: one 3D part per action in the same order, modules = layout, the 
   for (const c of [roofTop(load()), load()]) { const X = buildPuzzle(c), z0 = c.f.mount === 'roof' ? 6 : 0, L = X.plant ? X.pieces.filter(p => p.b === 0 || p.b === -1 || p.stg === 'C') : X.pieces;
     L.forEach(p => { const A = atomsOf(p, X), P = B.parts3D(p, X, z0); assert.equal(P.length, A.length, p.id); P.forEach(q => q.prims.forEach(r => { const v = r.k === 'bar' ? r.a.concat(r.b) : r.p; assert.ok(v.every(Number.isFinite), p.id); })); });
     if (!X.plant) { const n = X.pieces.filter(p => p.stg === 'M').reduce((a, p) => a + B.parts3D(p, X, z0).reduce((b, q) => b + q.prims.length, 0), 0); assert.equal(n, c.roofLayout(c.roof()).n, 'every module drawn once');
-      const F = X.pieces.find(p => p.stg === 'F'); assert.ok(B.parts3D(F, X, z0)[0].prims.some(r => r.c === 'blk'), 'cement blocks on the base'); }
+      const F = X.pieces.find(p => p.stg === 'F'); assert.ok(B.parts3D(F, X, z0)[0].prims.some(r => r.c === 'conc'), 'the concrete base'); assert.equal(B.parts3D(F, X, z0)[0].prims.some(r => r.c === 'blk'), X.fix.extra > 0, 'cement blocks on the base when it needs them'); }
     else assert.equal(B.parts3D(X.pieces.find(p => p.stg === 'F'), X, 0)[0].prims[0].c, 'pile');
     const today = X.pieces.filter(p => p.day <= 0 && p.dEnd >= 0), n = p => atomsOf(p, X).length, a = B.dayProgress(today, 0, 0.3, n), b = B.dayProgress(today, 0, 1, n);
     assert.ok(Object.keys(b.now).length >= 1); today.forEach(p => { assert.ok(a.shown[p.id] <= b.shown[p.id]); if (p.dEnd === 0) assert.equal(b.shown[p.id], n(p), 'end of the shift = the day\'s pieces done'); }); } });

@@ -97,7 +97,7 @@ function clipModules(M) {
   const x = M.bs[0].ts[0], t = x.t, V = tableView(M, x), mods = t.mods.slice().sort((a, c) => a.idx - c.idx), per = Math.min(0.5, 12 / mods.length), dur = 3 + mods.length * per + 4, ST = M.ST.tables.find(q => q.id === t.id);
   return { id: 'mods', t: 'تركيب الألواح على الطاولة ' + x.lab, dur, draw(ctx, tt) {
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); title(ctx, 3, 'الألواح على الطاولة ' + x.lab + ' (منظر من فوق)');
-    if (ST) for (let i = 0; i < ST.nf; i++) { const u = t.u0 + M.ST.ov + i * ST.sp; ctx.strokeStyle = C.steel; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(V.X(u), V.V(t.vF - M.Y.D) - 6); ctx.lineTo(V.X(u), V.V(t.vF) + 6); ctx.stroke(); ctx.lineWidth = 1; }
+    if (ST) for (let i = 0; i < ST.nf; i++) { const u = t.u0 + ST.ov + i * ST.sp; ctx.strokeStyle = C.steel; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(V.X(u), V.V(t.vF - M.Y.D) - 6); ctx.lineTo(V.X(u), V.V(t.vF) + 6); ctx.stroke(); ctx.lineWidth = 1; }
     const n = Math.floor(Math.max(0, tt - 3) / per);
     mods.forEach((m, i) => { const r = M.modRect(t, m), x0 = V.X(r.u0), y0 = V.V(r.v0), w = (r.u1 - r.u0) * V.s, h = (r.v1 - r.v0) * V.s; ctx.strokeStyle = '#94a3b8'; ctx.strokeRect(x0, y0, w, h);
       if (i < n) { ctx.fillStyle = i === n - 1 ? '#3b82f6' : C.mod; ctx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2); if (w > 16) label(ctx, x0 + w / 2, y0 + h / 2 + 4, String(i + 1), '#fff', Math.min(12, w / 2.4)); } });
