@@ -33,3 +33,11 @@ test('commercial zero export: no surplus credit in the text, and a warning when 
   assert.equal(X.feeYear, 13 * 100 * 12); assert.ok(X.feeShare > 0.4, 'fee share ' + X.feeShare);
   const h = billHTML(X, { st: 'grid' }); assert.match(h, /تصدير صفري/); assert.doesNotMatch(h, /بتنحسب لك رصيد/); assert.match(h, /بدل خدمات الشبكة بياكل/); assert.match(h, /translate="no"/);
 });
+test('off-site net value: wheeling shown apart from the per-kW grid fee; hybrid zero export mentions the battery', () => {
+  const wb = J.netValueYear({ rows, pvKWh: pv.map(x => x * 20), loadKWh: load.map(x => x * 30), sector: 'ind_small', kWac: 30, gridFee: 13, mech: 'netOff' });
+  const X = billCompare({ bill: wb, st: 'grid', mech: 'netOff', c: { kWac: 30 } }, get({ lnOn: '0' }), 0);
+  assert.ok(Math.abs(X.capFeeM - 13 * 30) < 1e-6); assert.ok(X.wheelM > 0); assert.match(billHTML(X, { st: 'grid' }), /بدل نقل/);
+  const zb = J.netValueYear({ rows, pvKWh: pv, loadKWh: load, sector: 'commercial', kWac: 3, gridFee: 13, mech: 'zero' });
+  const H = billCompare({ bill: zb, st: 'hybrid', mech: 'zero', c: { kWac: 3 }, stor: { year: { eUnused: 100 } }, sim: { year: { eOut: 4000 } } }, get({ lnOn: '0' }), 0);
+  assert.match(billHTML(H, { st: 'hybrid' }), /وبتشحن البطارية/);
+});
