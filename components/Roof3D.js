@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as RF from '@/lib/engine/roof';
 import * as FX from '@/lib/engine/fixing';
+import { diagBays } from '@/lib/engine/steel';
 import { glossFor } from '@/lib/engine/gloss';
 import { tabCard, cableCalc, pathOf } from '@/lib/engine/utility';
 import { presetOf } from '@/lib/engine/objects';
@@ -226,8 +227,17 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       const W3 = (u, v, z) => { const w = RF.toW(F, u, v); return new THREE.Vector3(w[0], z, -w[1]); }, P3 = (t, u, s, dz) => W3(u, t.vF - s * cb, Y.h1 + s * sb + (dz || 0));
       const steel = new THREE.MeshStandardMaterial({ color: '#b9c0c8', metalness: 0.85, roughness: 0.38 }), railM = new THREE.MeshStandardMaterial({ color: '#d5dae0', metalness: 0.85, roughness: 0.3 }); // hot-dip galvanised
       const big = Y.n > 400, bars = new Map(), mInst = [], dmy = new THREE.Object3D(); // big field: modules and steel as instanced meshes (thousands of separate meshes freeze the browser)
-      const bar = (p1, p2, th, mat) => { const L = p1.distanceTo(p2); if (L < 0.01) return; if (big) { dmy.position.copy(p1).add(p2).multiplyScalar(0.5); dmy.scale.set(th, th, L); dmy.lookAt(p2); dmy.updateMatrix(); if (!bars.has(mat)) bars.set(mat, []); bars.get(mat).push(dmy.matrix.clone()); return; } const m = new THREE.Mesh(new THREE.BoxGeometry(th, th, L), mat); m.position.copy(p1).add(p2).multiplyScalar(0.5); m.lookAt(p2); m.castShadow = m.receiveShadow = true; root.add(m); };
+      const UP_Y = new THREE.Vector3(0, 1, 0);
+      /* real sections: a member is an open C channel (web + two flanges) or a square tube of the size picked in ST.sec, not a solid square bar */
+      const cShape = new THREE.Shape(); [[-0.5, -0.5], [0.5, -0.5], [0.5, -0.44], [-0.42, -0.44], [-0.42, 0.44], [0.5, 0.44], [0.5, 0.5], [-0.5, 0.5]].forEach(([x, y], i) => i ? cShape.lineTo(x, y) : cShape.moveTo(x, y));
+      const cGeo = new THREE.ExtrudeGeometry(cShape, { depth: 1, bevelEnabled: false }); cGeo.translate(0, 0, -0.5); const bGeo = new THREE.BoxGeometry(1, 1, 1);
+      const nUp = P3({ vF: 0 }, 0, 0, 0), nrmUp = P3({ vF: 0 }, 1, 0, 0).sub(nUp).cross(P3({ vF: 0 }, 0, 1, 0).sub(nUp)).normalize(); if (nrmUp.y < 0) nrmUp.negate(); // purlins stand square to the tilted plane
+      const bar = (p1, p2, th, mat, sc) => { const L = p1.distanceTo(p2); if (L < 0.01) return; const open = sc && sc.k === 'C', w = sc ? sc.b / 1000 : th, h = sc ? (sc.k === 'L' ? 0.006 : sc.h / 1000) : th, geo = open ? cGeo : bGeo;
+        dmy.position.copy(p1).add(p2).multiplyScalar(0.5); dmy.scale.set(w, h, L); dmy.up.copy(mat === railM ? nrmUp : UP_Y); dmy.lookAt(p2); dmy.updateMatrix();
+        if (big) { const key = mat.uuid + (open ? 'C' : ''); if (!bars.has(key)) bars.set(key, { mat, geo, L: [] }); bars.get(key).L.push(dmy.matrix.clone()); return; }
+        const m = new THREE.Mesh(geo, mat); m.position.copy(dmy.position); m.scale.copy(dmy.scale); m.quaternion.copy(dmy.quaternion); m.castShadow = m.receiveShadow = true; root.add(m); };
       /* 🔩 the foot of every leg shows how the structure is fixed (lib/engine/fixing.js): rooftop concrete base + cement blocks on it, a driven pile's collar in the ground, a cast footing */
+      const SC = ST.sec || {}, hOf = (q, d) => SC[q] ? SC[q].h / 1000 : d, zRail = 0.012 - hOf('rail', 0.041) / 2, zRaf = 0.012 - hOf('rail', 0.041) - hOf('raf', 0.041) / 2, zLeg = zRaf - hOf('raf', 0.041) / 2 / Math.max(0.5, cb); // modules → purlins → rafter → legs, stacked with their real depths
       const FXo = FX.fixing(Y, ST, R.lay || {}, hb < 0.1), concM = new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.95 }), blkM = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 1 }), pileM = new THREE.MeshStandardMaterial({ color: '#57534e', metalness: 0.5, roughness: 0.5 });
       const foot = (u, v) => { if (!FXo) return; const k = FXo.k;
         if (k === 'ballast') { const B = FXo.base; bar(W3(u, v, 0), W3(u, v, B.h), B.a, concM); for (let i = 0; i < Math.min(FXo.extra, 4); i++) { const dv = (i % 2 ? 1 : -1) * 0.14, z = B.h + 0.1 + Math.floor(i / 2) * 0.2; bar(W3(u - 0.2, v + dv, z), W3(u + 0.2, v + dv, z), 0.2, blkM); } }
@@ -261,16 +271,16 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
         const segAt = u => { const js = t.mods.filter(m => u >= m.u0 - 0.35 && u <= m.u1 + 0.35).map(m => m.j); if (!js.length) return null; return [Math.min(...js) * pS, Math.max(...js) * pS + Y.mS]; };
         const legsIn = sg => { let q = Ls0.filter(sd => sd >= sg[0] - 0.05 && sd <= sg[1] + 0.05); if (q.length < 2) { const len = sg[1] - sg[0], ee = Math.min(e, len * 0.2); q = len > 1.2 ? [sg[0] + ee, sg[1] - ee] : [sg[0] + len / 2]; } return q; };
         for (let k = 0; k < T.nf; k++) { const u = t.u0 + ST.ov + k * T.sp; if (u > t.u1 + 0.01) break; const sg = segAt(u); if (!sg) continue;
-          bar(P3(t, u, sg[0] - 0.03, -0.05), P3(t, u, sg[1] + 0.02, -0.05), 0.06, steel); // rafter
-          const Ls = legsIn(sg); Ls.forEach(sd => { bar(W3(u, t.vF - sd * cb, 0), P3(t, u, sd, -0.05), 0.06, steel); foot(u, t.vF - sd * cb); }); // columns → rafter → purlins → modules
-          for (let q = 0; q + 1 < Ls.length; q++) bar(W3(u, t.vF - Ls[q] * cb, 0.1), W3(u, t.vF - Ls[q + 1] * cb, (Y.h1 + Ls[q + 1] * sb) * 0.8), 0.035, steel); // diagonal in the frame
-          if ((T.xb || []).indexOf(k) >= 0 && segAt(u + T.sp)) [Ls[0], Ls[Ls.length - 1]].forEach(sd => { const zt = (Y.h1 + sd * sb) * 0.85, v = t.vF - sd * cb; // X-brace to the next frame
-            bar(W3(u, v, 0.1), W3(u + T.sp, v, zt), 0.03, steel); bar(W3(u + T.sp, v, 0.1), W3(u, v, zt), 0.03, steel); }); }
+          bar(P3(t, u, sg[0] - 0.03, zRaf), P3(t, u, sg[1] + 0.02, zRaf), 0.041, steel, SC.raf); // rafter
+          const Ls = legsIn(sg); Ls.forEach(sd => { bar(W3(u, t.vF - sd * cb, 0), P3(t, u, sd, zLeg), 0.041, steel, SC.leg); foot(u, t.vF - sd * cb); }); // columns → rafter → purlins → modules
+          for (const q of diagBays(Ls.length)) bar(W3(u, t.vF - Ls[q] * cb, 0.1), W3(u, t.vF - Ls[q + 1] * cb, (Y.h1 + Ls[q + 1] * sb) * 0.8), 0.035, steel, SC.br); // diagonal in the frame
+          if ((T.xb || []).indexOf(k) >= 0 && segAt(u + T.sp)) (ST.xL && ST.xL.length > 1 ? [Ls[0], Ls[Ls.length - 1]] : [Ls[Ls.length - 1]]).forEach(sd => { const zt = (Y.h1 + sd * sb) * 0.85, v = t.vF - sd * cb; // X-brace to the next frame
+            bar(W3(u, v, 0.1), W3(u + T.sp, v, zt), 0.03, steel, SC.xb); bar(W3(u + T.sp, v, 0.1), W3(u, v, zt), 0.03, steel, SC.xb); }); }
         const rows = Math.max(1, Y.nr); for (let j = 0; j < rows; j++) { const row = t.mods.filter(m => m.j === j).sort((a, b) => a.u0 - b.u0); if (!row.length) continue; // rails only along the modules of the row, split at gaps
           const runs = []; row.forEach(m => { const r = runs[runs.length - 1]; if (r && m.u0 - r[1] < Y.mU * 0.5 + 0.1) r[1] = m.u1; else runs.push([m.u0, m.u1]); });
-          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, -0.015), P3(t, r[1] + 0.05, sd, -0.015), 0.04, railM); })); } });
+          runs.forEach(r => [0.25, 0.75].forEach(fr => { const sd = j * pS + fr * Y.mS; bar(P3(t, r[0] - 0.05, sd, zRail), P3(t, r[1] + 0.05, sd, zRail), 0.041, railM, SC.rail); })); } });
       if (big) { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(Y.mU, 0.035, Y.mS), [sideM, sideM, modM, backM, sideM, sideM], mInst.length); mInst.forEach(([mx], i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; im.userData.keys = mInst.map(x => x[1]); S.mods.push(im); root.add(im);
-        bars.forEach((L, mat) => { const ib = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
+        bars.forEach(({ mat, geo, L }) => { const ib = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((mx, i) => ib.setMatrixAt(i, mx)); ib.instanceMatrix.needsUpdate = true; ib.computeBoundingSphere(); ib.userData.noPick = 1; root.add(ib); }); }
       if (str && str.ns && smods.length) drawStrings(root, smods, str, Y.mS, !!(ut && ut.net)); }
     if (dimOn && Y && Y.n && !Y.single) drawDims(root, Y, R);
     if (ut) drawUtility(root, ut, Y, R); S.net = ut && utNet && ut.net ? drawNet(root, ut, utZone) : null; clearHL(S); setInfo(null);
