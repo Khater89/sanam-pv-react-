@@ -959,7 +959,7 @@ export function FullDesign({ ctl }) {
         {gnd ? <label className="rf-f"><span>نوع الأرض بالموقع</span><select value={L.soil || 'soil'} onChange={e => set('soil', e.target.value)}>{Object.entries(FX.SOIL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label> : null}
         {num('سرعة الريح التصميمية m/s', L.wind || '', x => set('wind', x), 1)}</div>
       {FXo ? <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}><div className="sldw" dangerouslySetInnerHTML={{ __html: FX.fixDetailSVG(FXo, ST) }} />
-        <ul style={{ flex: 1, minWidth: 260 }}>{FXo.lines.map((x, i) => <li key={i}>{x}</li>)}<li className="mute">الريح {FXo.wind} m/s → ضغط {FXo.q} Pa على مساحة إطار {FXo.A} m²: رفع ≈ {FXo.up} kg، دفع ≈ {FXo.slide} kg، وزن الإطار مع ألواحه ≈ {FXo.dead} kg. أرقام أولية، والمهندس الإنشائي وفحص الموقع بيأكدوها.</li></ul></div> : null}
+        <ul style={{ flex: 1, minWidth: 260 }}>{FXo.lines.map((x, i) => <li key={i}>{x}</li>)}<li className="mute">الريح {FXo.wind} m/s → ضغط {FXo.q} Pa × معامل {FXo.cf} (EN 1991-1-4) على مساحة إطار {FXo.A} m²: رفع ≈ {FXo.up} kg، دفع ≈ {FXo.slide} kg، وزن الإطار مع ألواحه ≈ {FXo.dead} kg. أرقام أولية، والمهندس الإنشائي وفحص الموقع بيأكدوها.</li></ul></div> : null}
       <h4>مقطع جانبي</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.sectionSVG(Y, ST, FXo) }} />
       <h4>واجهة أمامية</h4><div className="sldw" dangerouslySetInnerHTML={{ __html: RF.elevSVG(Y, ST) }} />
       <h4>جدول الكميات</h4><div dangerouslySetInnerHTML={{ __html: ctl.bomTable(ST) }} />
