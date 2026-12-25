@@ -92,7 +92,7 @@ const cen = P => [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) =>
 const nbrOf = (n, pts, rect) => { const fl = 2, hg = Math.round(fl * 3.2 * 10) / 10; return Object.assign({ name: 'مبنى مجاور ' + (n.bld.filter(b => b.kind === 'neighbour').length + 1), kind: 'neighbour', pts, ref: 'ground', hg, h: Math.max(0, Math.round((hg - (+n.hb || 0)) * 100) / 100), floors: fl, hAuto: false }, rect ? { rect } : {}); };
 /* raise & grow stops: from the start height up to the limit (5 cm steps), keep the lowest height of each new, bigger module count */
 let GS = { k: '', v: [] };
-function growStops(ctl, R, b0, lim) { const q0 = JSON.parse(JSON.stringify(R)); ['h1', 'fill', 'nMan', 'nReq', 'cs', 'off', 'grow', 'shift', 'nUse'].forEach(k => { delete q0.lay[k]; });
+function growStops(ctl, R, b0, lim) { const q0 = JSON.parse(JSON.stringify(R)); ['h1', 'fill', 'nMan', 'nReq', 'cs', 'off', 'grow', 'shift', 'nUse', 'over', 'overH0'].forEach(k => { delete q0.lay[k]; });
   const k = [JSON.stringify(q0), b0, lim, ctl.f.tilt, ctl.f.modP, ctl.f.mount, ctl.f.city].join('|'); if (GS.k === k) return GS.v; const out = [];
   for (let i = 0, N = Math.round((lim - b0) / 0.05); i <= N; i++) { const h = Math.round((b0 + i * 0.05) * 100) / 100, q = JSON.parse(JSON.stringify(q0)); if (q.lay.struct !== 'multi') q.lay.struct = 'auto'; Object.assign(q.lay, { h1: h, fill: 'max', cs: 2, off: [] });
     const y = ctl.layoutNC(q), n = y ? y.n : 0; if (!out.length || n > out[out.length - 1].n) out.push({ h, n }); }
@@ -589,13 +589,16 @@ export default function Roof({ ctl, part }) {
     commit(x => { x.lay = n.lay; }); }
   /* raise-and-grow: lift the structure just above the tallest object on the roof and fill the whole roof, so the modules cover the objects' places */
   const HL = ctl.hLim(R), growH = Math.min(HL.f, Math.max(+L.h1 || 0, R.bld.filter(b => b.ref !== 'ground' && b.kind !== 'opening' && b.kind !== 'keepout' && !(b.block)).reduce((a, b) => Math.max(a, +b.h || 0), 0) + 0.3));
+  /* fill the whole roof: from the tool's own placement — an old drag or turn would only push modules off and leave part of the roof empty */
+  const fillMax = () => commit(n => { RF.overOff(n.lay); n.lay.fill = 'max'; ['nMan', 'nReq', 'shift', 'nUse', 'az0'].forEach(k => { delete n.lay[k]; }); }), fillOver = () => { setRcMsg(''); setShd(null); ctl.fillOver(); };
+  const overOn = RF.isOver(L), OV = overOn ? ctl.overInfo() : null, nm = c => c.name + ' (' + fmt(c.h, 1) + ' m)';
   const raiseGrow = () => { setRcMsg(''); const h0 = +L.h1 || 0, lim = ctl.hLim(R).f, h = h0 < growH - 0.01 ? growH : Math.min(lim, h0 + 0.5);
     const at = hh => { const q = JSON.parse(JSON.stringify(R)); Object.assign(q.lay, { h1: hh, fill: 'max', cs: 2, off: [] }); delete q.lay.nMan; delete q.lay.nReq; if (q.lay.struct !== 'multi') q.lay.struct = 'auto'; const y = ctl.roofLayout(q); return y ? y.n : 0; };
     if (h0 >= growH - 0.01) { const nNow = at(h0), nUp = h > h0 + 0.01 ? at(h) : nNow; if (nUp <= nNow && Yv.n >= nNow) { setRcMsg('✓ السطح كله مغطّى (' + nNow + ' لوح على ' + fmt(h0, 2) + ' m): الرفع أكثر ما بيزيد ولا لوح، فخلّيناه على هالارتفاع.'); return; } if (nUp <= nNow) { commit(n => { Object.assign(n.lay, { fill: 'max', cs: 2, off: [] }); delete n.lay.nMan; delete n.lay.nReq; }); return; } }
     commit(n => { n.lay.h1 = Math.round(h * 20) / 20; n.lay.fill = 'max'; delete n.lay.nMan; delete n.lay.nReq; n.lay.cs = 2; n.lay.off = []; if (n.lay.struct !== 'multi') n.lay.struct = 'auto'; }); }; // one structure over the whole roof
   /* the same module count in other array shapes (one / several tables, portrait / landscape, low / raised over the objects): the user picks */
   const [spot, setSpot] = useState(''), goBest = () => { setSpot('⏳ بجرّب أماكن على كل السطح…'); setTimeout(() => { const r = ctl.bestSpot(); if (!r) return setSpot('ما لقيت مكان تاني بيساع كل الألواح بطاولة وحدة.');
-      commit(n => { Object.assign(n.lay, { fill: 'count', nMan: ctl.lastC.nModules, cs: 1, pos: r.best.pos, off: [] }); delete n.lay.shift; if (n.lay.struct === 'multi') n.lay.struct = 'auto'; });
+      commit(n => { RF.overOff(n.lay); Object.assign(n.lay, { fill: 'count', nMan: ctl.lastC.nModules, cs: 1, pos: r.best.pos, off: [] }); delete n.lay.shift; if (n.lay.struct === 'multi') n.lay.struct = 'auto'; });
       setSpot('✓ جرّبت ' + r.n + ' مكان، وحطيت الطاولة بأقل ظل: ' + fmt(r.best.sh * 100, 1) + '٪' + (r.sh0 != null ? ' (كانت ' + fmt(r.sh0 * 100, 1) + '٪)' : '') + ' — ظل الأجسام والتصوينة والعمارات المجاورة بشمس كانون الأول وآذار وحزيران. بتقدر تسحبها بإيدك بوضع "✥ حرّك المنظومة".'); }, 20); };
   const spotPanel = Yv && Yv.n && ctl.lastC ? <div className="rf-row">{lat != null && lon != null && <button className="sm" onClick={mapSnap} disabled={!!anaBusy}>{anaBusy || '🛰 حلّل الخريطة والعمارات المجاورة'}</button>}<button className="sm" onClick={goBest}>☀ حط الطاولة بأبعد مكان عن الظل</button>{(L.pos || L.shift) && <button className="sm" onClick={() => commit(n => { delete n.lay.pos; delete n.lay.shift; })}>↺ رجّعها لمكانها التلقائي</button>}
     <span className="mute">أو اختار "✥ حرّك المنظومة" واسحبها كبلوك واحد.</span>{spot && <div className={spot[0] === '✓' ? 'info' : 'mute'}>{spot}</div>}</div> : null;
@@ -628,15 +631,18 @@ export default function Roof({ ctl, part }) {
       {Yv.h1Cut && <div className="warn">الحافة الأمامية اللي حطيتها ({fmt(+L.h1, 2)} m) أعلى من الحد، فالرسمة مشت على {fmt(HL.f, 2)} m.</div>}
       <div className="rf-cnt"><span className="rf-cnt-n">{Yv.n}</span><span>لوح على السطح{Yv.kWp ? ' = ' + fmt(Yv.kWp, 2) + ' kWp' : ''}{nDelta ? <b className={nDelta > 0 ? 'okc' : 'bad'}> ({nDelta > 0 ? '+' : ''}{nDelta})</b> : null}{ctl.lastC ? <span className="mute"> · التصميم {ctl.lastC.nModules}</span> : null}{Yv.nOff ? <span className="mute"> · محذوف {Yv.nOff}</span> : null}</span>
         <button className="sm" onClick={() => { setRcMsg(''); const t = ctl.lastC ? ctl.nextCount(Yv.n, -1) : Yv.n - 1; commit(n => { n.lay.fill = 'count'; n.lay.cs = Yv.single ? 2 : 0; n.lay.nMan = Math.max(0, t + (n.lay.off || []).length); }); }}>− لوح</button><button className="sm" onClick={addMod}>+ لوح</button>
-        <button className={'sm' + (L.fill === 'max' ? ' on' : '')} onClick={() => set('fill', 'max')}>املأ السطح كامل</button>{ctl.lastC && <button className={'sm' + (L.fill === 'design' ? ' on' : '')} onClick={() => set('fill', 'design')}>حسب التصميم</button>}
+        <button className={'sm' + (L.fill === 'max' && !overOn ? ' on' : '')} title="كل السطح ما عدا البعد عن التصوينة والأجسام العالية" onClick={fillMax}>املأ السطح كامل</button><button className={'sm' + (overOn ? ' on' : '')} title="ألواح فوق كل الرسمة وفوق كل الأجسام، لحد الحافة" onClick={fillOver}>⬛ عبّي فوق كل السطح</button>{ctl.lastC && <button className={'sm' + (L.fill === 'design' ? ' on' : '')} onClick={() => commit(n => { RF.overOff(n.lay); n.lay.fill = 'design'; })}>حسب التصميم</button>}
         {ctl.lastC && Yv.n !== ctl.lastC.nModules && <button className="b pri" onClick={() => setRcMsg(ctl.useRoofCount().msg)}>✓ اعتمد عدد السطح بالتصميم ({Yv.n} لوح)</button>}
         <button className={'sm' + ((view3 ? tool3 === 'sys' : mode === 'sys') ? ' on' : '')} title="امسك الألواح بالماوس واسحبها: المنظومة كلها بتتحرك كبلوك واحد" onClick={() => { if (view3) setTool3('sys'); else { setMode('sys'); setDraft([]); } }}>✥ امسك المنظومة وحرّكها</button>{L.shift && (+L.shift[0] || +L.shift[1]) ? <button className="sm" onClick={() => commit(n => { delete n.lay.shift; delete n.lay.nUse; })}>↺ رجّع المنظومة لمكانها</button> : null}
         <button className={'sm' + (tool3 === 'delmod' && view3 ? ' on' : '')} onClick={() => { setView3(true); setTool3('delmod'); }}>🗑➕ احذف/أضف ألواح بالنقر</button>{(L.off || []).length > 0 && <button className="sm" onClick={() => set('off', [])}>استرجع المحذوفة ({(L.off || []).length})</button>}</div>
       {rcMsg && <div className={rcMsg[0] === '✓' ? 'info' : 'warn'}>{rcMsg}</div>}
       {ctl.out.syncMsg && <div className={/⚠/.test(ctl.out.syncMsg) ? 'warn' : 'info'}>🔗 {ctl.out.syncMsg}</div>}
+      {OV && <div className="info">⬛ التعبئة فوق كل السطح شغّالة: {OV.n} لوح مغطيين {fmt(OV.pct, 0)}٪ من مساحة الرسمة ({fmt(OV.A, 0)} m²)، بدون بعد عن الحافة{OV.ground ? '. الصفوف ضلت على المسافة الخالية من الظل' : '، والهيكل على ارتفاع ' + fmt(OV.h1, 2) + ' m'}. {OV.capped ? 'السطح كله بيساع ' + OV.full + ' لوح، بس حد الهيئة لهالاشتراك ' + OV.capped + ' لوح.' : (OV.full > OV.n ? 'السطح كله بيساع ' + OV.full + ' لوح، والفرق ألواح محذوفة أو لأن الـ strings لازم تكون متساوية. ' : '') + 'الباقي زوايا أصغر من لوح كامل، وما بيضل ممر للصيانة.'} <button className="sm" onClick={fillMax}>↺ رجّع التعبئة العادية</button></div>}
+      {OV && OV.hit.length > 0 && <div className="warn">⚠ في أجسام أعلى من الهيكل والألواح مرسومة فوقها: {OV.hit.map(nm).join('، ')}. لازم تنشال أو تنزل، أو احذف الألواح اللي فوقها بالنقر.</div>}
+      {OV && OV.open.length > 0 && <div className="warn">⚠ الألواح غطّت كمان: {OV.open.map(c => c.name).join('، ')}. تأكد إنه مسموح تتغطى.</div>}
       {ctl.tightNote() && <div className="info">📐 {ctl.tightNote()}</div>}
       <PlantGap ctl={ctl} />
-      {Yv.single && !Yv.split && <div className="mute">🏗 هيكل واحد مرفوع فوق السطح: {Yv.nr} لوح فوق بعض × {Yv.tables[0].cols} عمود ({fmt(Yv.tables[0].len, 1)} × {fmt(Yv.D, 1)} m). الهيكل بيتخطى بس الأماكن اللي فيها جسم أعلى منه أو منور.</div>}
+      {Yv.single && !Yv.split && !overOn && <div className="mute">🏗 هيكل واحد مرفوع فوق السطح: {Yv.nr} لوح فوق بعض × {Yv.tables[0].cols} عمود ({fmt(Yv.tables[0].len, 1)} × {fmt(Yv.D, 1)} m). الهيكل بيتخطى بس الأماكن اللي فيها جسم أعلى منه أو منور.</div>}
       {Yv.gridCapN > 0 && (() => { const g = ctl.mod().Pmax ? ctl.gridCap(ctl.mod().Pmax) : null, mA = (J.MECH[ctl.f.mech] || {}).ar || '';
         if (g && g.by === 'inverter') return <div className="info">⚡ الألواح وقفت عند {Yv.gridCapN} لوح بسبب <b>الانفيرترات المختارة</b> مش السطح: قدرتها {fmt(g.ac, 2)} kW AC، والألواح بتوصل لحد {g.dc} × قدرة الانفيرتر. آلية الربط «{mA}» بتسمح لحد <b>{fmt(g.kw, 2)} kW AC</b>، فإذا اخترت انفيرترات مجموعها أقرب لهالرقم (بدون ما تتجاوزه) بتقدر تحط ألواح أكثر.</div>;
         return <div className="info">⚡ نظام مربوط على الشبكة: الألواح وقفت عند الحد المسموح من الهيئة ({Yv.gridCapN} لوح، {ctl.subPh() === '1ph' ? 'سنغل فيز' : '3 فاز'}{g && g.by !== 'amp' ? '، آلية «' + mA + '» بتسمح بـ ' + fmt(g.kw, 2) + ' kW AC' : ''}). السطح بيساع أكثر، بس الزيادة ممنوعة.</div>; })()}
@@ -650,7 +656,7 @@ export default function Roof({ ctl, part }) {
         const stops = growStops(ctl, R, b0, lim), K = stops.length, hNow = +L.h1 || 0;
         let pos = 0; if (G) { pos = 1; stops.forEach((s2, i) => { if (s2.h <= hNow + 1e-6) pos = i + 1; }); }
         const go = v => { v = Math.max(0, Math.min(K, Math.round(+v))); commit(n => { if (v <= 0) { if (n.lay.grow) { Object.assign(n.lay, n.lay.grow); ['nMan', 'nReq', 'cs'].forEach(k => { if (n.lay.grow[k] == null) delete n.lay[k]; }); delete n.lay.grow; } return; }
-            if (!n.lay.grow || +n.lay.cs !== 2) n.lay.grow = { h1: +n.lay.h1 || 0, fill: n.lay.fill, nMan: n.lay.nMan, nReq: n.lay.nReq, cs: n.lay.cs, struct: n.lay.struct };
+            if (!n.lay.grow || +n.lay.cs !== 2) RF.overOff(n.lay), n.lay.grow = { h1: +n.lay.h1 || 0, fill: n.lay.fill, nMan: n.lay.nMan, nReq: n.lay.nReq, cs: n.lay.cs, struct: n.lay.struct };
             n.lay.h1 = stops[v - 1].h; n.lay.fill = 'max'; n.lay.cs = 2; n.lay.off = []; delete n.lay.nMan; delete n.lay.nReq; delete n.lay.shift; delete n.lay.nUse; if (n.lay.struct !== 'multi') n.lay.struct = 'auto'; }); };
         if (!ctl.isOff() || ctl.f.mount === 'ground') return null; // raise & grow: off-grid rooftops only (grid-tied is held at the EMRC cap)
         if (!(hOb > 0) && !G) return <div className="rf-box rf-grow mute">⬆ ارفع وكبّر: ما في أجسام على السطح، فرفع الهيكل ما بيزيد ولا لوح. الألواح بتاخد السطح كله على الارتفاع الحالي ("املأ السطح كامل").</div>;
@@ -705,7 +711,8 @@ export default function Roof({ ctl, part }) {
       {L.shift && (+L.shift[0] || +L.shift[1]) ? it('↺ رجّع المنظومة لمكانها', () => commit(n => { delete n.lay.shift; delete n.lay.nUse; })) : null}
       {it('🗑➕ احذف/أضف ألواح بالنقر', () => { setView3(true); setTool3('delmod'); })}
       {(L.off || []).length > 0 && it('↩ استرجع المحذوفة (' + (L.off || []).length + ')', () => commit(n => { n.lay.off = []; }))}
-      {it('⬛ املأ السطح كامل', () => commit(n => { n.lay.fill = 'max'; delete n.lay.nMan; delete n.lay.nReq; delete n.lay.shift; delete n.lay.nUse; }))}
+      {it('املأ السطح كامل', fillMax)}
+      {it('⬛ عبّي فوق كل السطح', fillOver)}
       {it('🔲 افتح إعدادات الألواح والهيكل', () => setSecS('mods'))}</>;
     else body = <>
       <div className="rf-cmh">{cm.k === 'roof' ? '🏠 السطح · ' + fmt(Math.abs(RF.area(R.pts)), 1) + ' m²' : '➕ هون'}</div>
@@ -908,7 +915,7 @@ export default function Roof({ ctl, part }) {
           {num('ألواح فوق بعض', L.nr, x => set('nr', Math.max(1, Math.round(x || 1))), 1)}{num('ارتفاع الحافة السفلى m', L.h1, x => set('h1', x), 0.05)}</div>
         <div className="rf-row"><label className="rf-f"><span>المسافة بين الصفوف</span><select value={L.pitchMode} onChange={e => set('pitchMode', e.target.value)}><option value="auto">تلقائي: بدون ظل 21 ك1</option><option value="manual">يدوي</option></select></label>
           {L.pitchMode === 'manual' ? num('Pitch m', L.pitch, x => set('pitch', x), 0.05) : <>{num('من الساعة', L.tFrom, x => set('tFrom', x), 0.5)}{num('للساعة', L.tTo, x => set('tTo', x), 0.5)}</>}</div>
-        <div className="rf-row"><label className="rf-f"><span>عدد الألواح</span><select value={L.fill} onChange={e => set('fill', e.target.value)}><option value="design">حسب التصميم ({ctl.lastC ? ctl.lastC.nModules : '—'})</option><option value="max">أقصى عدد بيتسع</option></select></label></div>
+        <div className="rf-row"><label className="rf-f"><span>عدد الألواح</span><select value={L.fill} onChange={e => e.target.value === 'max' ? fillMax() : set('fill', e.target.value)}><option value="design">حسب التصميم ({ctl.lastC ? ctl.lastC.nModules : '—'})</option><option value="max">أقصى عدد بيتسع</option></select></label></div>
         {Y && <div className={Y.n < (ctl.lastC ? ctl.lastC.nModules : 0) && L.fill === 'design' ? 'warn' : 'info'}>انحطّ <b>{Y.n}</b> لوح{Y.kWp ? ' = ' + fmt(Y.kWp, 2) + ' kWp' : ''} على {Y.rows} صف و{Y.tables.length} طاولة. Pitch {fmt(Y.pitch, 2)} m، GCR {fmt(Y.gcr * 100, 0)}٪{Y.lim ? '، زاوية الحد ' + fmt(Y.lim.el, 1) + '°' : ''}.
           {Y.n < (ctl.lastC ? ctl.lastC.nModules : 0) && L.fill === 'design' ? ' السطح ما بيتسع لكل ألواح التصميم: صغّر البُعد عن التصوينة أو الـ Pitch، أو قلل الميل.' : ''}</div>}
       </div>
