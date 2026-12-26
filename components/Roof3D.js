@@ -12,7 +12,7 @@ import * as RF from '@/lib/engine/roof';
 import * as FX from '@/lib/engine/fixing';
 import { diagBays } from '@/lib/engine/steel';
 import { glossFor } from '@/lib/engine/gloss';
-import { tabCard, cableCalc, pathOf } from '@/lib/engine/utility';
+import { tabCard, cableCalc, pathOf, pathTab } from '@/lib/engine/utility';
 import { presetOf, groupLabels } from '@/lib/engine/objects';
 import { obj3D } from './obj3d';
 import { tr } from '@/lib/i18n';
@@ -679,14 +679,14 @@ function showTab(S, t) { const N = S.net.N, g = hlStart(S), cd = tabCard(N, t); 
   S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.2, 0.35, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im);
   flyTo(S, t.rc ? t.rc : [t.p, t.p], 14);
   const hosts = {}; t.ss.forEach(z => { (hosts[z[1]] = hosts[z[1]] || []).push('S' + z[0]); }); const go = Object.keys(hosts).map(h => '🔗 ' + hosts[h].join('، ') + ' ← ' + pathOf(N, +hosts[h][0].slice(1)).slice(1).join(' ← '));
-  S.cb.onInfo && S.cb.onInfo({ col: '#1d4ed8', title: cd.title, lines: cd.lines.concat(['السترنغات على هالطاولة (كل واحد بلونه، اضغط عليه بالرسمة أو على اسمه):'], ln, ['وين رايحة خطوطها (' + (/^CB/.test(Object.keys(hosts)[0] || '') ? 'صندوق التجميع' : 'الانفيرتر') + ' ثم للمحطة والشبكة):'], go) }); }
+  S.cb.onInfo && S.cb.onInfo({ col: '#1d4ed8', title: cd.title, acts: [{ t: '🔎 تتبع الطاولة كاملة لآخر الخط', main: 1, fn: () => traceTab(S, t) }], lines: cd.lines.concat(['السترنغات على هالطاولة (كل واحد بلونه، اضغط عليه بالرسمة أو على اسمه):'], ln, ['وين رايحة خطوطها (' + (/^CB/.test(Object.keys(hosts)[0] || '') ? 'صندوق التجميع' : 'الانفيرتر') + ' ثم للمحطة والشبكة):'], go) }); }
 /* one string: its modules, its cable to the combiner / inverter input, and a button that walks its way to the grid step by step */
 function showStr(S, k) { const N = S.net.N, c = strCab(N, k); if (!c) return false; const g = hlStart(S), t = (N.tabs || []).find(x => x.lab === c.tl); S.selTab = t ? t.id : null;
   hlStrArea(g, c, '#facc15', 'S' + k, 0.7); hlTubes(g, c.pts, 0.1, 0.35, '#facc15'); S.hlFlow = makeFlow([flowPath(c.pts, 0.5)].filter(P => P.L > 0.2), 1, 0.4, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im);
   if (c.se) c.se.forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], (t ? t.h : 1.5) + 0.4, -p[1]); g.add(m); });
   const MI = N.modI || {}, II = N.invI || {}, host = c.to.split(' ')[0], ids = pathOf(N, k);
   flyTo(S, (c.rc || []).flat().map(p => [p[0], p[1]]).concat(c.pts), 12);
-  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'String S' + k + ' · الطاولة ' + c.tl, acts: [{ t: '🔎 تتبع السترنغ لآخر الخط', main: 1, fn: () => traceStr(S, k) }, { t: 'كل المسار مرة وحدة', fn: () => showPath(S, k) }],
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'String S' + k + ' · الطاولة ' + c.tl, acts: [...(t ? [{ t: '🔎 تتبع الطاولة كاملة لآخر الخط', main: 1, fn: () => traceTab(S, t) }] : []), { t: 'تتبع السترنغ لحاله', main: t ? 0 : 1, fn: () => traceStr(S, k) }, { t: 'كل المسار مرة وحدة', fn: () => showPath(S, k) }],
     lines: ['الألواح: ' + c.ns + ' لوح على التوالي (نفس Ns بالتصميم)، كلهم على الطاولة ' + c.tl + ' (الإطار الأصفر)', '🔴 البداية (+): اللوح 1 · ⚫ النهاية (−): اللوح ' + c.ns,
       ...(MI.Voc ? ['اللوح: ' + (MI.name || 'من التصميم') + ' · ' + MI.P + ' W · Voc ' + MI.Voc + ' V · Vmp ' + MI.Vmp + ' V · Isc ' + MI.Isc + ' A · ' + MI.L + ' × ' + MI.W + ' m',
         'قدرة السترنغ = ' + c.ns + ' × ' + MI.P + ' W = ' + f2(c.ns * MI.P / 1000) + ' kWp',
@@ -697,23 +697,30 @@ function showStr(S, k) { const N = S.net.N, c = strCab(N, k); if (!c) return fal
       'المسار لآخره: ' + ids.join(' ← ')] }); return true; }
 /* the part of a cable this string's energy runs on: an MV feeder only from its own station to the switchgear */
 function partPts(N, c, k) { if (c.k !== 'mv' || !c.bi || !c.bs) return c.pts; const s = strCab(N, k), i = s ? c.bs.indexOf(s.b) : -1; return i > 0 ? c.pts.slice(c.bi[i]) : c.pts; }
-/* the trace: one step at a time (string → combiner / inverter → DC main → inverter → AC → station → MV → switchgear), the camera goes to each, the card says what it is */
-function traceStr(S, k, i0) { const N = S.net && S.net.N; if (!N) return false; const ids = pathOf(N, k); if (!ids.length) return false; const i = Math.max(0, Math.min(ids.length - 1, i0 || 0)), keep = S.trace && S.trace.k === k ? S.trace : null;
-  const playing = keep ? keep.play : true; const g = hlStart(S); S.trace = { k, i, play: playing, tm: null };
-  const sc = strCab(N, k), FP = [], all = [], lines = [], R = 0.18; if (sc) hlStrArea(g, sc, '#facc15', 'S' + k, 0.7);
-  ids.forEach((id, j) => { const c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id), on = j <= i, cur = j === i;
-    if (c) { const P = partPts(N, c, k); lines.push((cur ? '▶ ' : on ? '✓ ' : '') + (j + 1) + '. ' + NETN[c.k] + ' ' + c.id + ': ' + c.A + ' mm²' + (c.np > 1 ? ' × ' + c.np : '') + ' · ' + f2(c.L) + ' m · ' + f2(c.Ib) + ' A');
-      if (on) { hlTubes(g, P, cur ? R * 1.8 : R, 0.4, cur ? '#facc15' : '#fde68a'); FP.push(flowPath(P, 0.7)); if (cur) P.forEach(p => all.push(p)); } }
-    else if (q) { lines.push((cur ? '▶ ' : on ? '✓ ' : '') + (j + 1) + '. ' + q.title);
-      if (on) { const big = q.k === 'st' || q.k === 'msw', m = new THREE.Mesh(new THREE.TorusGeometry(big ? 7 : 1.1, cur ? 0.25 : 0.12, 8, 32), new THREE.MeshBasicMaterial({ color: cur ? '#dc2626' : '#f59e0b' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.6, -q.p[1]); g.add(m); hlTag(g, (j + 1) + ' · ' + q.id, q.p, big ? 11 : 3.2, big ? 1.6 : 0.6); if (cur) { all.push(q.p); all.push([q.p[0] + (big ? 20 : 6), q.p[1] + (big ? 20 : 6)]); all.push([q.p[0] - (big ? 20 : 6), q.p[1] - (big ? 20 : 6)]); } } } });
-  if (i === 0 && sc) (sc.rc || []).flat().forEach(p => all.push([p[0], p[1]]));
-  S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.5, 0.5, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); dimNet(S, true); if (all.length) flyTo(S, all, 10);
-  const id = ids[i], c = N.cables.find(q => q.id === id), q = !c && N.eq.find(e => e.id === id), det = c ? cableItem(N, c).lines.slice(0, 7) : q ? q.lines.slice(0, 8) : [];
-  const stop = () => { if (S.trace) { clearTimeout(S.trace.tm); S.trace.play = false; } traceStr(S, k, i); };
-  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: '🔎 تتبع السترنغ S' + k + ' · خطوة ' + (i + 1) + ' من ' + ids.length, cur: i,
-    acts: [{ t: '⏮ السابق', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i - 1); } }, playing && i < ids.length - 1 ? { t: '⏸ وقّف', fn: stop } : { t: i < ids.length - 1 ? '▶ كمّل' : '↺ من الأول', main: 1, fn: () => { if (S.trace) S.trace.play = true; traceStr(S, k, i < ids.length - 1 ? i + 1 : 0); } }, { t: 'التالي ⏭', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i + 1); } }],
-    lines: lines.concat(['— ' + (c ? NETN[c.k] + ' ' + c.id : q ? q.title : id) + ' —'], det, i === ids.length - 1 ? [N.off ? '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV لأحمال المشروع (منفصل عن الشبكة)' : '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV للشبكة (NEPCO) عند نقطة الربط'] : []) });
-  if (playing && i < ids.length - 1) S.trace.tm = setTimeout(() => { if (S.trace && S.trace.k === k && S.trace.play) traceStr(S, k, i + 1); }, 2600);
+/* the trace: one step at a time (strings → combiner / inverter → DC main → inverter → AC → station → MV → switchgear), the camera goes to each, the card says what it is.
+   T = { key, ks (string numbers), name }: a whole table with all its strings together, or one string alone. A step can hold several cables / devices (the table's strings, two inverters) */
+const traceStr = (S, k, i0) => traceRun(S, { key: 'S' + k, ks: [k], name: 'السترنغ S' + k }, i0);
+const traceTab = (S, t, i0) => traceRun(S, { key: 'T' + t.id, ks: t.ss.map(z => z[0]), rc: t.rc, name: 'الطاولة ' + t.lab + ' كاملة (' + t.ss.length + ' string)' }, i0);
+function traceRun(S, T, i0) { const N = S.net && S.net.N; if (!N) return false; const steps = pathTab(N, T.ks); if (!steps.length) return false; const i = Math.max(0, Math.min(steps.length - 1, i0 || 0)), keep = S.trace && S.trace.key === T.key ? S.trace : null, one = T.ks.length === 1;
+  const playing = keep ? keep.play : true, last = i === steps.length - 1; const g = hlStart(S); S.trace = { key: T.key, i, play: playing, tm: null };
+  const SC = ['#f59e0b', '#0ea5e9', '#22c55e', '#e11d48', '#a855f7', '#14b8a6'], colS = k => one ? '#facc15' : SC[T.ks.indexOf(k) % SC.length], FP = [], all = [], lines = [], R = 0.18, cabOf = id => N.cables.find(q => q.id === id), eqOf = id => N.eq.find(e => e.id === id);
+  T.ks.forEach(k => { const c = strCab(N, k); if (!c) return; hlStrArea(g, c, colS(k), 'S' + k, one ? 0.7 : 0.5); if (i === 0) (c.rc || []).flat().forEach(p => all.push([p[0], p[1]])); });
+  if (T.rc) { const P = T.rc.concat([T.rc[0]]); for (let j = 1; j < P.length; j++) hlTubes(g, [P[j - 1], P[j]], 0.16, (P[j - 1][2] + P[j][2]) / 2 + 0.2, '#facc15'); } // the whole table framed, so it stands out from its neighbours
+  /* the longest stretch of a feeder any of these strings uses */
+  const part = c => T.ks.filter(k => pathOf(N, k).indexOf(c.id) >= 0).map(k => partPts(N, c, k)).sort((a, b) => b.length - a.length)[0] || c.pts;
+  steps.forEach((ids, j) => { const on = j <= i, cur = j === i, mark = (cur ? '▶ ' : on ? '✓ ' : '') + (j + 1) + '. ';
+    ids.forEach((id, n) => { const c = cabOf(id), q = !c && eqOf(id), pre = ids.length > 1 ? (n ? '   • ' : mark) : mark;
+      if (c) { const P = part(c), str = c.k === 'str'; lines.push(pre + NETN[c.k] + ' ' + c.id + ': ' + c.A + ' mm²' + (c.np > 1 ? ' × ' + c.np : '') + ' · ' + f2(c.L) + ' m · ' + f2(c.Ib) + ' A' + (str && !one ? ' ← ' + c.to : ''));
+        if (on) { const col = str && !one ? colS(+c.id.slice(1)) : cur ? '#facc15' : '#fde68a'; hlTubes(g, P, (cur ? R * 1.8 : R) * (str && !one ? 0.45 : 1), 0.4, col); FP.push(flowPath(P, 0.7)); if (cur) P.forEach(p => all.push(p)); } }
+      else if (q) { lines.push(pre + q.title);
+        if (on) { const big = q.k === 'st' || q.k === 'msw', m = new THREE.Mesh(new THREE.TorusGeometry(big ? 7 : 1.1, cur ? 0.25 : 0.12, 8, 32), new THREE.MeshBasicMaterial({ color: cur ? '#dc2626' : '#f59e0b' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.6, -q.p[1]); g.add(m); hlTag(g, (j + 1) + ' · ' + q.id, q.p, big ? 11 : 3.2, big ? 1.6 : 0.6); if (cur) { all.push(q.p); all.push([q.p[0] + (big ? 20 : 6), q.p[1] + (big ? 20 : 6)]); all.push([q.p[0] - (big ? 20 : 6), q.p[1] - (big ? 20 : 6)]); } } } }); });
+  S.hlFlow = makeFlow(FP.filter(P => P.L > 0.2), 1.5, 0.5, '#b91c1c'); if (S.hlFlow) g.add(S.hlFlow.im); dimNet(S, true); if (all.length) { const sp = a => Math.max(...all.map(p => p[a])) - Math.min(...all.map(p => p[a])); flyTo(S, all, one ? 10 : Math.max(10, 1.5 * Math.max(sp(0), sp(1)))); } // a table: further back, clear of the card
+  const det = steps[i].slice(0, 6).flatMap(id => { const c = cabOf(id), q = !c && eqOf(id), many = steps[i].length > 1; return ['— ' + (c ? NETN[c.k] + ' ' + c.id : q ? q.title : id) + ' —'].concat(c ? cableItem(N, c).lines.slice(0, many ? 6 : 7) : q ? q.lines.slice(0, many ? 4 : 8) : []); });
+  const go = (j, play) => { if (S.trace) { clearTimeout(S.trace.tm); S.trace.play = play; } traceRun(S, T, j); };
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: '🔎 تتبع ' + T.name + ' · خطوة ' + (i + 1) + ' من ' + steps.length, cur: lines.findIndex(t => t[0] === '▶'),
+    acts: [{ t: '⏮ السابق', fn: () => go(i - 1, false) }, playing && !last ? { t: '⏸ وقّف', fn: () => go(i, false) } : { t: last ? '↺ من الأول' : '▶ كمّل', main: 1, fn: () => go(last ? 0 : i + 1, true) }, { t: 'التالي ⏭', fn: () => go(i + 1, false) }],
+    lines: lines.concat(det, last ? [N.off ? '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV لأحمال المشروع (منفصل عن الشبكة)' : '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV للشبكة (NEPCO) عند نقطة الربط'] : []) });
+  if (playing && !last) S.trace.tm = setTimeout(() => { if (S.trace && S.trace.key === T.key && S.trace.play) traceRun(S, T, i + 1); }, one ? 2600 : 3600);
   return true; }
 /* one string, its whole way: string cable → combiner / inverter → DC main → inverter in the room → (LV) → station → MV feeder → main switchgear (NEPCO) */
 function showPath(S, k) { const N = S.net.N, ids = pathOf(N, k); if (!ids.length) return false; const g = hlStart(S), all = [], steps = [];

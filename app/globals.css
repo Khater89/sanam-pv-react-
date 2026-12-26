@@ -583,7 +583,6 @@ html[dir=ltr] select{background-position:right 10px top 50%;padding-inline:12px 
 @media (max-width:640px){.ai-pan{height:calc(100dvh - 90px);bottom:8px;z-index:70}.rf-bar:not(.rf-view),.rf-view{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rf-bar>*{flex:none}.card{padding:16px}.r3,.r4{grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media (min-width:641px){.rf-view .rf-loc input{width:140px;min-width:0}.rf-view button{padding-inline:9px}}
-@media screen and (min-width:900px){#p6 .kpi{padding:14px 12px}#p6 .kpi b{font-size:18px;white-space:nowrap}}
 /* equipment picker: one searchable list */
 .eqp{position:relative}
 .eqp-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 12px;border:1px solid var(--color-slate-300);border-radius:8px;background:#fff;color:var(--color-slate-900);font:500 14px var(--font-sans);text-align:start;cursor:pointer}
@@ -596,3 +595,4 @@ html[dir=ltr] select{background-position:right 10px top 50%;padding-inline:12px 
 .eqp-o span{min-width:0;overflow-wrap:anywhere}.eqp-o small{flex:none;color:var(--color-slate-500);font-size:12px}.eqp-o.at{background:var(--color-slate-100)}.eqp-o.on{background:var(--color-brand-50);font-weight:700}
 .eqp-m{padding:8px 12px;color:var(--color-slate-500);font-size:12.5px}
 .eqp-f{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;border-top:1px solid var(--line);color:var(--color-slate-500);font-size:12px}
+@media screen and (min-width:900px){#p6 .kpis{display:flex;flex-wrap:wrap}#p6 .kpi{flex:1 1 150px;padding:14px 12px}#p6 .kpi b{font-size:18px;white-space:nowrap}}
