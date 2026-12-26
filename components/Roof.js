@@ -166,7 +166,7 @@ export default function Roof({ ctl, part }) {
   const moveObj = (kind, i, dx, dy) => commit(n => { shift(n, kind, i, dx, dy); const b = kind === 'bld' ? n.bld[i] : null; // snap to the 25 cm roof grid
     if (b && b.rect) { const sx = Math.round(b.rect.cx * 4) / 4 - b.rect.cx, sy = Math.round(b.rect.cy * 4) / 4 - b.rect.cy; b.rect.cx += sx; b.rect.cy += sy; b.pts = rectPts(b.rect); snapEdge(b, n.pts); } });
   /* SketchUp-style: draw the footprint, push/pull heights, rotate the building to its true orientation */
-  const southEdge = P => { let bi = 0, ba = 1e9; P.forEach((_, i) => { const z = Math.abs(RF.edgeAz(P, i)); if (z < ba) { ba = z; bi = i; } }); return bi; };
+  const southEdge = RF.frontEdge;
   const onDraw = pts => { commit(n => { n.pts = pts.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]); if (!(+n.hb > 0)) n.hb = 3; n.lay.edge = southEdge(n.pts); n.lay.azMode = 'edge'; fixH(n); });
     setTool3('push'); setVmsg('✓ انرسمت حدود المبنى (' + fmt(Math.abs(RF.area(pts)), 1) + ' m²). هلق ⬆ اسحب سطح المبنى لفوق لترفع ارتفاعه، وبعدين ⟳ دوّره ليطابق اتجاهه الحقيقي.'); };
   const onPush = (k, i, h) => commit(n => { if (k === 'building') { n.hb = h; fixH(n); return; } const o = k === 'tree' ? n.trees[i] : n.bld[i]; if (!o) return;
@@ -263,7 +263,7 @@ export default function Roof({ ctl, part }) {
     else if (mode === 'move') insertAt(p);
     else if (mode === 'wand') wand(p);
     else if (mode === 'edge' && R.pts.length > 2) { let bi = 0, bd = 1e9; R.pts.forEach((a, i) => { const b = R.pts[(i + 1) % R.pts.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dd = Math.hypot(m[0] - p[0], m[1] - p[1]); if (dd < bd) { bd = dd; bi = i; } });
-      commit(n => { n.lay.edge = bi; n.lay.azMode = 'edge'; }); } };
+      commit(n => { n.lay.edge = bi; n.lay.azMode = 'edge'; n.lay.gEdge = 1; }); } };
   const finish = () => { if (draft.length < 3) return; if (mode === 'zone') { commit(n => { n.zone = draft; }); setVmsg('🟩 انرسمت المنطقة المسموحة (' + fmt(Math.abs(RF.area(draft)), 1) + ' m²): الألواح بتنحط جوّاها بس، والمبنى كله بيضل للظل والـ 3D.'); setDraft([]); setMode('pan'); return; } if (mode === 'roof') commit(n => { n.pts = draft; }); else if (mode === 'nbr') { commit(n => { n.bld.push(nbrOf(n, draft)); fixH(n); setSel(['bld', n.bld.length - 1]); }); setVmsg('🏙 انضاف مبنى مجاور بارتفاع طابقين (6.4 m من الأرض). عدّل طوابقه أو ارتفاعه من لوحة الجسم تحت.'); } else commit(n => { const c = cen(draft), inR = n.pts.length > 2 && RF.inside(n.pts, c[0], c[1]); n.bld.push({ ref: inR ? 'roof' : 'ground', hg: inR ? '' : (+n.hb || 0) + 3, pts: draft, h: 3, name: (inR ? 'جسم ' : 'مبنى مجاور ') + (n.bld.length + 1) }); fixH(n); }); if (mode === 'roof' && I) setVmsg('✓ انحدد السطح: الأداة بتستعمل اللي جوّا الخط بس، والباقي من الصورة بيتعتّم. هلق ارسم الأجسام والمباني المجاورة وحط ارتفاعاتها.'); if (mode === 'bld') setVmsg('📦 انضاف. اكتب ارتفاعه بجدول الأجسام والارتفاعات تحت.'); setDraft([]); setMode('pan'); };
   const wheel = e => { e.preventDefault(); const p = toW(e), k = e.deltaY < 0 ? 1.15 : 1 / 1.15; setV(o => ({ s: Math.max(1, Math.min(200, o.s * k)), cx: p[0] - (p[0] - o.cx) / k, cy: p[1] - (p[1] - o.cy) / k })); };
   useEffect(() => { const el = svg.current; if (!el) return; el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel); });
@@ -380,7 +380,7 @@ export default function Roof({ ctl, part }) {
   const addNbs = () => { const a = ana; if (!a) return; commit(n => { n.bld = (n.bld || []).filter(b => !(b.ai && b.kind === 'neighbour')).concat(a.nbs); fixH(n); }); setAna(null);
     setVmsg('✓ انضافت ' + a.nbs.length + ' عمارة مجاورة، والرسمة تبعتك ضلت زي ما هي. هلأ بحط الطاولة بأقل ظل…'); setTimeout(() => goBest(), 400); };
   const applyAna = (a0, auto) => { const a = a0 && a0.roof ? a0 : ana; if (!a) return; commit(n => { if (n.img) { n.img.mpp = a.mpp; if (!a.cal) n.img.calOK = 0; } n.pts = a.roof; n.bld = a.objs.concat(a.nbs).map(({ conf, typed, ...o }) => o); n.trees = n.trees || [];
-      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; if (a.floors > 0 && !(+n.floors > 0)) n.floors = a.floors; let bi = 0, ba = 1e9; a.roof.forEach((_, i) => { const z = Math.abs(RF.edgeAz(a.roof, i)); if (z < ba) { ba = z; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; delete n.cal; fixH(n); n.aiRef = SC.aiRef(n); /* what the AI drew: the user's corrections are logged against it */ }, { noObj: true });
+      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; if (a.floors > 0 && !(+n.floors > 0)) n.floors = a.floors; n.lay.edge = RF.frontEdge(a.roof); n.lay.azMode = 'edge'; delete n.cal; fixH(n); n.aiRef = SC.aiRef(n); /* what the AI drew: the user's corrections are logged against it */ }, { noObj: true });
     const b = a.roof.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
     setV({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(Wpx / (b[2] - b[0] + 8), Hpx / (b[3] - b[1] + 8)) }); setAna(null); setMode('pan'); if (ctl.lastC && !auto) setTimeout(() => goBest(), 600); /* the assistant lays the modules itself */
     setVmsg('✓ انرسم السطح من جديد مع ' + a.objs.length + ' جسم و' + a.nbs.length + ' عمارة مجاورة. راجع الأجسام بالـ 3D واسحب أي جسم لمكانه أو عدّل ارتفاعه.' + (a.cal ? '' : ' المقياس تقديري من الذكاء الاصطناعي: تأكد منه بـ "📏 مقياس الرسم" على ضلع معروف.')); };
@@ -405,13 +405,13 @@ export default function Roof({ ctl, part }) {
       if (!r.roof || r.roof.length < 3) throw new Error('الذكاء الاصطناعي ما لقى سطح واضح بالصورة.');
       const pts = r.roof.map(([x, y]) => toWorld(x, y));
       commit(n => { n.pts = pts; dropStd(n); n.bld = (n.bld || []).filter(b => !b.auto).concat((r.objects || []).filter(o => o.poly && o.poly.length >= 3).map((o, i) => ({ pts: o.poly.map(([x, y]) => toWorld(x, y)), h: +o.height_m || 1.5, name: (o.type || 'جسم') + ' ' + (i + 1), auto: 1 })));
-        if (r.parapet_m > 0) n.hp = +r.parapet_m; let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; }, { noObj: true });
+        if (r.parapet_m > 0) n.hp = +r.parapet_m; n.lay.edge = RF.frontEdge(pts); n.lay.azMode = 'edge'; }, { noObj: true });
       setVmsg('✓ الذكاء الاصطناعي لقى سطح ' + fmt(Math.abs(RF.area(pts)), 1) + ' m² و' + (r.objects || []).length + ' جسم' + (r.notes ? ' — ' + r.notes : '') + '. راجع الرسمة وعدّلها إذا لازم.');
     } catch (e) { setVmsg('🤖 ' + e.message); } setAiBusy(false); };
   /* auto detection: region growing from the click on the uploaded image (or the satellite view) */
   const applyDetect = (r, toWorld) => { if (r.err) { setVmsg(r.err); return; } const pts = r.outer.map(([x, y]) => toWorld(x, y).map(v => Math.round(v * 100) / 100));
     commit(n => { n.pts = pts; if (r.holes.length) dropStd(n); n.bld = (n.bld || []).filter(b => !b.auto).concat(r.holes.map((hh, i) => ({ pts: hh.rect.map(([x, y]) => toWorld(x, y).map(v => Math.round(v * 100) / 100)), h: 1.5, name: 'جسم ' + (i + 1), auto: 1 })));
-      let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; }, { noObj: r.holes.length > 0 });
+      n.lay.edge = RF.frontEdge(pts); n.lay.azMode = 'edge'; }, { noObj: r.holes.length > 0 });
     setVmsg('✓ لقيت سطح ' + fmt(Math.abs(RF.area(pts)), 1) + ' m² (' + pts.length + ' زوايا' + (r.ortho ? '، زوايا قائمة' : '') + ') و' + r.holes.length + ' جسم عليه (ارتفاعهم 1.5 m، عدّلها بتبويب الخسائر). الاتجاه من الحافة الأقرب للجنوب.'); setMode('pan'); };
   const wand = async p => { setVmsg('جاري الكشف…');
     try {
@@ -549,7 +549,7 @@ export default function Roof({ ctl, part }) {
   const rotTable = d => commit(n => { if (n.lay.azMode === 'edge' || n.lay.az0 == null) n.lay.az0 = tAz; n.lay.azMode = 'manual'; n.lay.az = Math.round((tAz + d) * 10) / 10; }); // the whole block turns, its shape stays
   const tableRot = <div className="rf-row rf-trot"><b>🧭 الشمال والجنوب:</b><span className="mute">المبنى (الضلع الأخضر): {dirTxt(fAz)}</span>
     <span className="rf-rot"><b>↻ تدوير طاولة الألواح</b>{[-5, -1, 1, 5].map(d => <button key={d} className="sm" onClick={() => rotTable(d)}>{d > 0 ? '+' : ''}{d}°</button>)}
-      <button className={'sm' + (L.azMode === 'edge' ? ' on' : '')} onClick={() => commit(n => { n.lay.azMode = 'edge'; delete n.lay.az0; })}>مع المبنى</button>
+      <button className={'sm' + (L.azMode === 'edge' ? ' on' : '')} onClick={() => commit(n => { n.lay.azMode = 'edge'; n.lay.gEdge = 1; delete n.lay.az0; })}>مع المبنى</button>
       <button className={'sm' + (L.azMode === 'south' ? ' on' : '')} onClick={() => commit(n => { if (n.lay.azMode === 'edge' || n.lay.az0 == null) n.lay.az0 = tAz; n.lay.azMode = 'south'; })}>جنوب تماماً</button></span>
     <span className="rf-big2">الألواح: Az {fmt(tAz, 1)}° ({dirTxt(tAz)})</span></div>;
   const H3 = { load: 'اضغط مكان الأحمال (اللوحة الرئيسية) على السطح فوقها أو على الأرض، واختار طابقها تحت. غرفة الكهرباء بتنرسم لحالها أقرب ما يكون إلها، ومعها خطوط الـ DC والـ AC وأطوالها. اللوحة البرتقالية بتنسحب بالماوس.', eroom: 'امسك غرفة الكهرباء واسحبها لوين ما بدك على طابقها، أو اضغط بمكان جديد. اختار طابقها تحت. «غرفة الكهرباء تلقائي» من قائمة الكليك اليمين بترجّعها.', sys: 'امسك أي لوح واسحبه: كل الألواح والهيكل بيتحركوا مع بعض كبلوك واحد. اللوح اللي بيطلع برّا السطح أو فوق جسم بيختفي لحد ما ترجّعها. لف الكاميرا بالسحب على أي مكان فاضي.', nrect: 'اضغط واسحب على الأرض جنب مبناك لترسم مبنى مجاور كمستطيل (للظل). بينحط بارتفاع طابقين، وبتعدّله من لوحة الجسم.', select: 'اضغط على جسم لتختاره واسحبه لمكانه (بيلتصق على شبكة 25 cm). لف بالماوس وكبّر بالعجلة.', rect: 'اضغط واسحب على الأرض لترسم حدود المبنى كمستطيل (بيلتصق كل 25 cm).', poly: 'اضغط زوايا المبنى وحدة وحدة، وارجع اضغط على أول نقطة (أو دبل كليك) لتسكّره.',
@@ -901,7 +901,7 @@ export default function Roof({ ctl, part }) {
     </div>}
     {sec === 'mods' && <div className="rf-secb">{!view3 && R.pts.length > 2 && tableRot}{spotPanel}{stPanel}{altPanel}<div className="rf-grid">
       <div className="rf-box"><h4>الاتجاه (Azimuth)</h4>
-        <select value={L.azMode} onChange={e => set('azMode', e.target.value)}><option value="edge">موازي لحافة السطح المختارة (الخضرا)</option><option value="south">جنوب تماماً (0°)</option><option value="manual">يدوي</option></select>
+        <select value={L.azMode} onChange={e => { const v = e.target.value; commit(n => { n.lay.azMode = v; if (v === 'edge') n.lay.gEdge = 1; }); }}><option value="edge">موازي لحافة السطح المختارة (الخضرا)</option><option value="south">جنوب تماماً (0°)</option><option value="manual">يدوي</option></select>
         {L.azMode === 'manual' && num('Azimuth °', L.az, x => set('az', x), 0.5)}
         <div className="rf-big">Az = {fmt(RF.layAz(R), 1)}°</div>
         <div className="mute">نفس تعريف PVsyst: جنوب 0، غرب +، شرق −. بيتحدّث بحقل الاتجاه فوق لحاله. الميل (Tilt) من حقل الميل: {tilt == null ? <b className="bad">ما في ميل، حطه فوق</b> : tilt + '°'}.</div>
