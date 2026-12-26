@@ -69,15 +69,6 @@ function countUp(b) {
   requestAnimationFrame(step);
 }
 
-/* Ripple on every button press */
-export function useRipple() {
-  useEffect(() => {
-    const on = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height), sp = document.createElement('span');
-      sp.className = 'rip'; sp.style.width = sp.style.height = s + 'px'; sp.style.left = (e.clientX - r.left - s / 2) + 'px'; sp.style.top = (e.clientY - r.top - s / 2) + 'px'; b.appendChild(sp); setTimeout(() => sp.remove(), 600); };
-    document.addEventListener('click', on, true); return () => document.removeEventListener('click', on, true);
-  }, []);
-}
-
 export function readFile(file, as = 'text') {
   return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; if (as === 'buffer') r.readAsArrayBuffer(file); else r.readAsText(file); });
 }

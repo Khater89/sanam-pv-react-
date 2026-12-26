@@ -96,7 +96,7 @@ function Opt({ ctl, R, x, i }) { const base = R.base, est = !x.mod.priced || !x.
 
 export default function ORCard({ ctl }) { const R = ctl.orRes;
   const best = R && R.top && R.top[0], base = R && R.base, D = R && R.diff;
-  return <div className="card" id="or-card" style={{ scrollMarginTop: 80 }}><h2>⚙ مُحسِّن التصميم <small>Operations Research — أقل كلفة للكيلوواط ساعة (LCOE)</small></h2>
+  return <div className="card" id="or-card" style={{ scrollMarginTop: 80 }}><h2>مُحسِّن التصميم <small>Operations Research — أقل كلفة للكيلوواط ساعة (LCOE)</small></h2>
     <div className="info"><b>كيف تستعمله؟</b> 1) صمّم النظام عادي (لوح، انفيرتر، strings) عشان يكون في نقطة مقارنة. 2) اضغط «⚙ احسب أفضل 3 تصاميم» (أو زر «⚙ أفضل تصميم» فوق جنب حفظ). 3) بيطلعلك جدول: سطر «الحالي» = تصميمك، و ⭐ 1 = الأرخص للكيلوواط ساعة. 4) افتح أي خيار تشوف ليش (كل قيد برقمه)، واضغط «طبّق هالخيار على التصميم»: الأداة بتغيّر اللوح والانفيرتر والعدد والـ strings والميل والمسافة بين الصفوف، وبتعيد الرسم والمحاكاة لحالها. 5) ما عجبك؟ زر «تراجع» فوق.</div>
     {best && <div className="info" style={{ background: '#ecfdf5' }}><b>شو عمل؟</b> جرّب {fmt(R.tried, 0)} تركيبة ({R.nMods} لوح × {R.nInvs} انفيرتر × أطوال سلاسل × أعداد × {R.nCells} ميل/مسافة صفوف)، منها {fmt(R.feas, 0)} بتحقق كل القيود.
       {base ? <> تصميمك الحالي بيكلّف <b>{fmt(base.lcoe, 2)} فلس/kWh</b>؛ الأفضل <b>{fmt(best.lcoe, 2)} فلس/kWh</b> ({best.lcoe < base.lcoe ? 'أوفر ' + fmt((1 - best.lcoe / base.lcoe) * 100, 1) + '٪' : 'تصميمك هو الأوفر'}) بـ {best.n} × {best.inv.name}، {best.ns} لوح بالسلسلة، ميل {best.tilt}°{best.gcr ? '، GCR ' + best.gcr : ''}.</> : <> الأفضل {fmt(best.lcoe, 2)} فلس/kWh.</>}

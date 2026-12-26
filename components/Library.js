@@ -61,6 +61,6 @@ const T = { modP: 'modules', invP: 'inverters', batP: 'batteries' };
 /* button under the module / inverter / battery picker of the design page */
 export function LibraryPick({ ctl, id }) {
   const [open, setOpen] = useState(false); if (!T[id] || ctl.viewOnly || ctl.frozen) return null;
-  return <><button type="button" className="b" style={{ margin: '6px 0' }} onClick={() => setOpen(true)}>📚 اختار من المكتبة</button>
+  return <><button type="button" className="b" style={{ margin: '6px 0' }} onClick={() => setOpen(true)}>اختار من المكتبة</button>
     {open && <Library ctl={ctl} t={T[id]} onPick={row => ctl.input(id, 'd:' + row.id)} onClose={() => setOpen(false)} />}</>;
 }

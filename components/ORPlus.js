@@ -166,7 +166,7 @@ function Zc({ R }) { const rows = R.rows, W = 480, H = 140, mx = Math.max(1, ...
 
 export default function ORPlus({ ctl }) {
   const R = ctl.or2 || {}, st = ctl.stype(), off = ctl.isOff();
-  return <div className="card" id="or2-card"><h2>⚙ تحسينات إضافية <small>Operations Research — الكوابل، البطارية، التنفيذ، الحجم حسب آلية الربط</small></h2>
+  return <div className="card" id="or2-card"><h2>تحسينات إضافية <small>Operations Research — الكوابل، البطارية، التنفيذ، الحجم حسب آلية الربط</small></h2>
     <div className="warn" style={{ background: '#fffbeb' }}>الأسعار المعلّمة بـ * تقديرية (كوابل، بطاريات بدون سعر بالقاعدة، كلفة المنظومة، مدد التوريد). أول ما توصل قائمة الأسعار بتنحط بالقاعدة وبتتحدث النتائج لحالها.</div>
     <Cab ctl={ctl} R={R.cab} />
     {ctl.hasBat() ? <Bat ctl={ctl} R={R.bat} /> : <div className="mute" style={{ margin: '6px 0' }}>2) البطارية: {st === 'offgrid_nb' ? 'النظام بدون بطاريات، فما في حجم بطارية نحسّنه (غيّر النوع لـ "منفصل + بطاريات" إذا بدك تجرّب).' : 'للنظام الهجين أو المنفصل مع بطاريات (غيّر نوع النظام بتبويب 1 إذا بدك تجرّبها).'}</div>}
