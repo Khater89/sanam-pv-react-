@@ -102,7 +102,7 @@ export function PSite({ ctl }) {
 }
 
 /* the tilt after a simulation or a weather calculation: said when it costs sun, with one click to the better one (never changed by itself once typed) */
-function TiltNote({ ctl }) { const [A, setA] = useState(null), k = [ctl.f.tilt, ctl.f.az, ctl.f.lat, ctl.f.lon, ctl.f.stype].join('|');
+function TiltNote({ ctl }) { const [A, setA] = useState(null), k = [ctl.f.tilt, ctl.f.az, ctl.f.stype, JSON.stringify(ctl.site())].join('|');
   useEffect(() => { let on = true; setA(null); if (ctl.num('tilt') == null || ctl.num('lat') == null) return; const h = setTimeout(() => { ctl.tiltNow().then(x => on && setA(x)).catch(() => {}); }, 600); return () => { on = false; clearTimeout(h); }; }, [k]); // eslint-disable-line
   if (!A || !A.warn) return null;
   return <><Html html={tiltHTML(A)} />{!ctl.viewOnly && <button className="b pri" style={{ marginTop: 8 }} onClick={() => ctl.input('tilt', String(A.rec.t))}>حط الميل {A.rec.t}°</button>}</>; }
