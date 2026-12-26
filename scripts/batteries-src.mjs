@@ -59,4 +59,6 @@ export const BATTERIES = [
   { brand: 'Ritar', url: 'https://skanbatt.no/files/public/9945fd34-f66c-42c6-abe4-88fac901ddf4/372435a48e8997e8bb4c49a412a1500d1608cf74/OPzV2-1500.pdf', chem: 'OPzV', d: {}, rows: [lead('OPzV2-1500', 24, 2, 1500, 300, null, 'C10')] },
   { brand: 'Ritar', url: 'https://cdn.jmt.bg/productfiles/DG12-200.pdf', chem: 'GEL', d: {}, rows: [lead('DG12-200', 4, 12, 176, 40, null, 'C10')] },
   { brand: 'Ritar', url: 'https://akumulator.si/img/upload/attachments/12082024083342_E-DC-DC12-200C-V22A-1-C.pdf', chem: 'AGM', d: {}, rows: [lead('DC12-200C', 4, 12, 200, 60, null, 'C20')] },
+  /* plant containers (AC-coupled through their own grid-forming PCS, lib/suit.js PCS): energy and power from the datasheet, current = power / rated voltage. The 5015-2S and 2236-1S are left out: the datasheet names no PCS for them */
+  { brand: 'Huawei', url: 'https://solarmagazine.nl/u/webshop/datasheethuaweiluna2000-5mwh.pdf', chem: 'LFP', d: { note: 'حاوية محطات: بتنربط على لوحة AC (800 V) عن طريق PCS خاص فيها، مش على الانفيرتر' }, rows: [r('LUNA2000-1.0MWH-1H1', 1250, 1016, { a: 812 }), r('LUNA2000-2.0MWH-4H1', 1250, 2032, { a: 406 }), r('LUNA2000-2.0MWH-2H1', 1250, 2032, { a: 812 }), r('LUNA2000-2.0MWH-1H1', 1250, 2032, { a: 1625 }), r('LUNA2000-4472-2S', 1331.2, 4472, { a: 1679 })] },
 ];

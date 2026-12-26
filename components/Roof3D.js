@@ -520,7 +520,7 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
  if (T.cbs.length <= 80) T.cbs.forEach(c => tag('📦 CB' + c.id + ' · ' + c.n + ' str' + busA, c.p, 2.2, 0.7)); else if (T.cbs[0]) tag('صندوق تجميع (Combiner) · ' + T.cbs[0].n + ' string' + busA, T.cbs[0].p, 2.2, 0.5);
   if (T.U.topo !== 'central') { const iP = T.invs.map(x => x.p); many(iP, 0, 0, 0.92, 0.7, 0.62, 0.35, '#f8fafc'); /* the inverter; under it its DC input box with the + and − bars (one pair per MPPT) */
     many(iP, 0, 0.15, 0.5, 0.7, 0.42, 0.03, '#9ca3af'); many(iP, 0, 0, 0.77, 0.58, 0.035, 0.05, BAR['+']); many(iP, 0, 0, 0.62, 0.58, 0.035, 0.05, BAR['-']); many(iP, 0, 0, 0.5, 0.7, 0.42, 0.35, glass('#fdba74')); if (iP[0]) tag('📦 صندوق DC تحت كل انفيرتر' + busA, iP[0], 2.4, 0.5);
-    if (T.bat) { many(iP, 1.75, 0, 0.1, 1.8, 1.6, 0.85, '#334155'); many(iP, 0.62, 0.1, 0.5, 0.36, 0.6, 0.03, '#9ca3af'); many(iP, 0.62, 0, 0.9, 0.28, 0.035, 0.05, BAR['+']); many(iP, 0.62, 0, 0.7, 0.28, 0.035, 0.05, BAR['-']); many(iP, 0.62, 0, 0.5, 0.36, 0.6, 0.28, glass('#c4b5fd'));
+    if (T.bat && !T.bat.pcs) { many(iP, 1.75, 0, 0.1, 1.8, 1.6, 0.85, '#334155'); many(iP, 0.62, 0.1, 0.5, 0.36, 0.6, 0.03, '#9ca3af'); many(iP, 0.62, 0, 0.9, 0.28, 0.035, 0.05, BAR['+']); many(iP, 0.62, 0, 0.7, 0.28, 0.035, 0.05, BAR['-']); many(iP, 0.62, 0, 0.5, 0.36, 0.6, 0.28, glass('#c4b5fd'));
       if (iP[0]) tag('🔋 بطاريات ≈ ' + Math.round(T.bat.perInv * 10) / 10 + ' لكل انفيرتر · صندوق تجميع ' + T.bat.bus + ' A', [iP[0][0] + F.u[0] * 1.7, iP[0][1] + F.u[1] * 1.7], 3.3, 0.5); } }
   // inverter / MV stations on a concrete pad, fenced: central → inverter container + transformer + RMU; string inverters → LV AC panel + transformer + RMU
   const SP = T.spec || {}, at = (p, du, dv) => [p[0] + F.u[0] * du + F.f[0] * dv, p[1] + F.u[1] * du + F.f[1] * dv], fenceM = M('#9ca3af'), oilM = M('#64748b'), finM = M('#94a3b8');
@@ -541,10 +541,16 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
       const fg = rm.conts.map(c => box(at2(c.s, 0), 0.55, c.len, 2.9, rm.dep, '#d6c7a1', AR));
       LOD.push({ p: v3(at2(rm.conts[0].s, 0), 1.5), r: rm.conts[0].len * 2.2 + 25, rl: 24, rin: rm.conts[0].len / 2 + 1, id: 'ST' + (b.b + 1), hide: () => fg.forEach(m => { m.visible = false; }), build: (K, tag) => stationRoom(K, T, rm, A, { y: 0.55, tag }) });
       trafo(at2(1.7, 0), T.trKVA, AR); box(at2(5.2, 0), 0.2, 1.5, 1.9, 0.9, '#cbd5e1', AR);
-      if (T.bat) { const q = at2(s0 - 5, 0); box(q, 0.1, 2.4, 2.6, 6, '#334155', rot ? A : A + Math.PI / 2); tag('🔋 حاوية بطاريات · صندوق تجميع DC ' + T.bat.bus + ' A', q, 3.6, 0.6); }
+      if (T.bat && T.bat.pcs) { /* off-grid plant: battery containers and their converters (PCS) in line behind the electrical room, on its AC board */ const nC = T.bat.n / Math.max(1, T.nB), k = Math.floor((b.b + 1) * nC + 1e-9) - Math.floor(b.b * nC + 1e-9), nP = Math.round((b.b + 1) * T.bat.pcs.n / T.nB) - Math.round(b.b * T.bat.pcs.n / T.nB), sP = s0 - 2, sB = sP - Math.ceil(nP / 4) * 1.4 - 1.6;
+        for (let i = 0; i < nP; i++) box(at2(sP - Math.floor(i / 4) * 1.4, (i % 4 - 1.5) * 1.2), 0.3, 0.9, 1.1, 0.5, '#0f766e', AR); for (let i = 0; i < k; i++) box(at2(sB - i * 3.2, 0), 0.2, 2.44, 2.9, 6.06, '#e2e8f0', AR);
+        if (k || nP) tag('🔋 ' + (k ? k + ' حاوية بطاريات · ' : '') + nP + ' محوّل PCS × ' + T.bat.pcs.kW + ' kW', at2(sB, 0), 4.2, 0.6); }
+      else if (T.bat) { const q = at2(s0 - 5, 0); box(q, 0.1, 2.4, 2.6, 6, '#334155', rot ? A : A + Math.PI / 2); tag('🔋 حاوية بطاريات · صندوق تجميع DC ' + T.bat.bus + ' A', q, 3.6, 0.6); }
       tag('🏠 غرفة الكهرباء ' + (b.b + 1) + ' · ' + rm.inv.length + ' انفيرتر · ' + (rm.txt || ''), at2(rm.conts[0].s, 0), 4.6, 0.8); }
     else { box(p, 0, 15, 0.2, 7, M('#d6d3d1'), A); fence(p, 7.6, 3.6); acBoard(at(p, -4.2, 0), 0.2, 2.4, 2.2, 0.8, true); tag(lvTxt, at(p, -4.2, 0), 3.2, 0.5); }
     if (!rm) { trafo(at(p, 1.2, 0), T.trKVA); box(at(p, 5.2, 0), 0.2, 1.5, 1.9, 0.9, '#cbd5e1', A); } // RMU
+    if (!rm && T.bat && T.bat.pcs) { /* off-grid plant: containers and their converters beside the station, on its AC board */ const nC = T.bat.n / Math.max(1, T.nB), k = Math.floor((b.b + 1) * nC + 1e-9) - Math.floor(b.b * nC + 1e-9), nP = Math.round((b.b + 1) * T.bat.pcs.n / T.nB) - Math.round(b.b * T.bat.pcs.n / T.nB);
+      for (let i = 0; i < k; i++) box(at(p, i * 3.4 - (k - 1) * 1.7, 10), 0.2, 2.44, 2.9, 6.06, '#e2e8f0', A); for (let i = 0; i < nP; i++) box(at(p, i * 1.2 - (nP - 1) * 0.6, 5.4), 0.4, 0.9, 1.1, 0.5, '#0f766e', A);
+      if (k || nP) tag('🔋 ' + (k ? k + ' حاوية بطاريات · ' : '') + nP + ' محوّل PCS × ' + T.bat.pcs.kW + ' kW', at(p, 0, 9), 4.2, 0.6); }
     tag('⚡ محطة ' + (b.b + 1) + ' · ' + b.nInv + ' انفيرتر · ' + T.trKVA + ' kVA', p, 6.2, 1.3); });
   if (T.blocks[0] && SP.tr) { const c = card('محطة المحول (كل محطة من ' + T.blocks.length + ')', [
       (central ? T.perB + ' انفيرتر بغرفة الكهرباء (Combiner ← كابل DC ← مدخل DC بالانفيرتر)' : b0inv(T)) + ' · خرج ' + SP.inv.V + ' V AC · ' + Math.round(SP.inv.Iac) + ' A لكل انفيرتر',

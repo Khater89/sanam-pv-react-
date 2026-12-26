@@ -21,7 +21,7 @@ test('adding: once only, not verified, and the design engine reads it', async ()
   assert.equal(a.row.verified, false); const s = c.getInvSpec('d:9001'); assert.equal(s.Pac, 125); assert.equal(s.nMPPT, 12); assert.equal(s.IscMPPT, 40); assert.equal(s.euroEff, 0.983);
   assert.equal(toBody('modules', M[0]).verified, false); });
 test('batteries: complete, unique, energy = V × Ah, usable within the DoD', () => { const seen = new Set(); assert.ok(B.length > 200);
-  for (const r of B) { const s = r.brand + ' ' + r.model; assert.ok(!seen.has(s), 'twice: ' + s); seen.add(s); assert.match(r.datasheet_url, /^https:\/\//, s); assert.ok(r.voltage_nom >= 24 && r.voltage_nom <= 900 && r.capacity_kwh > 2, s);
+  for (const r of B) { const s = r.brand + ' ' + r.model; assert.ok(!seen.has(s), 'twice: ' + s); seen.add(s); assert.match(r.datasheet_url, /^https:\/\//, s); assert.ok(r.voltage_nom >= 24 && r.voltage_nom <= (/MWH|-2S$/.test(r.model) ? 1500 : 900) && r.capacity_kwh > 2, s);
     assert.ok(r.max_charge_a == null || (r.max_charge_a > 0 && r.max_charge_a * r.voltage_nom / 1000 <= r.capacity_kwh * 1.3), 'charge rate: ' + s); if (r.usable_kwh) assert.ok(Math.abs(r.usable_kwh / (r.capacity_kwh * r.dod_pct / 100) - 1) < 0.03, 'usable: ' + s);
     if (r.chemistry !== 'LFP') assert.ok(r.voltage_nom === 48 && r.dod_pct === 50 && r.rte_pct === 80 && r.max_charge_a <= r.capacity_ah * 0.31, s); } });
 test('batteries: filter by type, add once, and the design engine reads them', async () => { assert.ok(searchLibrary('batteries', B, { bat: 'lead' }).every(r => r.chemistry !== 'LFP')); assert.ok(searchLibrary('batteries', B, { bat: 'lv', q: 'deye', lo: '10' }).every(r => r.brand === 'Deye' && !r.hv && r.capacity_kwh >= 10));

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Search, X, Plus, Check, ExternalLink, Library as LibIcon } from 'lucide-react';
 import { Button, Input, NativeSelect } from './ui-kit';
 import { fmt } from '@/lib/controller';
-import { loadLibrary, searchLibrary, inDB, addFromLibrary, LIB_TITLE } from '@/lib/library';
+import { loadLibrary, searchLibrary, inDB, addFromLibrary, libVal, LIB_TITLE } from '@/lib/library';
 
 const MAX = 150, KIND = { grid: 'مربوط', hybrid: 'هجين' };
 const HEAD = { modules: ['الماركة', 'الموديل', 'Pmax W', 'Vmp V', 'Imp A', 'Voc V', 'Isc A', 'γPmax', 'المقاس m', 'وجهين'], inverters: ['الماركة', 'الموديل', 'النوع', 'الطور', 'AC kW', 'Vmax DC', 'مدى MPPT V', 'MPPT', 'Imax/MPPT', 'Isc/MPPT', 'داتا شيت'],
@@ -17,7 +17,7 @@ const cells = (t, r) => t === 'batteries' ? [r.brand, <b key="m">{L(r.model)}</b
   : [r.brand, <b key="m">{L(r.model)}</b>, KIND[r.kind] || r.kind, r.phase === '1ph' ? '1 فاز' : '3 فاز', fmt(r.pac_kw, 2), fmt(r.vmax_dc, 0), L(r.vmpp_min + '–' + r.vmpp_max), r.n_mppt, fmt(r.imax_mppt, 1), fmt(r.isc_mppt, 1),
     DS(r)];
 
-/* onPick(row): called with the database row after adding (or the one already there); without it the item is only added */
+/* onPick(value): the item's value for the selection list (the database row when the user already has it, else the library's); without it the item is added to the database */
 export default function Library({ ctl, t, onPick, onClose }) {
   const [rows, setRows] = useState(null), [err, setErr] = useState(''), [f, setF] = useState({}), [busy, setBusy] = useState(null);
   const set = (k, v) => setF(o => ({ ...o, [k]: v }));
@@ -25,8 +25,8 @@ export default function Library({ ctl, t, onPick, onClose }) {
   useEffect(() => { const k = e => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const brands = useMemo(() => [...new Set((rows || []).map(r => r.brand))].sort((a, b) => a.localeCompare(b)), [rows]);
   const list = useMemo(() => rows ? searchLibrary(t, rows, f) : [], [rows, f, t]);
-  const act = async r => { if (busy) return; setBusy(r); setErr('');
-    try { const x = await addFromLibrary(ctl, t, r); if (onPick) { onPick(x.row); onClose(); } } catch (e) { setErr('خطأ: ' + e.message); } finally { setBusy(null); } };
+  const act = async r => { if (busy) return; if (onPick) { const have = inDB(ctl.DB[t], r), v = have ? 'd:' + have.id : libVal(r); if (!have) ctl.eq[v] = r; onPick(v); onClose(); return; } setBusy(r); setErr('');
+    try { await addFromLibrary(ctl, t, r); } catch (e) { setErr('خطأ: ' + e.message); } finally { setBusy(null); } };
   const unit = t === 'modules' ? 'W' : t === 'batteries' ? 'kWh' : 'kW';
   return createPortal(<div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 sm:p-6" onClick={onClose}>
     <div role="dialog" aria-modal="true" aria-label={LIB_TITLE[t]} className="flex h-full max-h-[860px] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
@@ -47,12 +47,12 @@ export default function Library({ ctl, t, onPick, onClose }) {
         {rows && <table className="fn-table w-full text-[13px]"><thead className="sticky top-0 z-10"><tr><th />{HEAD[t].map((h, i) => <th key={h} className={i ? '' : 'max-sm:hidden'}>{h}</th>)}</tr></thead>
           <tbody>{list.slice(0, MAX).map(r => { const have = inDB(ctl.DB[t], r); return <tr key={r.brand + r.model}>
             <td className="whitespace-nowrap">{have && !onPick ? <span className="inline-flex items-center gap-1 text-xs text-emerald-600"><Check className="size-4" />عندك</span>
-              : <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(r)}>{have ? <Check /> : <Plus />}{busy === r ? '…' : onPick ? 'اختار' : 'أضف'}</Button>}</td>
+              : <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(r)}>{onPick ? <Check /> : <Plus />}{busy === r ? '…' : onPick ? 'اختار' : 'أضف'}</Button>}</td>
             {cells(t, r).map((c, i) => <td key={i} className={'whitespace-nowrap' + (i ? '' : ' max-sm:hidden')}>{c}{i === 1 && <div className="text-xs text-slate-500 sm:hidden">{r.brand}</div>}</td>)}</tr>; })}</tbody></table>}
         {rows && !list.length && <div className="py-12 text-center text-sm text-slate-500">ما في نتائج.</div>}
         {list.length > MAX && <div className="py-3 text-center text-xs text-slate-500">ظاهر أول {MAX} نتيجة. ضيّق البحث عشان تشوف الباقي.</div>}
       </div>
-      <div className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">{t === 'modules' ? 'المصدر: قائمة CEC (كاليفورنيا) من برنامج SAM. المقاس محسوب من المساحة.' : 'المصدر: الداتا شيت، والرابط جنب كل موديل.'} اللي بتضيفه بينحط «بحاجة تحقق ⚠» وبدون سعر، وبيصير التصميم التلقائي يقدر يختاره.</div>
+      <div className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">{t === 'modules' ? 'المصدر: قائمة CEC (كاليفورنيا) من برنامج SAM. المقاس محسوب من المساحة.' : 'المصدر: الداتا شيت، والرابط جنب كل موديل.'} {onPick ? 'كل اللي هون داخل بلائحة الاختيار وبالتصميم التلقائي، بدون ما تضيفه.' : 'التصميم التلقائي بيختار من كل المكتبة. أضف الموديل لقاعدتك إذا بدك تحطله سعر أو تعدّل أرقامه.'}</div>
     </div>
   </div>, document.body);
 }
@@ -61,6 +61,6 @@ const T = { modP: 'modules', invP: 'inverters', batP: 'batteries' };
 /* button under the module / inverter / battery picker of the design page */
 export function LibraryPick({ ctl, id }) {
   const [open, setOpen] = useState(false); if (!T[id] || ctl.viewOnly || ctl.frozen) return null;
-  return <><button type="button" className="b" style={{ margin: '6px 0' }} onClick={() => setOpen(true)}>اختار من المكتبة</button>
-    {open && <Library ctl={ctl} t={T[id]} onPick={row => ctl.input(id, 'd:' + row.id)} onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" className="b" style={{ margin: '6px 0' }} onClick={() => setOpen(true)}>بحث متقدم بالمواصفات</button>
+    {open && <Library ctl={ctl} t={T[id]} onPick={v => ctl.input(id, v)} onClose={() => setOpen(false)} />}</>;
 }

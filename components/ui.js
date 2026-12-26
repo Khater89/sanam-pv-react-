@@ -30,18 +30,6 @@ export function Sel({ ctl, id, label, options, children, bare }) {
   return <div><label>{label}<Help text={HELP[id]} /></label>{s}</div>;
 }
 
-/* Equipment picker: database group + offline presets */
-export function Picker({ ctl, id }) {
-  const o = ctl.pickerOptions(id);
-  return (
-    <select id={id} value={ctl.f[id] ?? ''} onChange={e => ctl.input(id, e.target.value)}>
-      <option value="">— اختار من القائمة —</option>
-      {o.db.length > 0 && <optgroup label="قاعدة البيانات">{o.db.map(x => <option key={x.v} value={x.v}>{x.t}</option>)}</optgroup>}
-      <optgroup label="قوالب عامة (بدون إنترنت)">{o.presets.map(x => <option key={x.v} value={x.v}>{x.t}</option>)}</optgroup>
-    </select>
-  );
-}
-
 /* HTML produced by the controller (tables, reports). After each render: add ؟ explanations next to
    known outputs and count KPI numbers up from zero. */
 export function Html({ html, className, id, onRendered }) {
