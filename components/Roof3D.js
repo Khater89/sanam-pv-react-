@@ -2,6 +2,7 @@
 /* 3D view of the roof: the roof cut out of the site image (texture only inside the roof outline), building, parapet,
    objects (extruded with their heights), neighbouring buildings, trees and the module tables, with real sun shadows.
    Click an object to select it, drag it to move it on the roof; orbit with the mouse, wheel to zoom. */
+import { POS as BPOS } from '@/lib/engine/pcs';
 import { BAR } from '@/lib/engine/busbar';
 import { useEffect, useRef, useState } from 'react';
 import { makeRenderer, freeRenderer, savedTier, saveTier, TIERS } from '@/lib/gl3d';
@@ -530,9 +531,10 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
       acBoard(at(p, rm.cu + rm.len / 2 - 0.6, 0), 0.25, Math.min(2.4, rm.dep * 0.6), 2.1, 0.8, false); tag(lvTxt, at(p, rm.cu + rm.len / 2 - 0.6, 0), 2.8, 0.35);
       tag('🏠 غرفة الكهرباء ' + (b.b + 1) + ' · ' + rm.inv.length + ' انفيرتر', rc, H + 1.2, 0.8); }
     else { box(p, 0, 15, 0.2, 7, M('#d6d3d1'), A); fence(p, 7.6, 3.6); acBoard(at(p, -4.2, 0), 0.2, 2.4, 2.2, 0.8, true); tag(lvTxt, at(p, -4.2, 0), 3.2, 0.5); }
-    if (T.bat && T.bat.pcs) { /* off-grid plant: containers and their converters beside the station, on its AC board */ const nC = T.bat.n / Math.max(1, T.nB), k = Math.floor((b.b + 1) * nC + 1e-9) - Math.floor(b.b * nC + 1e-9), nP = Math.round((b.b + 1) * T.bat.pcs.n / T.nB) - Math.round(b.b * T.bat.pcs.n / T.nB);
+    if (T.bat && T.bat.pcs) { /* containers and their converters beside the station, on its AC board; every converter's own AC and DC cable (lib/engine/pcs.js) */ const LY = (T.pcs && T.pcs.lay[b.b]) || { k: 0, nP: 0, of: [] }, k = LY.k, nP = LY.nP, bar = (a1, b1, a2, b2, m) => { const L = Math.hypot(a2 - a1, b2 - b1); if (L > 0.02) box(at(p, (a1 + a2) / 2, (b1 + b2) / 2), 0.22, Math.abs(a2 - a1) + 0.07, 0.07, Math.abs(b2 - b1) + 0.07, m, A); };
+      LY.of.forEach((j, i) => { const [pu, pv] = BPOS.pcs(i, nP), [cu] = BPOS.box(j, k); bar(pu, pv, pu, 3.9, '#92400e'); bar(pu, pv, pu, 6.2, '#dc2626'); bar(pu, 6.2, cu, 6.2, '#dc2626'); bar(cu, 6.2, cu, 7, '#dc2626'); }); if (nP) { const us = LY.of.map((_, i) => BPOS.pcs(i, nP)[0]).concat([-4.2]); bar(Math.min(...us), 3.9, Math.max(...us), 3.9, '#92400e'); bar(-4.2, 3.9, -4.2, 0.6, '#92400e'); }
       for (let i = 0; i < k; i++) box(at(p, i * 3.4 - (k - 1) * 1.7, 10), 0.2, 2.44, 2.9, 6.06, '#e2e8f0', A); for (let i = 0; i < nP; i++) box(at(p, i * 1.2 - (nP - 1) * 0.6, 5.4), 0.4, 0.9, 1.1, 0.5, '#0f766e', A);
-      if (k || nP) tag('🔋 ' + (k ? k + ' حاوية بطاريات · ' : '') + nP + ' محوّل PCS × ' + T.bat.pcs.kW + ' kW', at(p, 0, 9), 4.2, 0.6); }
+      if (k || nP) tag('🔋 ' + (k ? k + ' حاوية بطاريات · ' : '') + nP + ' محوّل PCS × ' + T.bat.pcs.kW + ' kW' + (T.pcs ? ' · كابل AC 3×' + T.pcs.ac.A + ' mm² · DC 1×' + T.pcs.dc.A + ' mm²' : ''), at(p, 0, 9), 4.2, 0.6); }
     else if (T.bat && central) { const q = at(p, 0, 10); box(q, 0.1, 2.4, 2.6, 6, '#334155', A); tag('🔋 حاوية بطاريات · صندوق تجميع DC ' + T.bat.bus + ' A', q, 3.6, 0.6); } // LV AC panel (string inverters' feeders + ACB)
     trafo(at(p, 1.2, 0), T.trKVA); box(at(p, 5.2, 0), 0.2, 1.5, 1.9, 0.9, '#cbd5e1', A); // RMU
     tag('⚡ محطة ' + (b.b + 1) + ' · ' + b.nInv + ' انفيرتر · ' + T.trKVA + ' kVA', p, 6.2, 1.3); });
