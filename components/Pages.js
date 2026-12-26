@@ -1,8 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
 import J from '@/lib/engine/jo-rules';
-import { Fd, Sel, Picker, Html, Help, readFile } from './ui';
+import { Fd, Sel, Html, Help, readFile } from './ui';
 import { LibraryPick } from './Library';
+import Picker from './EquipPicker';
 import { CITIES, STYPE_INFO, TARIFFS, BTYPES, MON, IAM_ANG, LOSS_SRC, DESIGN_T_SRC, fmt } from '@/lib/controller';
 import { importRows, parseCSV, loadXLSX, TEMPLATE_CSV } from '@/lib/loadsImport';
 import { HELP } from '@/lib/help';
