@@ -1,5 +1,6 @@
 // 🏠 Rooftop drawings: the usual objects (stair room, 10 tanks, AC units) come with the first outline, the modules cover the whole roof over them, and once a
 // size is known they stand around the objects when the free area is enough and over them when it isn't. Every rooftop system type; ground mounts untouched.
+// A home on the grid is the exception: it starts inside its scheme's limit, never over the whole roof (tests/scheme.test.mjs).
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const RF = await import('../lib/engine/roof.js'), SO = await import('../lib/engine/stdobj.js'), CN = await import('../lib/canopy.js');
 const { default: Controller } = await import('../lib/controller.js');
@@ -16,7 +17,7 @@ test('first drawing: stair room, 10 tanks and AC units, inside the roof and neve
     const B = O.map(box); B.forEach((a, i) => { assert.ok(a[0] >= 0 && a[1] >= 0 && a[2] <= w && a[3] <= h, 'inside'); B.slice(i + 1).forEach(b => assert.ok(a[2] <= b[0] + 1e-6 || b[2] <= a[0] + 1e-6 || a[3] <= b[1] + 1e-6 || b[3] <= a[1] + 1e-6, 'no overlap')); }); } });
 
 for (const st of ['grid', 'hybrid', 'offgrid']) test(st + ': the first drawing covers the whole roof over the objects, then follows the size', () => {
-  const c = mk({ st, tilt: st === 'offgrid' ? '15' : '' }); draw(c, 14, 12); let R = c.roof(), o = c.overInfo(); assert.ok(RF.isOver(R.lay)); assert.ok(o.pct > 80, 'covered ' + o.pct); assert.equal(o.around.length, 0, 'nothing sticks through'); const full = c.roofLayout().n;
+  const c = mk({ st, sec: st === 'offgrid' ? 'dom_nosub' : 'commercial', tilt: st === 'offgrid' ? '15' : '' }); draw(c, 14, 12); let R = c.roof(), o = c.overInfo(); assert.ok(RF.isOver(R.lay)); assert.ok(o.pct > 80, 'covered ' + o.pct); assert.equal(o.around.length, 0, 'nothing sticks through'); const full = c.roofLayout().n;
   c.f.tilt = c.f.tilt || '25'; c.designKWp(6); R = c.roof(); assert.ok(!RF.isOver(R.lay)); assert.equal(R.lay.h1, 0.5, 'low, around the objects'); assert.equal(c.roofLayout().n, c.lastC.nModules); assert.ok(c.lastC.nModules < full);
   assert.match(c.canopySay(R, c.roofLayout()), /حوالين الأجسام/); });
 
@@ -25,18 +26,18 @@ test('not enough free area: the same size goes over the objects', () => {
   c.designKWp(6); assert.equal(c.roof().lay.h1, 0.5, 'and comes back down when the size drops'); assert.equal(c.roofLayout().n, c.lastC.nModules); });
 
 test('bills in kWh and in JD both move the modules off the cover', async () => {
-  for (const jd of [false, true]) { const c = mk(); draw(c, 14, 12); assert.ok(RF.isOver(c.roof().lay)); c.pasteBills(Array(12).fill(jd ? 90 : 700).join(' '), jd); await c.autoDesign(); const R = c.roof(); assert.ok(!RF.isOver(R.lay), 'jd ' + jd); assert.equal(R.lay.h1, 0.5); assert.ok(c.lastC.nModules > 0); assert.equal(c.roofLayout().n, c.lastC.nModules); } });
+  for (const jd of [false, true]) { const c = mk({ sec: 'commercial' }); draw(c, 14, 12); assert.ok(RF.isOver(c.roof().lay)); c.pasteBills(Array(12).fill(jd ? 90 : 700).join(' '), jd); await c.autoDesign(); const R = c.roof(); assert.ok(!RF.isOver(R.lay), 'jd ' + jd); assert.equal(R.lay.h1, 0.5); assert.ok(c.lastC.nModules > 0); assert.equal(c.roofLayout().n, c.lastC.nModules); } });
 
 test('lowered by hand: it opens around what is higher and the height stays', () => {
-  const c = mk(); draw(c, 14, 12); const n0 = c.roofLayout().n, R = c.roof(); R.lay.h1 = 0.6; c.roofSet(R); c.syncRoof(); const o = c.overInfo(); assert.equal(c.roof().lay.h1, 0.6); assert.ok(o.around.length > 0); assert.ok(c.roofLayout().n < n0);
+  const c = mk({ sec: 'commercial' }); draw(c, 14, 12); const n0 = c.roofLayout().n, R = c.roof(); R.lay.h1 = 0.6; c.roofSet(R); c.syncRoof(); const o = c.overInfo(); assert.equal(c.roof().lay.h1, 0.6); assert.ok(o.around.length > 0); assert.ok(c.roofLayout().n < n0);
   c.f.tilt = '25'; c.designKWp(8); assert.equal(c.roof().lay.h1, 0.6, 'a new size keeps the hand-set height'); c.autoHeight(); assert.equal(c.roof().lay.h1, 0.5); });
 
 test('the drawing synced between the bill and its design does not freeze a count over the objects', async () => {
-  const c = mk(); draw(c, 16, 13); c.pasteBills(Array(12).fill(90).join(' '), true); c.syncRoof(); assert.ok(!RF.isOver(c.roof().lay)); await c.autoDesign(); const R = c.roof(); assert.equal(R.lay.fill, 'design'); assert.equal(R.lay.h1, 0.5); assert.equal(c.roofLayout().n, c.lastC.nModules);
-  const d = mk(); draw(d, 16, 13); assert.equal(d.overInfo().around.length, 0); const Q = d.roof(); Q.lay.h1 = 0.8; d.roofSet(Q); assert.match(d.canopySay(d.roof(), d.roofLayout()), /بإيدك/); });
+  const c = mk({ sec: 'commercial' }); draw(c, 16, 13); c.pasteBills(Array(12).fill(90).join(' '), true); c.syncRoof(); await c.autoDesign(); const R = c.roof(); assert.ok(!RF.isOver(R.lay)); assert.equal(R.lay.fill, 'design'); assert.equal(R.lay.h1, 0.5); assert.equal(c.roofLayout().n, c.lastC.nModules);
+  const d = mk({ sec: 'commercial' }); draw(d, 16, 13); assert.equal(d.overInfo().around.length, 0); const Q = d.roof(); Q.lay.h1 = 0.8; d.roofSet(Q); assert.match(d.canopySay(d.roof(), d.roofLayout()), /بإيدك/); });
 
 test('edited or removed objects are respected; untouched ones follow a new outline', () => {
-  const c = mk(); draw(c, 14, 12); draw(c, 25, 20); assert.equal(SO.roofObjs(c.roof()).length, 15); assert.ok(RF.isOver(c.roof().lay)); assert.ok(c.overInfo().pct > 80);
+  const c = mk({ sec: 'commercial' }); draw(c, 14, 12); draw(c, 25, 20); assert.equal(SO.roofObjs(c.roof()).length, 15); assert.ok(RF.isOver(c.roof().lay)); assert.ok(c.overInfo().pct > 80);
   const R = c.roof(); R.bld = []; c.roofSet(R); draw(c, 26, 20); assert.equal(SO.roofObjs(c.roof()).length, 0, 'removed stays removed'); c.usualObjs(); assert.equal(SO.roofObjs(c.roof()).length, 15);
   const q = c.roof(); SO.roofObjs(q)[0].h = 2.5; c.roofSet(q); draw(c, 30, 20); assert.equal(SO.roofObjs(c.roof())[0].h, 2.5); });
 
