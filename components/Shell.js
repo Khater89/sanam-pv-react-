@@ -293,6 +293,7 @@ export function ProjectHeader({ ctl }) {
   useEffect(() => { const s = strip.current, b = s && s.querySelector('[aria-current]'); if (b) { const x = b.getBoundingClientRect(), y = s.getBoundingClientRect(); s.scrollBy({ left: x.left + x.width / 2 - y.left - y.width / 2 }); } }, [cur]);
   const st = ctl.f.status && STATUS[ctl.f.status] ? ctl.f.status : (ctl.kwpNow() ? 'designed' : 'draft'), done = ctl.steps(), wide = 'max-xl:hidden';
   const bare = 'rounded-md border-0 bg-transparent px-1.5 py-0.5 -mx-1.5 shadow-none hover:bg-slate-100 focus:bg-slate-100';
+  const status = c => <select aria-label="حالة المشروع" value={st} onChange={e => ctl.input('status', e.target.value)} className={cn(bare, 'st-sel w-auto cursor-pointer text-xs font-semibold text-slate-700', c)}>{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>;
   return <>
     <div className="fn-shell-chrome noprint pj-bar">
       <div className="flex items-center gap-2 py-2.5 sm:gap-3">
@@ -302,7 +303,7 @@ export function ProjectHeader({ ctl }) {
           <div className="mt-0.5 flex items-center gap-3 overflow-hidden">
             {!ro && <input translate="no" aria-label="العميل" value={ctl.f.client ?? ''} onChange={e => ctl.input('client', e.target.value)} placeholder="العميل" className={cn(bare, 'w-32 text-[13px] text-slate-600 max-xl:hidden')} />}
             {ctl.isPump() ? <Badge tone="blue"><Droplets className="size-3" />ضخ مي{ctl.hasBat() ? ' + بطاريات' : ''}</Badge> : <TypeBadge t={ctl.stype()} />}
-            {!ro && <select aria-label="حالة المشروع" value={st} onChange={e => ctl.input('status', e.target.value)} className={cn(bare, 'st-sel w-auto cursor-pointer text-xs font-semibold text-slate-700 max-sm:hidden')}>{Object.keys(STATUS).map(k => <option key={k} value={k}>{STATUS[k][0]}</option>)}</select>}
+            {!ro && status('max-sm:hidden')}
             {!ro && <SaveState ctl={ctl} />}
           </div>
         </div>
@@ -328,6 +329,9 @@ export function ProjectHeader({ ctl }) {
       <nav ref={strip} aria-label="خطوات المشروع" className="step-strip lg:hidden">{stepsOf(ctl).map(([k, t]) => <button key={k} aria-current={cur === k ? 'step' : undefined} onClick={() => ctl.go(k)} className={cn('pv-step', cur === k && 'on')}><Cell n={stepNo(k)} on={cur === k} done={done[k]} bad={k === '3' && ctl.sysOk === 'x'} />{t}</button>)}</nav>
     </div>
     <div className="fn-shell-chrome noprint">
+      {!ro && <div className="flex items-center gap-2 pt-3 xl:hidden">{/* the bar has no room for these on small screens */}
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-slate-500">العميل<input translate="no" value={ctl.f.client ?? ''} onChange={e => ctl.input('client', e.target.value)} className="min-w-0 max-w-xs flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800" /></label>
+        {status('mx-0 sm:hidden')}</div>}
       {!ro && ctl.shareCur() ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
         <LinkIcon className="size-3.5" />رابط العرض شغّال:<a className="break-all underline" dir="ltr" href={ctl.shareUrl(ctl.shareCur())} target="_blank" rel="noreferrer">{ctl.shareUrl(ctl.shareCur())}</a>
         <button className="ms-auto cursor-pointer text-red-700 underline" onClick={() => ctl.shareStop()}>إلغاء الرابط</button></div> : null}

@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Search, CornerDownLeft } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { tr } from '@/lib/i18n';
 
 const norm = s => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 
@@ -11,7 +12,7 @@ export default function Palette({ items, onClose }) {
   const [q, setQ] = useState(''), [i, setI] = useState(0), list = useRef(null), back = useRef(null);
   useEffect(() => { back.current = document.activeElement; return () => { const b = back.current; if (b && b.focus && document.contains(b)) b.focus({ preventScroll: true }); }; }, []);
   const words = norm(q).split(/\s+/).filter(Boolean);
-  const shown = items.filter(x => { const t = norm(x.label + ' ' + (x.hint || '') + ' ' + (x.keys || '')); return words.every(w => t.includes(w)); }).slice(0, 60);
+  const shown = items.filter(x => { const t = norm(x.label + ' ' + (x.hint || '') + ' ' + (x.keys || '') + (x.raw ? '' : ' ' + tr(x.label))); return words.every(w => t.includes(w)); }).slice(0, 60);
   const at = Math.min(i, Math.max(0, shown.length - 1));
   useEffect(() => { const el = list.current && list.current.querySelector('[aria-selected=true]'); if (el) el.scrollIntoView({ block: 'nearest' }); }, [at, q]);
   const run = x => { onClose(); x.run(); };
