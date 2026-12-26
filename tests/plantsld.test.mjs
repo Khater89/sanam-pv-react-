@@ -5,7 +5,7 @@ const load = topo => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p
 for (const topo of ['string', 'central']) test('plant (' + topo + '): string cable, SLD and report use the plant section', () => { const c = load(topo), T = c.utilPlan(), s = T.cables.find(x => x.id === 'string'), E = c.lastE;
   const dc = E.cab.find(x => x.id === 'dc'); assert.match(dc.spec, new RegExp('1×' + s.A + ' mm²')); assert.equal(E.sDC.A, s.A); assert.equal(dc.Iz, s.Iz);
   assert.ok(E.sch.some(r => r.k.startsWith('DC Strings') && r.spec.includes('1×' + s.A + ' mm²'))); assert.ok(E.cab.some(x => /^mv_feeder/.test(x.id)), 'MV feeders listed');
-  if (topo === 'central') { assert.ok(E.cab.some(x => x.id === 'dcm')); assert.ok(E.prot.some(p => /فيوز String/.test(p.k) && p.spec.startsWith(T.dcProt.fuse.In + ' A'))); }
+  if (topo === 'central') { assert.ok(E.cab.some(x => x.id === 'dcm')); assert.equal(E.prot.some(p => /فيوز String/.test(p.k)), T.dcProt.fuse.need); /* 2 strings per MPPT bar pair: no string fuse */ assert.ok(c.sldFull().includes('ELECTRICAL ROOM: ')); assert.ok(E.cab.find(x => x.id === 'ac').spec.includes('الحاوية')); }
   assert.ok(Math.abs(E.pctDC - (T.loss.str + (topo === 'central' ? T.loss.main : 0))) < 1e-9, 'ohmic loss in the simulation = plant cables');
   const h = c.sldFull(); assert.ok(h.includes('psldw') && h.includes('1×' + s.A + ' mm²') && !h.includes('1×4 mm²')); assert.match(h, /data:application\/dxf;base64,/);
   assert.ok(c.diagram(c.lastC).includes('psldw'), 'system tab diagram is the plant SLD'); });

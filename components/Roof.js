@@ -1,6 +1,6 @@
 'use client';
 import { boards } from '@/lib/engine/busbar';
-import { elCards } from '@/lib/engine/elcards';
+import { elCards, elDet } from '@/lib/engine/elcards';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as RF from '@/lib/engine/roof';
@@ -115,7 +115,7 @@ export function el3Of(ctl, R, Yv) { const E = ctl.lastE, G = E && E.geo; if (!G)
     return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length, dcRuns: E.dcRuns || (E.routes || []).length * 2,
       cb: E.cb ? { boxes: E.cb.boxes.map(b => ({ id: b.id, c: b.c, n: b.strs.length, outs: b.outs })), of: cbOf, sec: sec(dm) } : null,
       dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh(),
-      bd: boards(E, { nInv: ctl.num('nInv') || 1, perM: (ctl.lastC && ctl.lastC.perMPPT) || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 1 : 0, ph3: (ctl.isOff() ? ctl.f.iPh : ctl.subPh()) === '3ph' }), cards: elCards(ctl, E, Yv) }; }
+      bd: boards(E, { nInv: ctl.num('nInv') || 1, perM: (ctl.lastC && ctl.lastC.perMPPT) || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 1 : 0, ph3: (ctl.isOff() ? ctl.f.iPh : ctl.subPh()) === '3ph' }), det: elDet(ctl, E), cards: elCards(ctl, E, Yv) }; }
 
 
 export default function Roof({ ctl, part }) {
@@ -1039,7 +1039,7 @@ export function PlantGap({ ctl }) { if (ctl.ltFresh) ctl.ltFresh(); const G = ct
 function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPlan() : null, sel = (k, l, opts) => <label className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
   return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
     <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار أو ≥ 1 MWp، وبدها محول رفع)'], ['1', 'شغّال'], ['0', 'مطفي']])}
-      {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي حسب الانفيرتر (مركزي ≥ 500 kW → غرفة كهرباء)'], ['central', 'Combiner boxes ← كوابل DC ← الانفيرترات بغرفة الكهرباء'], ['string', 'انفيرترات string على الطاولات']])}
+      {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي: الانفيرترات بغرفة الكهرباء (الحاوية)'], ['central', 'صناديق تجميع ← كوابل DC ← الانفيرترات بالحاوية'], ['string', 'انفيرترات string على الطاولات']])}
       {sel('uShade', 'ساعات بدون ظل بين الصفوف (21 ك1)', [['', '9:00–15:00 (المعتاد للمحطات)'], ['10', '10:00–14:00 (صفوف أقرب، ألواح أكثر)']])}
       {ctl.isOff() ? <div className="mute">المشروع منفصل عن الشبكة: ما في ربط ولا عداد بيع، والمحطة بتغذي أحمال المشروع مباشرة.</div> : sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (فوق حد الـ MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
     {on ? <>

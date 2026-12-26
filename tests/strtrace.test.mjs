@@ -8,4 +8,5 @@ test('strings: Ns modules each, framed on one table; tables framed', () => { con
 test('MV and LV routes: straight pieces at right angles only', () => { const N = load().utilPlan().net;
   N.cables.filter(q => q.k === 'mv' || q.k === 'lv').forEach(q => { for (let j = 1; j < q.pts.length; j++) { const dx = q.pts[j][0] - q.pts[j - 1][0], dy = q.pts[j][1] - q.pts[j - 1][1]; assert.ok(Math.abs(dx) < 0.02 || Math.abs(dy) < 0.02, q.id + ' piece ' + j + ' is diagonal'); } });
   N.cables.filter(q => q.k === 'mv').forEach(q => assert.equal(q.bi.length, q.bs.length)); });
-test('trace: string → inverter → AC → its station → MV → switchgear', () => { const N = load().utilPlan().net, p = pathOf(N, 1); assert.deepEqual(p.map(x => x.replace(/\d+/g, '#')), ['S#', 'INV#', 'AC-INV#', 'ST#', 'MV#', 'MSW']); });
+test('trace: string → inverter → AC → its station → MV → switchgear', () => { const c = load(); c.f.uTopo = 'string'; c.UTC = null; const N = c.utilPlan().net, p = pathOf(N, 1); assert.deepEqual(p.map(x => x.replace(/\d+/g, '#')), ['S#', 'INV#', 'AC-INV#', 'ST#', 'MV#', 'MSW']);
+  c.f.uTopo = ''; c.UTC = null; assert.deepEqual(pathOf(c.utilPlan().net, 1).map(x => x.replace(/\d+/g, '#')), ['S#', 'CB#', 'DC-CB#', 'INV#', 'ST#', 'MV#', 'MSW'], 'default: through the combiner box and the container'); });
