@@ -10,7 +10,8 @@ import J from '@/lib/engine/jo-rules';
 import * as DR from '@/lib/engine/derate';
 import { detectRoof, orthogonalize } from '@/lib/engine/vision';
 import { toRuby } from '@/lib/engine/sketchup';
-import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects';
+import { stdKept } from '@/lib/engine/stdobj';
+import { OBJ_PRESETS, presetOf, guessKind, rectPts, objMarks, groupLabels } from '@/lib/engine/objects';
 import * as SC from '@/lib/engine/sitecheck';
 import dynamic from 'next/dynamic';
 import { wiringSpec } from '@/lib/engine/wiring';
@@ -100,6 +101,8 @@ function growStops(ctl, R, b0, lim) { const q0 = JSON.parse(JSON.stringify(R)); 
   for (let i = 0, N = Math.round((lim - b0) / 0.05); i <= N; i++) { const h = Math.round((b0 + i * 0.05) * 100) / 100, q = JSON.parse(JSON.stringify(q0)); if (q.lay.struct !== 'multi') q.lay.struct = 'auto'; Object.assign(q.lay, { h1: h, fill: 'max', cs: 2, off: [] });
     const y = ctl.layoutNC(q), n = y ? y.n : 0; if (!out.length || n > out[out.length - 1].n) out.push({ h, n }); }
   GS = { k, v: out.length ? out : [{ h: b0, n: 0 }] }; return GS.v; }
+/* objects found on the photo replace the usual ones the tool had put, unless somebody edited those */
+const dropStd = n => { if (stdKept(n)) n.bld = n.bld.filter(b => !b.std); };
 const fixH = n => { const hb = +n.hb || 0; (n.bld || []).forEach(b => { if (b.ref === 'ground' && b.hg !== '' && b.hg != null) b.h = Math.max(0, Math.round((+b.hg - hb) * 100) / 100); });
   (n.trees || []).forEach(t => { if (t.ref === 'ground' && t.hg !== '' && t.hg != null) t.h = Math.max(0, Math.round((+t.hg - hb) * 100) / 100); }); };
 const loadImg = (src, cors) => new Promise((res, rej) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
@@ -128,7 +131,7 @@ export default function Roof({ ctl, part }) {
   const E2 = ctl.lastE;
   const setRoomAt = p => { commit(n => { n.lay.roomPos = p; }); setVmsg('⚡ غرفة الكهرباء انحطت هون. اسحبها لتغيّر مكانها، واختار طابقها تحت. «غرفة الكهرباء تلقائي» من قائمة الكليك اليمين بترجّعها لأقرب مكان للأحمال.'); };
   const setLoadAt = p => { commit(n => { n.lay.loadPos = p; }); setVmsg('📍 انحدد مكان الأحمال (اللوحة الرئيسية). غرفة الكهرباء انحطت لحالها ' + (ctl.f.mount === 'ground' ? 'جنب الأحمال من جهة الألواح' : 'جوّا المبنى أقرب ما يكون للأحمال') + '، والكوابل بتنحسب منها. اختار تحت بأي طابق الأحمال وبأي طابق الغرفة.'); };
-  const commit = fn => { const R1 = ctl.roof() || R, n = JSON.parse(JSON.stringify(R1)); fn(n); if (n.lay.nMan !== R1.lay.nMan || n.lay.fill !== R1.lay.fill) delete n.lay.nReq; /* from the roof as it is now, not as it was at this render: a delayed call (goBest after an analysis) must not bring back an older drawing */ ctl.roofSet(n); setShd(null); }; // a count the user picks replaces the remembered one
+  const commit = (fn, o) => { const R1 = ctl.roof() || R, n = JSON.parse(JSON.stringify(R1)); fn(n); if (n.lay.nMan !== R1.lay.nMan || n.lay.fill !== R1.lay.fill) delete n.lay.nReq; /* from the roof as it is now, not as it was at this render: a delayed call (goBest after an analysis) must not bring back an older drawing */ ctl.roofDraw(n, o); setShd(null); }; // a count the user picks replaces the remembered one
   const Y = AZ ? null : ctl.roofLayout(R), Yv = Y || (R.pts.length > 2 ? ctl.roofLayout(R) : null);
   useEffect(() => { const t = setTimeout(() => { load3D().catch(() => { }); }, 1200); return () => clearTimeout(t); }, []); // fetch the 3D file with this page version, so a later site update can't break it
   useEffect(() => { const n = Yv ? Yv.n : null; if (nPrev.current != null && n != null && n !== nPrev.current) setNDelta(n - nPrev.current); nPrev.current = n; }, [Yv && Yv.n]); // eslint-disable-line
@@ -146,6 +149,7 @@ export default function Roof({ ctl, part }) {
   useEffect(() => { fetch('/api/gtile?status=1').then(r => r.json()).then(j => setGOn(!!j.on)).catch(() => setGOn(false)); }, []);
 
   const SX = x => Wpx / 2 + (x - v.cx) * v.s, SY = y => Hpx / 2 - (y - v.cy) * v.s;
+  const GL = groupLabels(R.bld, sel && sel[0] === 'bld' ? sel[1] : -1); // equal tanks / AC units share one label
   const toW = e => { const r = svg.current.getBoundingClientRect(), px = (e.clientX - r.left) * Wpx / r.width, py = (e.clientY - r.top) * Hpx / r.height;
     return [Math.round(((px - Wpx / 2) / v.s + v.cx) * 20) / 20, Math.round((-(py - Hpx / 2) / v.s + v.cy) * 20) / 20]; };
   const ortho = (p, e) => { const d = draft; if (!e.shiftKey || !d.length) return p; const q = d[d.length - 1]; return Math.abs(p[0] - q[0]) > Math.abs(p[1] - q[1]) ? [p[0], q[1]] : [q[0], p[1]]; };
@@ -376,7 +380,7 @@ export default function Roof({ ctl, part }) {
   const addNbs = () => { const a = ana; if (!a) return; commit(n => { n.bld = (n.bld || []).filter(b => !(b.ai && b.kind === 'neighbour')).concat(a.nbs); fixH(n); }); setAna(null);
     setVmsg('✓ انضافت ' + a.nbs.length + ' عمارة مجاورة، والرسمة تبعتك ضلت زي ما هي. هلأ بحط الطاولة بأقل ظل…'); setTimeout(() => goBest(), 400); };
   const applyAna = (a0, auto) => { const a = a0 && a0.roof ? a0 : ana; if (!a) return; commit(n => { if (n.img) { n.img.mpp = a.mpp; if (!a.cal) n.img.calOK = 0; } n.pts = a.roof; n.bld = a.objs.concat(a.nbs).map(({ conf, typed, ...o }) => o); n.trees = n.trees || [];
-      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; if (a.floors > 0 && !(+n.floors > 0)) n.floors = a.floors; let bi = 0, ba = 1e9; a.roof.forEach((_, i) => { const z = Math.abs(RF.edgeAz(a.roof, i)); if (z < ba) { ba = z; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; delete n.cal; fixH(n); n.aiRef = SC.aiRef(n); /* what the AI drew: the user's corrections are logged against it */ });
+      if (a.hp > 0) n.hp = a.hp; if (a.hb !== '' && !(+n.hb > 0)) n.hb = a.hb; if (a.floors > 0 && !(+n.floors > 0)) n.floors = a.floors; let bi = 0, ba = 1e9; a.roof.forEach((_, i) => { const z = Math.abs(RF.edgeAz(a.roof, i)); if (z < ba) { ba = z; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; delete n.cal; fixH(n); n.aiRef = SC.aiRef(n); /* what the AI drew: the user's corrections are logged against it */ }, { noObj: true });
     const b = a.roof.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
     setV({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(Wpx / (b[2] - b[0] + 8), Hpx / (b[3] - b[1] + 8)) }); setAna(null); setMode('pan'); if (ctl.lastC && !auto) setTimeout(() => goBest(), 600); /* the assistant lays the modules itself */
     setVmsg('✓ انرسم السطح من جديد مع ' + a.objs.length + ' جسم و' + a.nbs.length + ' عمارة مجاورة. راجع الأجسام بالـ 3D واسحب أي جسم لمكانه أو عدّل ارتفاعه.' + (a.cal ? '' : ' المقياس تقديري من الذكاء الاصطناعي: تأكد منه بـ "📏 مقياس الرسم" على ضلع معروف.')); };
@@ -400,14 +404,14 @@ export default function Roof({ ctl, part }) {
       if (r.error) throw new Error(r.error); const toWorld = (x, y) => imgToW(I, x * I.w, y * I.h).map(q => Math.round(q * 100) / 100);
       if (!r.roof || r.roof.length < 3) throw new Error('الذكاء الاصطناعي ما لقى سطح واضح بالصورة.');
       const pts = r.roof.map(([x, y]) => toWorld(x, y));
-      commit(n => { n.pts = pts; n.bld = (n.bld || []).filter(b => !b.auto).concat((r.objects || []).filter(o => o.poly && o.poly.length >= 3).map((o, i) => ({ pts: o.poly.map(([x, y]) => toWorld(x, y)), h: +o.height_m || 1.5, name: (o.type || 'جسم') + ' ' + (i + 1), auto: 1 })));
-        if (r.parapet_m > 0) n.hp = +r.parapet_m; let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; });
+      commit(n => { n.pts = pts; dropStd(n); n.bld = (n.bld || []).filter(b => !b.auto).concat((r.objects || []).filter(o => o.poly && o.poly.length >= 3).map((o, i) => ({ pts: o.poly.map(([x, y]) => toWorld(x, y)), h: +o.height_m || 1.5, name: (o.type || 'جسم') + ' ' + (i + 1), auto: 1 })));
+        if (r.parapet_m > 0) n.hp = +r.parapet_m; let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; }, { noObj: true });
       setVmsg('✓ الذكاء الاصطناعي لقى سطح ' + fmt(Math.abs(RF.area(pts)), 1) + ' m² و' + (r.objects || []).length + ' جسم' + (r.notes ? ' — ' + r.notes : '') + '. راجع الرسمة وعدّلها إذا لازم.');
     } catch (e) { setVmsg('🤖 ' + e.message); } setAiBusy(false); };
   /* auto detection: region growing from the click on the uploaded image (or the satellite view) */
   const applyDetect = (r, toWorld) => { if (r.err) { setVmsg(r.err); return; } const pts = r.outer.map(([x, y]) => toWorld(x, y).map(v => Math.round(v * 100) / 100));
-    commit(n => { n.pts = pts; n.bld = (n.bld || []).filter(b => !b.auto).concat(r.holes.map((hh, i) => ({ pts: hh.rect.map(([x, y]) => toWorld(x, y).map(v => Math.round(v * 100) / 100)), h: 1.5, name: 'جسم ' + (i + 1), auto: 1 })));
-      let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; });
+    commit(n => { n.pts = pts; if (r.holes.length) dropStd(n); n.bld = (n.bld || []).filter(b => !b.auto).concat(r.holes.map((hh, i) => ({ pts: hh.rect.map(([x, y]) => toWorld(x, y).map(v => Math.round(v * 100) / 100)), h: 1.5, name: 'جسم ' + (i + 1), auto: 1 })));
+      let bi = 0, ba = 1e9; pts.forEach((_, i) => { const a = Math.abs(RF.edgeAz(pts, i)); if (a < ba) { ba = a; bi = i; } }); n.lay.edge = bi; n.lay.azMode = 'edge'; }, { noObj: r.holes.length > 0 });
     setVmsg('✓ لقيت سطح ' + fmt(Math.abs(RF.area(pts)), 1) + ' m² (' + pts.length + ' زوايا' + (r.ortho ? '، زوايا قائمة' : '') + ') و' + r.holes.length + ' جسم عليه (ارتفاعهم 1.5 m، عدّلها بتبويب الخسائر). الاتجاه من الحافة الأقرب للجنوب.'); setMode('pan'); };
   const wand = async p => { setVmsg('جاري الكشف…');
     try {
@@ -594,7 +598,7 @@ export default function Roof({ ctl, part }) {
   const HL = ctl.hLim(R), growH = Math.min(HL.f, Math.max(+L.h1 || 0, R.bld.filter(b => b.ref !== 'ground' && b.kind !== 'opening' && b.kind !== 'keepout' && !(b.block)).reduce((a, b) => Math.max(a, +b.h || 0), 0) + 0.3));
   /* fill the whole roof: from the tool's own placement — an old drag or turn would only push modules off and leave part of the roof empty */
   const fillMax = () => commit(n => { RF.overOff(n.lay); n.lay.fill = 'max'; ['nMan', 'nReq', 'shift', 'nUse', 'az0'].forEach(k => { delete n.lay[k]; }); }), fillOver = () => { setRcMsg(''); setShd(null); ctl.fillOver(); };
-  const overOn = RF.isOver(L), OV = overOn ? ctl.overInfo() : null, nm = c => c.name + ' (' + fmt(c.h, 1) + ' m)';
+  const overOn = RF.isOver(L) && !L.fitD, OV = overOn ? ctl.overInfo() : null, nm = c => c.name + ' (' + fmt(c.h, 1) + ' m)';
   const raiseGrow = () => { setRcMsg(''); const h0 = +L.h1 || 0, lim = ctl.hLim(R).f, h = h0 < growH - 0.01 ? growH : Math.min(lim, h0 + 0.5);
     const at = hh => { const q = JSON.parse(JSON.stringify(R)); Object.assign(q.lay, { h1: hh, fill: 'max', cs: 2, off: [] }); delete q.lay.nMan; delete q.lay.nReq; if (q.lay.struct !== 'multi') q.lay.struct = 'auto'; const y = ctl.roofLayout(q); return y ? y.n : 0; };
     if (h0 >= growH - 0.01) { const nNow = at(h0), nUp = h > h0 + 0.01 ? at(h) : nNow; if (nUp <= nNow && Yv.n >= nNow) { setRcMsg('✓ السطح كله مغطّى (' + nNow + ' لوح على ' + fmt(h0, 2) + ' m): الرفع أكثر ما بيزيد ولا لوح، فخلّيناه على هالارتفاع.'); return; } if (nUp <= nNow) { commit(n => { Object.assign(n.lay, { fill: 'max', cs: 2, off: [] }); delete n.lay.nMan; delete n.lay.nReq; }); return; } }
@@ -641,6 +645,7 @@ export default function Roof({ ctl, part }) {
       {rcMsg && <div className={rcMsg[0] === '✓' ? 'info' : 'warn'}>{rcMsg}</div>}
       {ctl.out.syncMsg && <div className={/⚠/.test(ctl.out.syncMsg) ? 'warn' : 'info'}>🔗 {ctl.out.syncMsg}</div>}
       {OV && <div className="info">⬛ التعبئة فوق كل السطح شغّالة: {OV.n} لوح مغطيين {fmt(OV.pct, 0)}٪ من مساحة الرسمة ({fmt(OV.A, 0)} m²)، بدون بعد عن الحافة{OV.ground ? '. الصفوف ضلت على المسافة الخالية من الظل' : '، والهيكل على ارتفاع ' + fmt(OV.h1, 2) + ' m'}. {OV.capped ? 'السطح كله بيساع ' + OV.full + ' لوح، بس حد الهيئة لهالاشتراك ' + OV.capped + ' لوح.' : (OV.full > OV.n ? 'السطح كله بيساع ' + OV.full + ' لوح، والفرق ألواح محذوفة أو لأن الـ strings لازم تكون متساوية. ' : '') + 'الباقي زوايا أصغر من لوح كامل، وما بيضل ممر للصيانة.'} <button className="sm" onClick={fillMax}>↺ رجّع التعبئة العادية</button></div>}
+      {OV && OV.around.length > 0 && <div className="info">⛶ الألواح فاتحة حوالين: {OV.around.map(nm).join('، ')}، لأنها أعلى من الهيكل بهالمكان.</div>}
       {OV && OV.hit.length > 0 && <div className="warn">⚠ في أجسام أعلى من الهيكل والألواح مرسومة فوقها: {OV.hit.map(nm).join('، ')}. لازم تنشال أو تنزل، أو احذف الألواح اللي فوقها بالنقر.</div>}
       {OV && OV.open.length > 0 && <div className="warn">⚠ الألواح غطّت كمان: {OV.open.map(c => c.name).join('، ')}. تأكد إنه مسموح تتغطى.</div>}
       {ctl.tightNote() && <div className="info">📐 {ctl.tightNote()}</div>}
@@ -652,7 +657,8 @@ export default function Roof({ ctl, part }) {
       {L.fill === 'count' && +L.nReq > +L.nMan && +L.nReq - (L.off || []).length > Yv.n ? <div className="warn">بهالاتجاه/الوضع السطح بيساع {Yv.n} لوح بس من {+L.nReq - (L.off || []).length}، فالتصميم نزل مؤقتاً. رجّع التدوير (أو مكان الجسم) وبيرجع العدد لحاله، أو اضغط +/− لتثبّت عدد جديد.</div>
         : L.fill === 'count' && +L.nMan - (L.off || []).length > Yv.n && <div className="warn">بهالارتفاع ({fmt(+L.h1 || 0, 2)} m) السطح بيساع {Yv.n} لوح بس من {+L.nMan - (L.off || []).length}: في أجسام أعلى من الهيكل. ارفعه، أو اضغط "⬆ ارفع وكبّر فوق الأجسام".</div>}
       {Yv.cap > 0 && <div className="warn">السطح ما بيساع أكثر من {Yv.cap} لوح على هيكل واحد بهالارتفاع. ارفع الهيكل ليمرّ فوق الأجسام، أو احذف عوائق.</div>}
-      <label className="rf-f rf-slide"><span>ارتفاع الهيكل (الحافة الأمامية) {fmt(+L.h1 || 0, 2)} m — بيغيّر الارتفاع بس، وعدد الألواح بيضل نفسه</span><input type="range" min="0" max={HL.f} step="0.05" value={Math.min(+L.h1 || 0, HL.f)} onChange={e => commit(n => { n.lay.h1 = +e.target.value; if (n.lay.fill === 'max') { n.lay.fill = 'count'; n.lay.nMan = Yv.n + (n.lay.off || []).length; n.lay.cs = Yv.plane ? 2 : Yv.single ? 1 : 0; } })} /></label>
+      {ctl.canopySay(R, Yv) && <div className="info">{ctl.canopySay(R, Yv)} {L.hMan ? <button className="sm" onClick={() => ctl.autoHeight()}>↺ ارتفاع تلقائي</button> : null}</div>}
+      <label className="rf-f rf-slide"><span>ارتفاع الهيكل (الحافة الأمامية) {fmt(+L.h1 || 0, 2)} m — {overOn || ctl.canopyOn(R) ? 'إذا نزل تحت جسم، الألواح بتفتح حواليه' : 'بيغيّر الارتفاع بس، وعدد الألواح بيضل نفسه'}</span><input type="range" min="0" max={HL.f} step="0.05" value={Math.min(+L.h1 || 0, HL.f)} onChange={e => commit(n => { n.lay.h1 = +e.target.value; if (n.lay.fill === 'max') { n.lay.fill = 'count'; n.lay.nMan = Yv.n + (n.lay.off || []).length; n.lay.cs = Yv.plane ? 2 : Yv.single ? 1 : 0; } })} /></label>
       {(() => { /* ⬆ raise & grow slider: right = higher structure and more modules (around the objects first, then over them), left = back down and fewer, back to where it started */
         const G = L.grow && +L.cs === 2 ? L.grow : null, b0 = G ? +G.h1 || 0 : +L.h1 || 0, hOb = R.bld.filter(b => b.ref !== 'ground' && b.kind !== 'opening' && b.kind !== 'keepout' && !b.block).reduce((a, b) => Math.max(a, +b.h || 0), 0), lim = Math.max(b0, Math.min(HL.f, Math.round((hOb + 0.35) * 20) / 20));
         // the slider's stops are only the heights where the module count changes: every step right adds modules, every step left takes back the ones it added
@@ -733,7 +739,9 @@ export default function Roof({ ctl, part }) {
   const SB = sel && sel[0] === 'bld' ? R.bld[sel[1]] : null, ST = sel && sel[0] === 'tree' ? R.trees[sel[1]] : null;
   const editB = fn => commit(n => { const b = n.bld[sel[1]]; fn(b, n); if (b.rect) b.pts = rectPts(b.rect); fixH(n); });
   const objPanel = <div className="rf-objs">
-    <div className="rf-row"><button className="b" onClick={() => setPick(pick ? null : Object.fromEntries(OBJ_PRESETS.filter(p => p.kind !== 'neighbour').map(p => [p.kind, { on: false, q: 1, w: p.w, l: p.l, h: p.h }])))}>{pick ? 'إغلاق القائمة' : '☑ اختيار أجسام متعددة بأبعادها'}</button></div>
+    <div className="rf-row">{ctl.f.mount !== 'ground' && R.pts.length > 2 && <button className="b" title="بيت درج و10 خزانات ووحدات تكييف بأبعادها المعتادة، مرتبين من جهة السطح الخلفية. بيبدلوا الأجسام اللي على السطح." onClick={() => { if (R.bld.some(b => b.ref !== 'ground' && b.kind !== 'neighbour') && !confirm('الأجسام اللي على السطح هلق رح تتبدل بالأجسام المعتادة. نكمل؟')) return; setSel(null); setVmsg(ctl.usualObjs()); }}>🏠 حط الأجسام المعتادة</button>}
+      {R.bld.some(b => b.ref !== 'ground' && b.kind !== 'neighbour') && <button className="b" onClick={() => { if (!confirm('نحذف كل الأجسام اللي على السطح؟')) return; setSel(null); commit(n => { n.bld = n.bld.filter(b => b.ref === 'ground' || b.kind === 'neighbour'); }); }}>🗑 احذف كل أجسام السطح</button>}
+      <button className="b" onClick={() => setPick(pick ? null : Object.fromEntries(OBJ_PRESETS.filter(p => p.kind !== 'neighbour').map(p => [p.kind, { on: false, q: 1, w: p.w, l: p.l, h: p.h }])))}>{pick ? 'إغلاق القائمة' : '☑ اختيار أجسام متعددة بأبعادها'}</button></div>
     {pick && <div className="rf-box rf-pick"><table className="fn-table"><thead><tr><th></th><th>الجسم</th><th className="n">العدد</th><th className="n">العرض m</th><th className="n">الطول m</th><th className="n">الارتفاع m</th></tr></thead><tbody>
       {OBJ_PRESETS.filter(p => p.kind !== 'neighbour').map(p => { const o = pick[p.kind], up = (k, x) => setPick({ ...pick, [p.kind]: { ...o, [k]: x, on: k === 'on' ? x : true } });
         return <tr key={p.kind} className={o.on ? 'rf-on' : ''}><td><input type="checkbox" checked={o.on} onChange={e => up('on', e.target.checked)} /></td><td>{p.name}</td>
@@ -813,7 +821,7 @@ export default function Roof({ ctl, part }) {
       {R.pts.length > 2 && L.azMode === 'edge' && (() => { const i = Math.min(L.edge || 0, R.pts.length - 1), a = R.pts[i], b = R.pts[(i + 1) % R.pts.length]; return <line x1={SX(a[0])} y1={SY(a[1])} x2={SX(b[0])} y2={SY(b[1])} stroke="#16a34a" strokeWidth="6" strokeOpacity=".8" />; })()}
       {R.pts.length > 2 && R.pts.map((a, i) => { const b = R.pts[(i + 1) % R.pts.length]; return <text key={i} x={(SX(a[0]) + SX(b[0])) / 2} y={(SY(a[1]) + SY(b[1])) / 2 - 6} className="rf-dim">{fmt(RF.len(a, b), 2)} m</text>; })}
       {R.zone && R.zone.length > 2 && <g pointerEvents="none"><polygon points={pp(R.zone)} fill="#22c55e" fillOpacity=".18" stroke="#15803d" strokeWidth="3" strokeDasharray="8 4" /><text x={SX(cen(R.zone)[0])} y={SY(cen(R.zone)[1]) + 18} textAnchor="middle" className="rf-dim" style={{ fontWeight: 700 }}>🟩 المسموح {fmt(Math.abs(RF.area(R.zone)), 1)} m²</text></g>}
-      {R.bld.map((b, i) => <g key={i} onClick={() => setSel(['bld', i])}><polygon points={pp(b.pts)} fill={sel && sel[0] === 'bld' && sel[1] === i ? '#f59e0b' : b.ref === 'ground' ? '#334155' : '#64748b'} fillOpacity=".5" stroke={sel && sel[0] === 'bld' && sel[1] === i ? '#b45309' : '#334155'} strokeWidth={sel && sel[0] === 'bld' && sel[1] === i ? 3 : 1.5} /><text x={SX(b.pts[0][0])} y={SY(b.pts[0][1]) - 4} className="rf-dim">{b.name} · {b.h}m</text>
+      {R.bld.map((b, i) => <g key={i} onClick={() => setSel(['bld', i])}><polygon points={pp(b.pts)} fill={sel && sel[0] === 'bld' && sel[1] === i ? '#f59e0b' : b.ref === 'ground' ? '#334155' : '#64748b'} fillOpacity=".5" stroke={sel && sel[0] === 'bld' && sel[1] === i ? '#b45309' : '#334155'} strokeWidth={sel && sel[0] === 'bld' && sel[1] === i ? 3 : 1.5} />{objMarks(b).map((k, j) => k.c ? <circle key={j} cx={SX(k.c[0])} cy={SY(k.c[1])} r={k.r * v.s} fill="#fff" fillOpacity=".55" stroke="#334155" pointerEvents="none" /> : <line key={j} x1={SX(k.a[0])} y1={SY(k.a[1])} x2={SX(k.b[0])} y2={SY(k.b[1])} stroke="#334155" pointerEvents="none" />)}{GL[i] === '' ? null : GL[i] ? <text x={SX(GL[i].at[0])} y={SY(GL[i].at[1]) + 4} textAnchor="middle" className="rf-dim">{GL[i].t} · {b.h}m</text> : <text x={SX(b.pts[0][0])} y={SY(b.pts[0][1]) - 4} className="rf-dim">{b.name} · {b.h}m</text>}
         {v.s > 4 && b.pts.map((a, j) => { const c2 = b.pts[(j + 1) % b.pts.length], d = RF.len(a, c2); return d * v.s > 28 ? <text key={j} x={(SX(a[0]) + SX(c2[0])) / 2} y={(SY(a[1]) + SY(c2[1])) / 2 + 4} textAnchor="middle" className="rf-dim rf-dim2">{fmt(d, 2)}</text> : null; })}</g>)}
       {R.trees.map((t, i) => v.s > 4 && <text key={'td' + i} x={SX(t.x)} y={SY(t.y) + 14} textAnchor="middle" className="rf-dim rf-dim2">⌀ {fmt(2 * t.r, 1)} m</text>)}
       {R.trees.map((t, i) => <g key={i}><circle cx={SX(t.x)} cy={SY(t.y)} r={t.r * v.s} fill="#22c55e" fillOpacity=".45" stroke="#15803d" /><text x={SX(t.x)} y={SY(t.y)} className="rf-dim" textAnchor="middle">{t.h}m</text></g>)}

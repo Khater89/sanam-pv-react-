@@ -13,7 +13,8 @@ import * as FX from '@/lib/engine/fixing';
 import { diagBays } from '@/lib/engine/steel';
 import { glossFor } from '@/lib/engine/gloss';
 import { tabCard, cableCalc, pathOf } from '@/lib/engine/utility';
-import { presetOf } from '@/lib/engine/objects';
+import { presetOf, groupLabels } from '@/lib/engine/objects';
+import { obj3D } from './obj3d';
 import { tr } from '@/lib/i18n';
 import J from '@/lib/engine/jo-rules';
 
@@ -207,13 +208,16 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       m.rotation.y = Math.atan2(c[1] - a[1], c[0] - a[0]); m.castShadow = m.receiveShadow = true; root.add(m);
       const cp = new THREE.Mesh(new THREE.BoxGeometry(L + 0.1, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#cfc4b0', roughness: 0.7 })); cp.position.set(m.position.x, hp + 0.03, m.position.z); cp.rotation.y = m.rotation.y; cp.castShadow = true; root.add(cp); }); // coping stone
     // objects
+    const gl = groupLabels(R.bld, sel && sel[0] === 'bld' ? sel[1] : -1);
     (R.bld || []).forEach((B, i) => { if (!B.pts || B.pts.length < 3) return; const g = new THREE.Group(), pr = presetOf(B.kind), on = sel && sel[0] === 'bld' && sel[1] === i;
       const ground = B.ref === 'ground', base = ground ? -hb : 0, H = Math.max(0.05, (+B.h || 0) + (ground ? hb : 0)), col = on ? '#f59e0b' : (pr && pr.color) || (ground ? '#64748b' : '#9ca3af');
       const mat = new THREE.MeshStandardMaterial({ color: col, emissive: on ? '#7c2d12' : '#000', emissiveIntensity: on ? 0.25 : 0 });
-      if (pr && pr.top && H > pr.top.h + 0.2) { g.add(extr(B.pts, H - pr.top.h, base, mat)); const c = cen(B.pts), k = pr.top.k;
+      const real = ground ? null : obj3D(B, base, H, on); // tanks, AC units, stair rooms… in their real shape
+      if (real) g.add(real);
+      else if (pr && pr.top && H > pr.top.h + 0.2) { g.add(extr(B.pts, H - pr.top.h, base, mat)); const c = cen(B.pts), k = pr.top.k;
         g.add(extr(B.pts.map(p => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]), pr.top.h, base + H - pr.top.h, new THREE.MeshStandardMaterial({ color: on ? '#fbbf24' : '#e2e8f0' }))); }
       else g.add(extr(B.pts, H, base, mat));
-      const c = cen(B.pts), lb = label((B.name || 'جسم') + ' · ' + (ground && B.hg !== '' && B.hg != null ? (Math.round(+B.hg * 10) / 10) + ' m من الأرض' : (Math.round((+B.h || 0) * 10) / 10) + ' m')); lb.position.set(c[0], base + H + 0.8, -c[1]); g.add(lb);
+      const q = gl[i], c = q ? q.at : cen(B.pts); if (q !== '') { const lb = label((q ? q.t : B.name || 'جسم') + ' · ' + (ground && B.hg !== '' && B.hg != null ? (Math.round(+B.hg * 10) / 10) + ' m من الأرض' : (Math.round((+B.h || 0) * 10) / 10) + ' m')); lb.position.set(c[0], base + H + 0.8, -c[1]); g.add(lb); }
       g.userData = { kind: 'bld', idx: i }; root.add(g); S.objs.push(g); });
     // trees
     (R.trees || []).forEach((t, i) => { const g = new THREE.Group(), ground = t.ref === 'ground', base = ground ? -hb : 0, top = (+t.h || 0) + (ground ? hb : 0), r = +t.r || 1, on = sel && sel[0] === 'tree' && sel[1] === i;
