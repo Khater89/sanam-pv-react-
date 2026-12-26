@@ -110,12 +110,20 @@ function downscale(file, max) { return new Promise((res, rej) => { const fr = ne
   c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res({ src: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height, ow: im.width }); }).catch(rej); fr.onerror = rej; fr.readAsDataURL(file); }); }
 
 /* the electrical room, the loads and the cable runs for the 3D view (from the electrical design) */
+/* what stands inside the DC boxes of a rooftop / small ground system, for the detailed 3D (components/elec3d.js combinerBox): the strings on each + / − bar pair (one pair per MPPT),
+   the string fuse (0 = not needed), the DC switch and the busbar. boxes = the field combiner boxes, dcb = the box beside the inverters */
+function elDet(ctl, E) { const P = re => (E.prot || []).find(x => re.test(x.k)), A = x => { const m = x && x.spec.match(/(\d+(?:\.\d+)?)\s*A/); return m ? +m[1] : 0; }, m = ctl.mod() || {}, nS = (E.routes || []).length, nI = ctl.num('nInv') || 1, nstr = ctl.num('nstr') || 1, perM = Math.max(1, (ctl.lastC && ctl.lastC.perMPPT) || 1); if (!nS) return null;
+  const fuse = A(P(/^(فيوز String|قاطع String)/)), Io = 1.25 * (m.Isc || 0) * perM, bd = boards(E, { nInv: nI, perM, nBat: 0, ph3: true }), iso = Math.max(A(P(/^مفتاح فصل DC/)), [16, 25, 32, 40, 63, 80, 100, 125, 160, 200, 250, 400].find(x => x >= Io) || 630), dm = E.cab.find(x => x.id === 'dcm'), dc = E.cab.find(x => x.id === 'dc'), sq = x => x ? +((x.spec.match(/([\d.]+) mm²/) || [])[1] || 0) : 0;
+  const base = { fuse, why: perM + ' string على كل MPPT، التيار العكسي ≤ تحمّل اللوح (IEC 62548)', iso, bus: bd ? bd.dc.bus : 63, Io, ucpv: Math.round(1.2 * (ctl.num('ns') || 1) * (m.Voc || 0)), A: sq(dm || dc), np: 1 }, chunk = (L, n) => { const o = []; for (let i = 0; i < L.length; i += n) o.push(L.slice(i, i + n)); return o; };
+  const boxes = E.cb ? E.cb.boxes.map(b => { const k0 = b.strs[0] || 0; return Object.assign({}, base, { id: b.id, inv: Math.floor(k0 / nstr) + 1, groups: chunk(b.strs, Math.max(1, Math.ceil(b.strs.length / Math.max(1, b.outs)))).map(L => ({ mp: Math.floor((L[0] % nstr) / perM) + 1, ss: L.map(k => k + 1) })) }); }) : null;
+  const all = E.cb ? boxes.flatMap(b => b.groups.map((g, i) => ({ mp: g.mp, ss: [b.id + ' خرج ' + (i + 1)] }))) : chunk(Array.from({ length: Math.min(nS, nstr) }, (_, k) => k), perM).map((L, i) => ({ mp: i + 1, ss: L.map(k => k + 1) }));
+  return { boxes, nInv: nI, dcb: Object.assign({}, base, { id: 'DC', inv: 1, groups: all.slice(0, 14) }, E.cb ? { fuse: 0, why: 'الفيوزات بصناديق التجميع على رأس الـ strings' } : null) }; }
 export function el3Of(ctl, R, Yv) { const E = ctl.lastE, G = E && E.geo; if (!G) return null; const ac = E.cab.find(x => x.id === 'ac'), dc = E.cab.find(x => x.id === 'dc'), bc = E.cab.find(x => x.id === 'bat'), sec = x => x ? x.spec.match(/(\d+×)?[\d.]+ mm²/) && x.spec.match(/(\d+×)?[\d.]+ mm²/)[0] : '';
     const dm = E.cab.find(x => x.id === 'dcm'), cbOf = []; if (E.cb) E.cb.boxes.forEach((b, i) => b.strs.forEach(k => { cbOf[k] = i; }));
     return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length, dcRuns: E.dcRuns || (E.routes || []).length * 2,
       cb: E.cb ? { boxes: E.cb.boxes.map(b => ({ id: b.id, c: b.c, n: b.strs.length, outs: b.outs })), of: cbOf, sec: sec(dm) } : null,
       dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh(),
-      bd: boards(E, { nInv: ctl.num('nInv') || 1, perM: (ctl.lastC && ctl.lastC.perMPPT) || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 1 : 0, ph3: (ctl.isOff() ? ctl.f.iPh : ctl.subPh()) === '3ph' }), cards: elCards(ctl, E, Yv) }; }
+      bd: boards(E, { nInv: ctl.num('nInv') || 1, perM: (ctl.lastC && ctl.lastC.perMPPT) || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 1 : 0, ph3: (ctl.isOff() ? ctl.f.iPh : ctl.subPh()) === '3ph' }), det: elDet(ctl, E), cards: elCards(ctl, E, Yv) }; }
 
 
 export default function Roof({ ctl, part }) {
