@@ -583,4 +583,4 @@ html[dir=ltr] select{background-position:right 10px top 50%;padding-inline:12px 
 @media (max-width:640px){.ai-pan{height:calc(100dvh - 90px);bottom:8px;z-index:70}.rf-bar:not(.rf-view),.rf-view{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rf-bar>*{flex:none}.card{padding:16px}.r3,.r4{grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media (min-width:641px){.rf-view .rf-loc input{width:140px;min-width:0}.rf-view button{padding-inline:9px}}
-@media screen and (min-width:900px){#p6 .kpi{padding:14px 12px}#p6 .kpi b{font-size:18px;white-space:nowrap}}
+@media screen and (min-width:900px){#p6 .kpis{display:flex;flex-wrap:wrap}#p6 .kpi{flex:1 1 150px;padding:14px 12px}#p6 .kpi b{font-size:18px;white-space:nowrap}}

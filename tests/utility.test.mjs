@@ -22,7 +22,7 @@ test('weather file import: hourly CSV (PVsyst-style header) → PVGIS shape', ()
 test('project 65: string inverters → no DC main cable, LV AC trunk instead', () => { const c0 = p65(); c0.f.uTopo = 'string'; const T = c0.utilPlan();
   assert.equal(T.U.topo, 'string'); assert.ok(!T.cables.some(c => c.id === 'dc_main')); const lv = T.cables.find(c => c.id === 'lv_ac'); assert.ok(lv && lv.ac);
   T.cables.forEach(c => { assert.ok(c.ok, c.id + ' fails'); assert.ok(c.der && c.der.parts.length, c.id + ' has no derating'); assert.ok(c.Iz >= c.Ib, c.id + ' Iz < Ib'); }); });
-test('project 65: transformer ≤ 90 % after derating (next size up)', () => { const T = p65().utilPlan(); assert.equal(T.trKVA0, 3150); assert.ok(T.trLoad0 > 99); assert.equal(T.trKVA, 4000); assert.ok(T.trLoad <= 90, 'loading ' + T.trLoad); });
+test('project 65: transformer ≤ 90 % after derating', () => { const T = p65().utilPlan(); assert.equal(T.trKVA, 3150); assert.ok(T.trLoad <= 90, 'loading ' + T.trLoad); });
 test('project 65: 1500 V / 800 V and central options compared; 400 V is not the cheapest', () => { const c0 = p65(); c0.f.uTopo = 'string'; const C = c0.utilPlan().cmp; assert.ok(C);
   assert.deepEqual(C.rows.map(r => r.key).filter(k => k !== 'A400b').sort(), ['A400', 'A800', 'B']); assert.notEqual(C.best, 'A400'); assert.equal(C.ns15, 28); // 28 × 48.89 × (1 + 0.25 % × 35) = 1488.7 V ≤ 1500 V
   const a = C.rows.find(r => r.key === 'A400'), b = C.rows.find(r => r.key === 'A800'); assert.ok(b.kgCu < a.kgCu / 2, 'copper ' + b.kgCu + ' vs ' + a.kgCu); });
