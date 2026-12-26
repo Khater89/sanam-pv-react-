@@ -243,7 +243,7 @@ const TYPE_CARDS = [
   { k: 'pump', t: 'ضخ مي من بير', I: Droplets, d: 'مضخة غاطسة على الطاقة الشمسية: من كمية المي ومستوى المي والخزان والمواسير بنحسب الرفع الكلي وقدرة المضخة والألواح وانفيرتر المضخة.', tags: [['بدون شبكة'], ['TDH'], ['بطاريات للضخ الليلي بس']] }];
 export function NewProject({ ctl }) {
   const [step, setStep] = useState(1), [mech, setMech] = useState('auto'), [name, setName] = useState(''), [client, setClient] = useState(''), [bt, setBt] = useState(''), [mt, setMt] = useState(''), [err, setErr] = useState('');
-  const next = () => { if (!name.trim()) return setErr('اكتب اسم المشروع'); if (!client.trim()) return setErr('اكتب اسم العميل'); if (!mt) return setErr('حدد التركيب: على السطح ولا أرضي'); setErr(''); setStep(2); };
+  const next = () => { if (!name.trim()) return setErr('اكتب اسم المشروع'); if (!client.trim()) return setErr('اكتب اسم العميل'); if (!bt) return setErr('حدد نوع المشروع: منه بتتحدد آلية الربط وحدودها'); if (!mt) return setErr('حدد التركيب: على السطح ولا أرضي'); setErr(''); setStep(2); };
   return <div className="mx-auto max-w-3xl space-y-5">
     <div><h1 className="text-2xl font-bold text-slate-900">مشروع جديد</h1>
       <div className="mt-3 flex items-center gap-3 text-sm">{[['1', 'بيانات المشروع'], ['2', 'نوع النظام']].map(([n, t], i) => <div key={n} className="flex items-center gap-2">
@@ -254,7 +254,7 @@ export function NewProject({ ctl }) {
         <div><label className="mb-1 block text-xs font-semibold text-slate-600">اسم المشروع *</label><Input autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') next(); }} placeholder="مثلاً: فيلا الرابية 15 kWp" /></div>
         <div><label className="mb-1 block text-xs font-semibold text-slate-600">العميل *</label><Input value={client} onChange={e => setClient(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') next(); }} placeholder="اسم العميل أو الشركة" /></div>
       </div>
-      <div><label className="mb-1 block text-xs font-semibold text-slate-600">نوع المشروع</label>
+      <div><label className="mb-1 block text-xs font-semibold text-slate-600">نوع المشروع *</label>
         <div className="flex flex-wrap gap-1.5">{BTYPES.map(b => <button key={b[0]} type="button" onClick={() => setBt(bt === b[0] ? '' : b[0])} className={cn('inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer [&_svg]:size-4', bt === b[0] ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-500')}>{b[1]}</button>)}</div></div>
       <div><label className="mb-1 block text-xs font-semibold text-slate-600">التركيب * <span className="font-normal text-slate-400">(للتأكيد — حتى للبيوت)</span></label>
         <div className="flex flex-wrap gap-1.5">{[['roof', 'على السطح (Rooftop)', House], ['ground', 'أرضي (Ground)', Sprout]].map(b => <button key={b[0]} type="button" onClick={() => setMt(b[0])} className={cn('inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer [&_svg]:size-4', mt === b[0] ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-500')}>{(() => { const I = b[2]; return <I />; })()}{b[1]}</button>)}</div></div>

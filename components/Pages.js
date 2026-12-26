@@ -49,12 +49,18 @@ export function MechAuto({ ctl }) {
   return <>{ctl.mechMsg && <div className="info">{ctl.mechMsg}</div>}
     {ctl.f.mechMan === '1' && <button className="b sm" onClick={() => ctl.mechAuto()}>رجّعها على الأنسب للقطاع تلقائياً</button>}
     <div className="mute">العدادات: {J.meters(ctl.f.mech || 'netOn', ctl.subPh()).map(m => m.ar).join(' + ')} (بتطلع بالمخطط الكهربائي وبالرسم 3D).</div>
-    <MechApplies ctl={ctl} /></>;
+    <MechCheck ctl={ctl} /><MechApplies ctl={ctl} /></>;
 }
 export function MechApplies({ ctl }) {
   const A = J.mechApplies(ctl.f.mech || 'netOn', ctl.f.sector, ctl.subPh(), ctl.num('fee'), ctl.num('bb'));
   const on = A.filter(r => r.on).length;
   return <details className="mapp"><summary><b>شو بينطبق على هالتصميم وشو ما بينطبق</b> <span className="cnt" translate="no">{on} / {A.length}</span></summary><table><tbody>{A.map((r, i) => <tr key={i} className={r.on ? 'on' : 'offr'}><td>{r.on ? '✓' : '–'}</td><td><b>{r.k}</b></td><td>{r.v}<div className="mute">{r.src}</div></td></tr>)}</tbody></table></details>;
+}
+/* the scheme's conditions on this very design: ✓ met, ✗ broken, … waiting for the client's consumption */
+export function MechCheck({ ctl }) {
+  const A = ctl.mechCheck(); if (!A) return null; const bad = A.some(r => r.ok === false), wait = A.some(r => r.ok === null);
+  return <div className={bad ? 'warn' : 'info'} translate="no"><b>{bad ? '⚠ التصميم مخالف لشروط آلية الربط' : wait ? 'شروط آلية الربط: ناقصها استهلاك العميل' : '✓ التصميم ضمن شروط آلية الربط'}</b>
+    {A.map((r, i) => <div key={i}>{r.ok ? '✓' : r.ok === false ? '✗' : '…'} <b>{r.k}:</b> {r.v} <span className="mute">({r.src})</span></div>)}</div>;
 }
 export function MechRules({ mech, sector }) {
   return <details className="mrules"><summary><b>قواعد الهيئة لهالطريقة بالتفصيل</b></summary><table><tbody>{J.mechRules(mech || 'netOn', sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>;
