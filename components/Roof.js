@@ -13,6 +13,8 @@ import { OBJ_PRESETS, presetOf, guessKind, rectPts } from '@/lib/engine/objects'
 import * as SC from '@/lib/engine/sitecheck';
 import dynamic from 'next/dynamic';
 import { wiringSpec } from '@/lib/engine/wiring';
+import { Ti } from './Ti';
+import { Search, Undo2, Crosshair, Box as BoxI, Map as MapI, Shapes, Plus, Minus, Blend } from 'lucide-react';
 import { partAtClick, partFind } from '@/lib/engine/parts';
 const Wiring3D = dynamic(() => import('./Wiring3D'), { ssr: false, loading: () => <div className="mute" style={{ height: 520, display: 'grid', placeItems: 'center' }}>جاري تحميل رسمة التوصيلات…</div> });
 export const load3D = () => import('./Roof3D');
@@ -556,7 +558,7 @@ export default function Roof({ ctl, part }) {
       {room && <option value="">تلقائي (أرخص كوابل){Ga && Ga.fAuto && !Ga.onRoof ? ' — ' + flName(Ga.rF) : ''}</option>}{Array.from({ length: mx }, (_, i) => <option key={i} value={i}>{flName(i)}</option>)}{room && <option value="roof">☀ السطح</option>}</select></label>; };
   const flRow = (E2 && E2.geo) || tool3 === 'load' || tool3 === 'eroom' ? <div className="rf-row">{flSel(gMount ? '📍 الأحمال بأي طابق من مبناها' : '📍 الأحمال بأي طابق', 'loadFl', nFl)}{!gMount && flSel('⚡ غرفة الكهرباء بأي طابق', 'roomFl', nFl)}
     <span className="mute">الغرفة والأحمال انحطوا لحالهم بأرخص مكان للكوابل (الخط المتقطع = تلقائي). امسك الغرفة أو لوحة الأحمال واسحبها، أو اضغط بمكان جديد بأداة «⚡ غرفة الكهرباء» أو «📍 مكان الأحمال».</span>{E2 && E2.geo && E2.geo.roofAlt && <span className="mute" style={{ color: '#92400e' }}>☀ على السطح بتوفر تقريباً {fmt(E2.geo.roofAlt.save, 0)} JD كوابل{E2.geo.roofAlt.bat ? ' (بس البطاريات لازم جوّا)' : ''}.</span>}</div> : null;
-  const tools3 = <div className="rf-3dbar"><div className="rf-row">{T3.filter(([k]) => !ctl.viewOnly || k === 'select').map(([k, l]) => <button key={k} className={'sm' + (tool3 === k ? ' on' : '')} onClick={() => setTool3(k)}>{l}</button>)}
+  const tools3 = <div className="rf-3dbar"><div className="rf-row">{T3.filter(([k]) => !ctl.viewOnly || k === 'select').map(([k, l]) => <button key={k} className={'sm' + (tool3 === k ? ' on' : '')} onClick={() => setTool3(k)}><Ti k={k} l={l} /></button>)}
       <button className={'sm' + (wir3 ? ' on' : '')} title="كل موصل من الـ strings لحد الشبكة: كيف بيدخل وبيطلع من كل فيوز ومفتاح وقاطع ومحول" onClick={() => setWir3(w => !w)}>🔌 التوصيلات بالتفصيل</button>
       {(() => { const T = ctl.utilOn() ? ctl.utilPlan() : null; if (!T || !T.blocks.length) return null; const go = (p, d) => setLk3(o => ({ p, d, k: ((o && o.k) || 0) + 1 })); return <><button className="sm" onClick={() => go(T.blocks[0].p, 28)}>⚡ قرّب على محطة المحول</button><button className="sm" onClick={() => go(T.poc, 45)}>🏭 لوحة 33 kV والربط مع الكهرباء</button>
         {T.net && <><label className="rf-ck"><input type="checkbox" checked={utN} onChange={e => setUtN(e.target.checked)} /> الكوابل</label>
@@ -778,18 +780,18 @@ export default function Roof({ ctl, part }) {
   if (!AZ && R.pts.length < 3) return <div className="warn">ارسم السطح أول بتبويب "الاتجاه"، وبعدها بتنرسم الألواح هون لحالها وبنحسب الظل.</div>;
   if (!AZ && !ctl.lastC) return <div className="warn">صمّم النظام أول (تبويب الاستهلاك ثم النظام)، وبعدها الألواح بتنرسم على السطح لحالها.</div>;
   return <div className="roofed">
-    <div className="rf-bar">{MODES.filter(([k]) => !ctl.viewOnly || k === 'pan').map(([k, l]) => <button key={k} className={(view3 && (k === 'load' || k === 'eroom') ? tool3 === k : mode === k) ? 'on' : ''} onClick={() => { if (view3 && (k === 'load' || k === 'eroom')) { setTool3(k); return; } setMode(k); setDraft([]); if (k === 'scale') setSecS('img'); }}>{l}</button>)}
-      <span className="rf-sp" />
-      {AZ && <span className="rf-loc"><input dir="auto" value={locQ} onChange={e => setLocQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') findPlace(); }} placeholder="ابحث عن منطقة أو lat, lon" /><button onClick={findPlace}>🔎</button></span>}
-      {!ctl.viewOnly && <button disabled={!ctl.canUndo()} onClick={() => ctl.undo()} title="تراجع (Ctrl+Z)">↶ تراجع</button>}
+    <div className="rf-bar">{MODES.filter(([k]) => !ctl.viewOnly || k === 'pan').map(([k, l]) => <button key={k} className={(view3 && (k === 'load' || k === 'eroom') ? tool3 === k : mode === k) ? 'on' : ''} onClick={() => { if (view3 && (k === 'load' || k === 'eroom')) { setTool3(k); return; } setMode(k); setDraft([]); if (k === 'scale') setSecS('img'); }}><Ti k={k} l={l} /></button>)}</div>
+    <div className="rf-bar rf-view">
+      {AZ && <span className="rf-loc"><input dir="auto" value={locQ} onChange={e => setLocQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') findPlace(); }} placeholder="ابحث عن منطقة أو lat, lon" /><button onClick={findPlace} aria-label="ابحث"><Search className="ti" /></button></span>}
+      {!ctl.viewOnly && <button disabled={!ctl.canUndo()} onClick={() => ctl.undo()} aria-label="تراجع" title="تراجع (Ctrl+Z)"><Undo2 className="ti" /></button>}
       <label className="rf-ck"><input type="checkbox" checked={!!(R.map && R.map.on)} onChange={e => commit(n => { n.map = { ...(n.map || {}), on: e.target.checked ? 1 : 0 }; })} /> صورة القمر الصناعي</label>
       {gOn && R.map && R.map.on ? <select value={gm ? 'g' : 'e'} onChange={e => commit(n => { n.map = { ...(n.map || {}), src: e.target.value }; })}><option value="g">Google</option><option value="e">Esri</option></select> : null}
-      {(I || (R.map && R.map.on)) && <label className="rf-ck" title="شفافية صورة القمر الصناعي تحت الرسمة: خففها لتقارن الرسمة مع الصورة">🖼 <input type="range" min="0" max="1" step="0.05" value={imgOp} onChange={e => setImgOp(+e.target.value)} style={{ width: 80 }} /></label>}
-      <button onClick={fitDraw} title="رجّع الشاشة على رسمة المشروع إذا ضاعت بالخريطة">🎯 ارجع للرسمة</button>
-      {!ctl.viewOnly && <button onClick={() => { setView3(true); setTool3(R.pts.length > 2 ? 'push' : 'rect'); }}>📐 رسم زي SketchUp</button>}
+      {(I || (R.map && R.map.on)) && <label className="rf-ck" title="شفافية صورة القمر الصناعي تحت الرسمة: خففها لتقارن الرسمة مع الصورة"><Blend className="ti" /><input aria-label="شفافية الصورة" type="range" min="0" max="1" step="0.05" value={imgOp} onChange={e => setImgOp(+e.target.value)} style={{ width: 80 }} /></label>}
+      <span className="inline-flex gap-1"><button onClick={() => setV(o => ({ ...o, s: o.s * 1.3 }))} aria-label="تكبير" title="تكبير"><Plus className="ti" /></button><button onClick={() => setV(o => ({ ...o, s: o.s / 1.3 }))} aria-label="تصغير" title="تصغير"><Minus className="ti" /></button></span>
+      <button onClick={fitDraw} title="رجّع الشاشة على رسمة المشروع إذا ضاعت بالخريطة"><Crosshair className="ti" />ارجع للرسمة</button>
+      {!ctl.viewOnly && <button onClick={() => { setView3(true); setTool3(R.pts.length > 2 ? 'push' : 'rect'); }}><Shapes className="ti" />رسم زي SketchUp</button>}
       {R.pts.length > 2 && <button onClick={dlRuby} title="SketchUp: Window → Ruby Console → load">⬇ SketchUp (Ruby)</button>}
-      <button className={view3 ? 'on' : ''} onClick={() => setView3(!view3)}>{view3 ? '🗺 رجوع للرسمة 2D' : '🧊 عرض ثلاثي الأبعاد 3D'}</button>
-      <button onClick={() => setV(o => ({ ...o, s: o.s * 1.3 }))}>＋</button><button onClick={() => setV(o => ({ ...o, s: o.s / 1.3 }))}>－</button></div>
+      <button className={view3 ? 'on' : ''} onClick={() => setView3(!view3)}>{view3 ? <><MapI className="ti" />رجوع للرسمة 2D</> : <><BoxI className="ti" />عرض ثلاثي الأبعاد 3D</>}</button></div>
     {R.zone && R.zone.length > 2 && <div className="rf-row"><span className="okc">🟩 الألواح محصورة بالمنطقة المسموحة ({fmt(Math.abs(RF.area(R.zone)), 1)} m² من {fmt(Math.abs(RF.area(R.pts)), 1)} m²)</span><button className="sm" onClick={() => commit(n => { delete n.zone; })}>× شيل المنطقة المسموحة</button></div>}
     <div className="rf-hint">{mode === 'zone' ? 'للمحلات بالمولات والمباني المشتركة: ارسم بالنقاط الجزء من السطح المسموح لك (Enter أو كبسة على أول نقطة لتسكّر). الألواح بتنحط جوّاه بس.' : mode === 'sys' ? 'امسك المنظومة واسحبها: كل الألواح والهيكل بيتحركوا مع بعض كبلوك واحد. اللوح اللي بيطلع برّا السطح أو فوق جسم بيختفي لحد ما ترجّعها.' : mode === 'loc' ? 'شغّل صورة القمر الصناعي، حرّك الخريطة لمكان المبنى أو الأرض، واضغط عليه: بيصير هو موقع المشروع (الإحداثيات ومركز الرسمة).' : mode === 'del' ? 'اضغط على نقطة زاوية لحذفها، أو جوّا جسم أو شجرة لحذفها.' : mode === 'move' ? 'اسحب أي نقطة لتحرّكها، أو اضغط على ضلع لتضيف نقطة جديدة عليه.' : mode === 'drop' ? 'اضغط مكان نزول الكوابل من السطح (الدرج أو الشفت). منه بنحسب الطريق لغرفة الكهرباء.' : mode === 'wand' ? 'اضغط بنص السطح بالصورة: الأداة بتلقى حدود السطح والأجسام اللي عليه (خزانات، بيت درج، مكيفات) لحالها. إذا طلع أكبر أو أصغر غيّر التسامح.' : mode === 'scale' ? 'اضغط على ضلع معروف طوله (أو نقطتين — بتلتصق بالزوايا)، واكتب الطول الحقيقي. الأداة بتكبّر أو بتصغّر الرسمة كلها بنفس النسبة.' : mode === 'nbr' ? 'ارسم المبنى المجاور اللي ممكن يعمل ظل على الألواح: اسحب مستطيل فوقه، أو اضغط زواياه نقطة نقطة وسكّره على أول نقطة (أو Enter). بينحط بارتفاع طابقين من الأرض، وبتعدّل طوابقه من لوحة الجسم.' : mode === 'roof' ? 'ارسم حدود السطح اللي رح تنحط عليه الألواح: اضغط لتضيف نقاط الزوايا، وارجع اضغط على أول نقطة (أو Enter) لتسكّر الشكل. Shift = خطوط مستقيمة 90°. Esc يلغي.' : mode === 'bld' ? (mode === 'bld' ? 'اسحب مستطيل فوق الجسم (بينحاذى مع حافة السطح) — أسرع طريقة للخزانات والغرف. أو ارسمه نقطة نقطة: ' : '') + 'اضغط لتضيف نقاط الزوايا، وارجع اضغط على أول نقطة (أو Enter) لتسكّر الشكل. Shift = خطوط مستقيمة 90°. Esc يلغي.' : mode === 'inv' ? 'اضغط مكان الانفيرتر (أو نقطة نزول الكوابل من السطح). منه بتنحسب أطوال كوابل الـ DC.' : mode === 'tree' ? 'اضغط مكان الشجرة، وبعدين عدّل نصف القطر والارتفاع من القائمة تحت.' : mode === 'edge' ? 'اضغط على حافة السطح اللي بدك الصفوف تكون موازية إلها، والأداة بتحسب الـ Azimuth لحالها.' : mode === 'move' ? 'اسحب أي نقطة لتعدّلها.' : 'اسحب لتحرك الخريطة، وعجلة الماوس للتكبير.'}
       {!lat && <b className="bad"> · حدد إحداثيات الموقع بتبويب 1 عشان تظهر صورة القمر الصناعي.</b>}</div>
@@ -843,7 +845,7 @@ export default function Roof({ ctl, part }) {
     {ana && anaView}
     {!view3 && !AZ && dimRow}{!view3 && !AZ && flRow}{!view3 && !AZ && vmsg && (mode === 'load' || mode === 'eroom') && <div className="rf-hint">{vmsg}</div>}
     {AZ ? <>
-    <div className="rf-secs">{SECS.map(([k, l, n]) => <button key={k} className={'rf-sec' + (sec === k ? ' on' : '')} onClick={() => setSec(k)}>{l}{n ? <span className="rf-secn">{n}</span> : null}</button>)}</div>
+    <div className="rf-secs">{SECS.map(([k, l, n]) => <button key={k} className={'rf-sec' + (sec === k ? ' on' : '')} onClick={() => setSec(k)}><Ti k={k === 'roof' ? 'bldg' : k} l={l} />{n ? <span className="rf-secn">{n}</span> : null}</button>)}</div>
     {vmsg && sec !== 'img' && <div className="rf-row rf-imgrow"><span className={vmsg[0] === '✓' ? 'okc' : 'mute'}>{vmsg}</span></div>}
     {sec === 'img' && <div className="rf-secb">
     {AZ && <div className="rf-row rf-imgrow">
@@ -1008,7 +1010,7 @@ export function FullDesign({ ctl }) {
 /* utility-scale ground plant: settings and the full electrical chain (lib/engine/utility.js) */
 /* 🔌 does the project need its own step-up transformer? (lib/engine/trafo.js) — every grid / hybrid project decides from its own numbers */
 function TrafoCard({ ctl, fd }) { const T = ctl.trafo(); if (!T) return null;
-  return <div className="card"><h2>🔌 هل المشروع بده محول؟ <small>القرار من أرقام المشروع نفسه: الحجم، محول الزبون، الاستهلاك بالموقع، المسافة، والكلفة</small></h2>
+  return <div className="card"><h2>هل المشروع بده محول؟ <small>القرار من أرقام المشروع نفسه: الحجم، محول الزبون، الاستهلاك بالموقع، المسافة، والكلفة</small></h2>
     <div className="rf-row">{fd('cTrKVA', 'محول الزبون الموجود kVA (فاضي = ما عنده، على 400 V)', 50)}{fd('tLvMax', 'حد الربط على 400 V kW (فاضي = 250)', 10)}{fd('tLen', 'المسافة لنقطة الربط m (فاضي = طول كابل الـ AC)', 5)}
       <label className="rf-f"><span>جهد شبكة التوزيع بالموقع</span><select value={ctl.f.tMV || ''} onChange={e => ctl.input('tMV', e.target.value)}>{[['', 'تلقائي (11 kV لحد 3 MW، بعدها 33 kV)'], ['11', '11 kV'], ['33', '33 kV'], ['6.6', '6.6 kV']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label></div>
     <div dangerouslySetInnerHTML={{ __html: ctl.trafoHTML() }} /></div>; }

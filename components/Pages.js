@@ -23,16 +23,16 @@ function BasisLine({ ctl }) { if (ctl.isOff() && ctl.f.dBasis === 'draw') return
   if (!ctl.domGrid()) return null; const b = ctl.basis(), ph = ctl.f.dPh, P = ctl.mod().Pmax || 0,
     kwp = x => P ? fmt(Math.floor(J.ampLimitKW(x) * J.SIZING.dcacMax[x] * 1000 / P + 1e-9) * P / 1000, 2) : fmt(J.ampLimitKW(x) * J.SIZING.dcacMax[x], 1);
   return <div className="rf-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}><b>أساس التصميم:</b>
-    <button className={'b sm' + (b === 'cons' ? ' pri' : '')} onClick={() => ctl.setBasis('cons')}>🧾 حسب استهلاك العميل</button>
-    <button className={'b sm' + (b === 'max' && ph === '1ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '1ph')}>📈 أكبر قدرة سنغل فيز: 3.68 kW · {kwp('1ph')} kWp</button>
-    <button className={'b sm' + (b === 'max' && ph === '3ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '3ph')}>📈 أكبر قدرة 3 فاز: 10 kW · {kwp('3ph')} kWp</button>
+    <button className={'b sm' + (b === 'cons' ? ' pri' : '')} onClick={() => ctl.setBasis('cons')}>حسب استهلاك العميل</button>
+    <button className={'b sm' + (b === 'max' && ph === '1ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '1ph')}>أكبر قدرة سنغل فيز: <bdi dir="ltr">3.68 kW · {kwp('1ph')} kWp</bdi></button>
+    <button className={'b sm' + (b === 'max' && ph === '3ph' ? ' pri' : '')} onClick={() => ctl.setBasis('max', '3ph')}>أكبر قدرة 3 فاز: <bdi dir="ltr">10 kW · {kwp('3ph')} kWp</bdi></button>
     {b === 'kwp' && <div className="info" style={{ width: '100%' }}>التصميم على الحجم اللي كتبته ({fmt(ctl.kwpNow(), 2)} kWp): الفاتورة الشهرية صارت {fmt(+ctl.f.b0 || 0, 0)} ك.و.س عشان الهيئة تسمح فيه. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : ''}</div>}
     {b === 'max' && <div className="info" style={{ width: '100%' }}>التصميم على أكبر قدرة بتسمح فيها الهيئة للمنزلي ({ph === '1ph' ? 'سنغل فيز 3.68 kW' : '3 فاز 10 kW'} AC). الفواتير صارت {fmt(ctl.maxBill(ph), 0)} ك.و.س/شهر (القدرة × 150 ك.و.س/ك.و)، والرسمة والمحاكاة عليها. {ctl.f.billsSave && ctl.f.billsSave.indexOf('"b":[""') < 0 ? 'فواتير العميل محفوظة وبترجع لما تختار "حسب استهلاك العميل".' : 'لما تدخل فواتير العميل، التصميم بيرجع على استهلاكه.'}</div>}</div>; }
 function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwpNow() * 100) / 100) : '', [kw, setKw] = useState(cur), [msg, setMsg] = useState(''), [dirty, setDirty] = useState(false);
   useEffect(() => { if (!dirty) setKw(cur); }, [cur]); // eslint-disable-line
   const after = r => { setMsg(r.msg); setDirty(false); const k = ctl.kwpNow(); if (k) setKw(String(Math.round(k * 100) / 100)); }, go = () => after(ctl.designKWp(kw)), L = msg && ctl.out.kwLand;
-  return <div className="card"><h2>⚡ حجم النظام المطلوب <small>Target size</small></h2>
-    <div className="r2"><label>kWp<input type="number" step="0.1" min="0" value={kw} onChange={e => { setKw(e.target.value); setDirty(true); }} placeholder={ctl.kwpNow() ? fmt(ctl.kwpNow(), 2) : 'مثلاً 20'} onKeyDown={e => { if (e.key === 'Enter') go(); }} /></label>
+  return <div className="card"><h2>حجم النظام المطلوب <small>Target size</small></h2>
+    <div className="r2"><label style={{ margin: 0 }}>kWp<input type="number" step="0.1" min="0" value={kw} onChange={e => { setKw(e.target.value); setDirty(true); }} placeholder={ctl.kwpNow() ? fmt(ctl.kwpNow(), 2) : 'مثلاً 20'} onKeyDown={e => { if (e.key === 'Enter') go(); }} /></label>
       <button className="b pri" style={{ alignSelf: 'end' }} onClick={go}>صمّم على هالحجم</button></div>
     <div className="mute" style={{ marginTop: 6 }}>الخانة بتعرض الحجم الحالي، وبتتحدث لما تغيّر الرسمة أو التصميم. اكتب حجم جديد واضغط صمّم: الألواح والـ strings والانفيرتر والبطاريات والرسمة كلهم بيتبعوه.</div>
     {msg && <div className={msg[0] === '✓' && !L ? 'info' : 'warn'}>{msg}</div>}
@@ -45,13 +45,14 @@ function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwp
 export const MECHS = [['netOn', 'صافي القيمة — نفس الموقع (صافي القياس)'], ['netOff', 'صافي القيمة — خارج الموقع (الوشاح، ≥30 ك.و)'], ['zero', 'التصدير الصفري'], ['sellAll', 'تصدير الكل واستجرار الكل']];
 export function MechAuto({ ctl }) {
   return <>{ctl.mechMsg && <div className="info">{ctl.mechMsg}</div>}
-    {ctl.f.mechMan === '1' && <button className="b sm" onClick={() => ctl.mechAuto()}>🤖 رجّعها على الأنسب للقطاع تلقائياً</button>}
+    {ctl.f.mechMan === '1' && <button className="b sm" onClick={() => ctl.mechAuto()}>رجّعها على الأنسب للقطاع تلقائياً</button>}
     <div className="mute">العدادات: {J.meters(ctl.f.mech || 'netOn', ctl.subPh()).map(m => m.ar).join(' + ')} (بتطلع بالمخطط الكهربائي وبالرسم 3D).</div>
     <MechApplies ctl={ctl} /></>;
 }
 export function MechApplies({ ctl }) {
   const A = J.mechApplies(ctl.f.mech || 'netOn', ctl.f.sector, ctl.subPh(), ctl.num('fee'), ctl.num('bb'));
-  return <div className="mapp"><b>شو بينطبق على هالتصميم وشو ما بينطبق</b><table><tbody>{A.map((r, i) => <tr key={i} className={r.on ? 'on' : 'offr'}><td>{r.on ? '✅' : '➖'}</td><td><b>{r.k}</b></td><td>{r.v}<div className="mute">{r.src}</div></td></tr>)}</tbody></table></div>;
+  const on = A.filter(r => r.on).length;
+  return <details className="mapp"><summary><b>شو بينطبق على هالتصميم وشو ما بينطبق</b> <span className="cnt" translate="no">{on} / {A.length}</span></summary><table><tbody>{A.map((r, i) => <tr key={i} className={r.on ? 'on' : 'offr'}><td>{r.on ? '✓' : '–'}</td><td><b>{r.k}</b></td><td>{r.v}<div className="mute">{r.src}</div></td></tr>)}</tbody></table></details>;
 }
 export function MechRules({ mech, sector }) {
   return <details className="mrules"><summary><b>قواعد الهيئة لهالطريقة بالتفصيل</b></summary><table><tbody>{J.mechRules(mech || 'netOn', sector).map(([k, v, src], i) => <tr key={i}><td><b>{k}</b></td><td>{v}<div className="mute">{src}</div></td></tr>)}</tbody></table></details>;
@@ -59,36 +60,40 @@ export function MechRules({ mech, sector }) {
 /* 1 · project & site */
 export function PSite({ ctl }) {
   return (
-    <div className="grid">
+    <div className="cols">
+      <div>
       <div className="card"><h2>نوع النظام <small>System type</small></h2>
         <Sel ctl={ctl} id="stype" bare options={[['grid', 'مربوط على الشبكة (On-grid)'], ['hybrid', 'هجين: شبكة + بطاريات (Hybrid)'], ['offgrid', 'منفصل عن الشبكة + بطاريات (Off-grid / Stand-alone)'], ['offgrid_nb', 'منفصل بدون بطاريات (Off-grid / PV direct)'], ['pump', '💧 ضخ مي من بير (Solar pumping)']]} />
         <div className="mute" style={{ marginTop: 6 }}>{STYPE_INFO[ctl.isPump() ? 'pump' : ctl.stype()]}</div>
         {!ctl.isOff() && <><label>طريقة الربط مع شركة الكهرباء</label><Sel ctl={ctl} id="mech" bare options={MECHS} /><MechAuto ctl={ctl} /><MechRules mech={ctl.f.mech} sector={ctl.f.sector} /></>}
         <div className="info">الخطوات: اختار نوع النظام والموقع هون، وبعدين الميل والاتجاه بتبويب 2، وبعدين الفواتير (kWh) أو الأحمال بتبويب 3، والبرنامج بيصمم لحاله. التعديل بتبويب 4، والمحاكاة بتبويب 6.</div>
       </div>
+      <div className="card"><h2>بيانات الطقس <small>Meteo</small></h2>
+        <div className="mute">PVGIS 5.3 TMY ساعي (SARAH3 + ERA5) لأي إحداثيات، بيوصل عن طريق سيرفر الموقع نفسه. النموذج معاير على تقرير PVsyst لمشروع مدامة يجوز 2 (VCZ)، والفرق +0.1٪ سنوياً.</div>
+        <details className="more"><summary>شو بيصير إذا PVGIS ما رد؟</summary><div className="mute">إذا PVGIS ما رد: الأداة بتعيد المحاولة (3 مرات على السيرفر وبعدها عن طريق Supabase)، وبعدها بتجيب <b>NASA POWER</b> (سنة نموذجية من آخر 5 سنين ساعية، شبكة ~50 km، أقل دقة)، وإذا كمان ما رد بتستعمل بيانات مدمجة لأقرب مدينة أردنية (13 مدينة من PVGIS، معدل يوم لكل شهر، ±1–3٪). وبتكتب المصدر بالتقرير.</div></details>
+        <Sel ctl={ctl} id="wxS" label="المصدر الأول (بدون ملف)" options={[['', 'PVGIS (الافتراضي) ← NASA POWER احتياط'], ['nasa', 'NASA POWER أولاً (للمقارنة)']]} />
+        <label>ملف Meteonorm / PVsyst</label>
+        <input type="file" accept=".json,.csv,.txt,.met,.MET,.tm2,.tm3,.epw,.dat,.prn" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); e.target.value = ''; }} />
+        <details className="more"><summary>كيف أجيب الملف؟</summary><div className="mute">عشان النتائج تطابق تقرير PVsyst: من PVsyst صدّر بيانات الطقس الساعية CSV (Meteo tables and graphs ← Export)، أو من Meteonorm بصيغة PVsyst / Standard / EPW / TMY3. كمان بيقبل PVGIS JSON/CSV وأي CSV ساعي فيه GHI + DHI — 8760 ساعة (سنة كبيسة بتنشال 29 شباط). الملف بينحفظ مع المشروع وبينستعمل بدل PVGIS.</div></details>
+        <Html html={ctl.out.wInfo} className="mute" />
+        {ctl.fileWeather && !ctl.viewOnly ? <button className="b" onClick={() => ctl.clearWeatherFile()}>شيل الملف وارجع لـ PVGIS</button> : null}
+      </div>
+      </div><div>
+      <KwpCard ctl={ctl} />
       <div className="card"><h2>نوع المشروع <small>Building type</small></h2>
         <Sel ctl={ctl} id="btype" bare options={[['', '— اختار —']].concat(BTYPES.map(b => [b[0], b[1]]))} />
         <div className="mute" style={{ marginTop: 6 }}>بيحدد فئة التعرفة الافتراضية بتبويب 3 (بتقدر تغيّرها هناك).</div>
       </div>
-      <KwpCard ctl={ctl} />
       <div className="card"><h2>الموقع الجغرافي <small>Geographical site</small></h2>
         <Sel ctl={ctl} id="city" label="الموقع" options={CITIES.map((c, i) => [String(i), c[0]])} />
         <div className="r2"><Fd ctl={ctl} id="lat" label="خط العرض (°N)" step="0.0001" /><Fd ctl={ctl} id="lon" label="خط الطول (°E)" step="0.0001" /></div>
         <div className="r2"><Fd ctl={ctl} id="tz" label="المنطقة الزمنية" /><Fd ctl={ctl} id="alb" label="Albedo" step="0.05" /></div>
       </div>
-      <div className="card"><h2>بيانات الطقس <small>Meteo</small></h2>
-        <div className="info">PVGIS 5.3 TMY ساعي (SARAH3 + ERA5) لأي إحداثيات، بيوصل عن طريق سيرفر الموقع نفسه. النموذج معاير على تقرير PVsyst لمشروع مدامة يجوز 2 (VCZ)، والفرق +0.1٪ سنوياً.</div>
-        <div className="mute">إذا PVGIS ما رد: الأداة بتعيد المحاولة (3 مرات على السيرفر وبعدها عن طريق Supabase)، وبعدها بتجيب <b>NASA POWER</b> (سنة نموذجية من آخر 5 سنين ساعية، شبكة ~50 km، أقل دقة)، وإذا كمان ما رد بتستعمل بيانات مدمجة لأقرب مدينة أردنية (13 مدينة من PVGIS، معدل يوم لكل شهر، ±1–3٪). وبتكتب المصدر بالتقرير.</div>
-        <Sel ctl={ctl} id="wxS" label="المصدر الأول (بدون ملف)" options={[['', 'PVGIS (الافتراضي) ← NASA POWER احتياط'], ['nasa', 'NASA POWER أولاً (للمقارنة)']]} />
-        <label>ملف Meteonorm / PVsyst عشان النتائج تطابق تقرير PVsyst: من PVsyst صدّر بيانات الطقس الساعية CSV (Meteo tables and graphs ← Export)، أو من Meteonorm بصيغة PVsyst / Standard / EPW / TMY3. كمان بيقبل PVGIS JSON/CSV وأي CSV ساعي فيه GHI + DHI — 8760 ساعة (سنة كبيسة بتنشال 29 شباط). الملف بينحفظ مع المشروع وبينستعمل بدل PVGIS.</label>
-        <input type="file" accept=".json,.csv,.txt,.met,.MET,.tm2,.tm3,.epw,.dat,.prn" onChange={async e => { const f = e.target.files[0]; if (f) ctl.loadWeatherFile(f.name, await readFile(f)); e.target.value = ''; }} />
-        <Html html={ctl.out.wInfo} className="mute" />
-        {ctl.fileWeather && !ctl.viewOnly ? <button className="b" onClick={() => ctl.clearWeatherFile()}>شيل الملف وارجع لـ PVGIS</button> : null}
-      </div>
       <div className="card"><h2>إعدادات المشروع <small>Project settings — design temperatures</small></h2>
         <div className="r2"><Fd ctl={ctl} id="tMin" label="أدنى حرارة لحد الجهد المطلق (Voc max) °C" /><Fd ctl={ctl} id="tWin" label="حرارة تشغيل الشتاء (Vmpp max) °C" /></div>
         <div className="r2"><Fd ctl={ctl} id="tSum" label="حرارة تشغيل الصيف (Vmpp min) °C" /><Fd ctl={ctl} id="vSys" label="أقصى جهد للنظام (V)" /></div>
         <div className="mute">{DESIGN_T_SRC}</div>
+      </div>
       </div>
     </div>
   );
@@ -258,7 +263,7 @@ export function PumpSketch({ r, well }) {
 function PumpCard({ ctl }) {
   const r = ctl.pump(), f2 = (x, d) => fmt(x, d == null ? 2 : d), row = (k, v, why) => <tr key={k}><td>{k}</td><td className="n" dir="ltr" style={{ whiteSpace: 'nowrap' }}>{v}</td><td className="mute">{why}</td></tr>;
   const kw = ctl.f.pMode === 'kw', well = +ctl.f.pWell || 0, S2 = r.str, applied = ctl.loads.some(l => /^مضخة غاطسة/.test(l.n || ''));
-  return <div className="card"><h2>💧 حساب مضخة البير <small>Solar water pumping</small></h2>
+  return <div className="card"><h2>حساب مضخة البير <small>Solar water pumping</small></h2>
     <div className="tabs"><button className={kw ? '' : 'on'} onClick={() => ctl.input('pMode', 'well')}>أحسبها من أرقام البير</button><button className={kw ? 'on' : ''} onClick={() => ctl.input('pMode', 'kw')}>عندي قدرة المضخة</button></div>
     {kw ? <>
       <div className="mute">المضخة موجودة أو مختارة: قدرتها من لوحة الموتور بتكفي لتصميم الألواح والـ VFD. (لو بدك تتأكد إنها بتعطي كمية المي، احسبها من أرقام البير.)</div>
@@ -307,10 +312,10 @@ export function PSystem({ ctl }) {
   const OR = ctl.orRes, ob = OR && OR.top && OR.top[0];
   return (<>
     <BestCard ctl={ctl} />
-    <div className="info" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span>⚙ <b>مُحسِّن التصميم (بحوث العمليات)</b>: بيجرب كل لوح وانفيرتر بالقاعدة مع طول السلسلة والميل والمسافة بين الصفوف، وبيطلعلك أرخص 3 تصاميم للكيلوواط ساعة مع المعادلات.{ob && OR.base ? ' آخر نتيجة: الأفضل ' + fmt(ob.lcoe, 2) + ' فلس/kWh بدل ' + fmt(OR.base.lcoe, 2) + ' لتصميمك.' : ''}</span>
-      <button className="b pri" onClick={() => ctl.orOpen(!ob)}>{OR && OR.busy ? 'جاري التجريب…' : ob ? 'شوف النتيجة ↓' : '⚙ احسب أفضل تصميم'}</button></div>
-    <div className="grid">
-      <KwpCard ctl={ctl} />
+    <div className="info" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><span><b>مُحسِّن التصميم (بحوث العمليات)</b>: بيجرب كل لوح وانفيرتر بالقاعدة مع طول السلسلة والميل والمسافة بين الصفوف، وبيطلعلك أرخص 3 تصاميم للكيلوواط ساعة مع المعادلات.{ob && OR.base ? ' آخر نتيجة: الأفضل ' + fmt(ob.lcoe, 2) + ' فلس/kWh بدل ' + fmt(OR.base.lcoe, 2) + ' لتصميمك.' : ''}</span>
+      <button className="b pri" onClick={() => ctl.orOpen(!ob)}>{OR && OR.busy ? 'جاري التجريب…' : ob ? 'شوف النتيجة ↓' : 'احسب أفضل تصميم'}</button></div>
+    <div className="cols">
+      <div>
       <div className="card"><h2>اللوح الشمسي <small>PV module — datasheet</small></h2>
         <Picker ctl={ctl} id="modP" />
         <LibraryPick ctl={ctl} id="modP" />
@@ -340,12 +345,15 @@ export function PSystem({ ctl }) {
         <div className="mute">SOC أدنى 10٪ وإيقاف الشحن 96٪ من تقرير PVsyst تبع مدامة. فصل الأحمال غير الحرجة وأيام الاستقلالية إنت بتحددهم (أيام الاستقلالية الفاضية = 1).</div>
         <Html html={ctl.out.batInfo} />
       </div>}
+      </div><div>
+      <KwpCard ctl={ctl} />
       <div className="card"><h2>المصفوفة <small>Array design</small></h2>
         <div className="r3"><Fd ctl={ctl} id="nInv" label="عدد الانفيرترات" /><Fd ctl={ctl} id="ns" label="ألواح بالـ string (Ns)" /><Fd ctl={ctl} id="nstr" label="strings لكل انفيرتر" /></div>
         <div className="r2"><Fd ctl={ctl} id="dcacT" label={off ? 'DC/AC المستهدف (بدون حد قانوني للمنفصل)' : 'DC/AC المستهدف'} step="0.05" />
           <div><label>&nbsp;</label><button className="b" style={{ width: '100%' }} onClick={() => { ctl.roofFollow(); ctl.autoS(); ctl.syncLater(); }}>توزيع تلقائي للـ strings</button></div></div>
         <button className="b" style={{ width: '100%', marginTop: 8 }} onClick={() => { ctl.roofFollow(); ctl.fromBills(); ctl.syncLater(); }}>{off ? 'حجّم من الأحمال (نظام منفصل — بدون قيود الهيئة)' : 'حجّم من الفواتير حسب أنظمة الهيئة (تبويب 3)'}</button>
         <Html html={ctl.out.sizeMsg} />
+      </div>
       </div>
     </div>
     <div className="card"><h2>فحص الـ Strings <small>PVsyst sizing conditions</small></h2><Html html={ctl.out.sysChk} /></div>
@@ -365,7 +373,7 @@ export function PSystem({ ctl }) {
 function BatCard({ ctl }) {
   const R = ctl.batRes, [busy, setBusy] = useState(false), go = async ap => { setBusy(true); await ctl.batBalance(ap); setBusy(false); if (ap && ctl.repData) ctl.run(); };
   const pct = x => fmt(x * 100, 1) + '%', cur = ctl.num('bN') || 1;
-  return <div className="card"><h2>⚖ موازنة البطاريات <small>Battery balance — للألواح والانفيرتر الحاليين</small></h2>
+  return <div className="card"><h2>موازنة البطاريات <small>Battery balance — للألواح والانفيرتر الحاليين</small></h2>
     {R && R.hyb && <div className="info">نظام هجين: كل kWh بيطلع من البطارية بيوفّر سعر الكهرباء من الشبكة ({fmt(R.tariff * 1000, 0)} فلس) ناقص اللي كان رح ينحسبلك لو انصدّر. {R.mech === 'netOn' ? 'بصافي القياس الفائض المصدّر بينحسب بنفس السعر، فالبطارية تقريباً ما بتوفر فلوس: قيمتها احتياط وقت انقطاع الكهرباء. احسب حجمها على الأحمال الحرجة وساعات الانقطاع، مش على التوفير.' : 'قيمة الكيلوواط المخزّن هون = ' + fmt(R.V * 1000, 0) + ' فلس.'} هون الأداة بتنصح بس وما بتغيّر عدد البطاريات لحالها.</div>}
     <div className="mute">بتجرب كل أحجام البنك على نفس الألواح والانفيرتر سنة كاملة، وبتختار اللي بيعطي أعلى صافي: (الطاقة المفيدة بالسنة × عمر البطارية × قيمة الكيلوواط من البديل، متل المولد) ناقص سعر البطاريات، بشرط ما تنزل التغطية الشمسية عن الحد اللي بتحطه. يعني بتزيد بطارية بس إذا بتخزّن فائض بينصرف فعلاً وبتسدّ تمنها، وما بتزيد بطاريات بتخزّن فائض بيضيع.</div>
     <div className="rf-row" style={{ marginTop: 8 }}><label className="rf-f" style={{ maxWidth: 260 }} hidden={ctl.stype() === 'hybrid'}><span>قيمة الكيلوواط من البديل (مولد) JD</span><input type="number" step="0.01" min="0" value={ctl.f.vAlt || 0.3} onChange={e => ctl.input('vAlt', e.target.value)} /></label>

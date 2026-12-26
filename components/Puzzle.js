@@ -31,7 +31,7 @@ function PieceSVG({ p, pxm, max, col }) { const P = ptsOf(p); if (!P.length) ret
 export default function Puzzle({ ctl }) {
   const val = k => ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : '';
   const X = useMemo(() => buildPuzzle(ctl, val), [ctl.lastC, ctl.f.xMpd, ctl.f.xKgd, ctl.f.xSpd, ctl.f.xCrew, ctl.f.xPpd, ctl.f.xTpd, ctl.f.xTeams, ctl.f.roof, ctl.f.ns, ctl.f.nstr, ctl.f.nInv, ctl.f.mount]); // eslint-disable-line
-  if (X.miss) return <div className="card noprint" id="x-puzzle"><h2>🧩 بزل التركيب</h2><div className="warn">{X.miss}</div></div>;
+  if (X.miss) return <div className="card noprint" id="x-puzzle"><h2>بزل التركيب</h2><div className="warn">{X.miss}</div></div>;
   return <PuzzleIn ctl={ctl} X={X} />;
 }
 
@@ -101,7 +101,7 @@ function PuzzleIn({ ctl, X }) {
     : p.stg === 'I' ? ['ثبّت الانفيرترات/الصناديق بالمكان المعلّم، بتهوية حسب الداتا شيت، ووصّل مداخل الـ Strings والتأريض.'] : p.stg === 'T' ? ['قاعدة خرسانية جاهزة، تنزيل بالكرين، توصيل LV/MV والتأريض.'] : p.stg === 'V' ? ['خندق ≈ 1.0 m، رمل وبلاط وشريط تحذير، نهايات 36 kV من فني معتمد، وفحص VLF.'] : ['تشغيل بلوك بلوك، فحص IEC 62446-1، التسليم والمخططات كما نُفّذت.'];
   const crews = Array.from({ length: X.teams }, (_, k) => k), maxMini = 230;
   return <div className="card noprint" id="x-puzzle" translate="no">
-    <h2>🏗 التنفيذ يوم بيوم <small>خط زمني للمشروع ← بلوكاته ← أيام العمل · كل يوم: ▶ ابدأ ثم ✓ خلصنا · المقاسات حقيقية بالمتر</small></h2>
+    <h2>التنفيذ يوم بيوم <small>خط زمني للمشروع ← بلوكاته ← أيام العمل · كل يوم: ▶ ابدأ ثم ✓ خلصنا · المقاسات حقيقية بالمتر</small></h2>
     {mode === '3d' ? null : <div className="xp-top">
       <div className="xp-clock"><div className="mute">📅 اليوم المخطط</div><b>{d + 1} / {X.days}</b><div className="mute">{X.teams} طاقم × {X.crew} أشخاص</div></div>
       <div className="xp-prog"><div className="mute">الإنجاز {nD} / {PC.length} قطعة · {pct}٪ من أيام العمل{t0 ? ' · بلّشت ' + new Date(t0).toLocaleDateString('en-GB') + ' (' + gone + ' يوم) والمنجز بيوصل لليوم ' + ahead + ' من الخطة' : ''}</div><div className="xp-bar"><i style={{ width: pct + '%' }} /></div>

@@ -6,16 +6,16 @@ export default async function Login({ searchParams }) {
   const sp = (await searchParams) || {};
   const bad = sp.e === '1', next = typeof sp.next === 'string' ? sp.next : '/';
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5f7fa', fontFamily: 'Tajawal, sans-serif', padding: 16 }}>
-      <form method="post" action="/api/login" style={{ background: '#fff', borderRadius: 14, boxShadow: '0 6px 24px rgba(0,0,0,.08)', padding: '32px 28px', width: '100%', maxWidth: 360, textAlign: 'center' }}>
-        <img src="/logo.png" alt="Sanam PV" style={{ width: 96, height: 'auto', margin: '0 auto 12px', display: 'block' }} />
-        <h1 style={{ fontSize: 20, fontWeight: 800, margin: '0 0 4px' }}>Sanam PV Design Tool</h1>
-        <p style={{ color: '#667', fontSize: 14, margin: '0 0 20px' }}>اكتب كلمة السر للدخول</p>
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <form method="post" action="/api/login" className="w-full max-w-[380px] rounded-2xl border border-slate-200 bg-white px-7 py-9 text-center">
+        <img src="/logo.png" alt="Sanam PV" className="mx-auto mb-5 w-28" />
+        <h1 className="text-xl font-bold text-slate-900">Sanam PV Design Tool</h1>
+        <p className="mb-6 mt-1 text-sm text-slate-600">اكتب كلمة السر للدخول</p>
         <input type="hidden" name="next" value={next} />
-        <input name="password" type="password" required autoFocus autoComplete="current-password" placeholder="كلمة السر"
-          style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', fontSize: 16, border: '1px solid ' + (bad ? '#d33' : '#ccd'), borderRadius: 10, outline: 'none', textAlign: 'center' }} />
-        {bad && <p style={{ color: '#d33', fontSize: 13, margin: '8px 0 0' }}>كلمة السر غلط، جرّب مرة ثانية</p>}
-        <button type="submit" style={{ marginTop: 16, width: '100%', padding: '12px', fontSize: 16, fontWeight: 700, color: '#fff', background: '#f59e0b', border: 0, borderRadius: 10, cursor: 'pointer' }}>دخول</button>
+        <input name="password" type="password" required autoFocus autoComplete="current-password" placeholder="كلمة السر" aria-label="كلمة السر" aria-invalid={bad || undefined}
+          className={'h-12 w-full rounded-xl border bg-white px-4 text-center text-base focus:outline-none focus:ring-3 focus:ring-brand-500/25 ' + (bad ? 'border-red-600' : 'border-slate-300 focus:border-brand-600')} />
+        {bad && <p role="alert" className="mt-2 text-sm text-red-700">كلمة السر غلط، جرّب مرة ثانية</p>}
+        <button type="submit" className="mt-4 h-12 w-full cursor-pointer rounded-xl bg-amber-400 text-base font-bold text-navy hover:bg-amber-300">دخول</button>
       </form>
     </main>
   );

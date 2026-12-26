@@ -31,7 +31,7 @@ function Shots3D({ ctl, shots, setShots, paused, loc }) {
   const sig = JSON.stringify([ctl.f.puid || ctl.f.pname, R0 && R0.pts, R0 && R0.lay && [R0.lay.loadPos, R0.lay.roomPos], Y && Y.n, str && [str.ns, str.nTot], ctl.f.mount]); // a new project or a changed design → new pictures
   useEffect(() => { if (ran.current === sig || !Y || !Y.n) return; ran.current = sig; setShots([]); const t = setTimeout(auto, 300); return () => clearTimeout(t); }, [sig]); // eslint-disable-line
   if (!R0 || !Y || !Y.n) return <div className="warn">ارسم السطح/الأرض بتبويب «الاتجاه والرسم» عشان تطلع صور الـ 3D.</div>;
-  return <div className="noprint card" id="x-3d"><h2>📸 صور الـ 3D للتقرير <small>لف الكاميرا بالماوس وأضف أي زاوية</small></h2>
+  return <div className="noprint card" id="x-3d"><h2>صور الـ 3D للتقرير <small>لف الكاميرا بالماوس وأضف أي زاوية</small></h2>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
       <button className={'b pri' + (busy ? ' busy' : '')} disabled={busy} onClick={auto}>🔄 صوّر الزوايا القياسية من جديد</button>
       <button className="sm" disabled={busy} onClick={() => { const u = shot.current && shot.current.take('cur'); if (u) setShots(s => s.concat([{ v: 'cur', t: 'زاوية مختارة ' + (s.filter(x => x.v === 'cur').length + 1), u }])); else ctl.toast('ما قدرت آخذ صورة', 'bad'); }}>➕ أضف الزاوية الحالية</button>
@@ -58,7 +58,7 @@ export default function ExecPage({ ctl }) {
   return <>
     <PlantGap ctl={ctl} />
     <div className="grid noprint">
-      <div className="card"><h2>🏗 تقرير التنفيذ <small>كل اللي بيلزم فريق الموقع</small></h2>
+      <div className="card"><h2>تقرير التنفيذ <small>كل اللي بيلزم فريق الموقع</small></h2>
         <div className="mute">التقرير بيتجمّع لحاله من التصميم: المخططات 2D وصور الـ 3D ومواصفات كل عنصر وطرق التركيب والمقاسات وجدول الـ Strings وقائمة المواد والعدة والفحص والتسليم. أي تعديل بالتصميم بيتحدّث هون فوراً.</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}><button className="b pri" onClick={print}>🖨 طباعة / PDF</button></div></div>
       <div className="card"><h2>معدلات البرنامج الزمني <small>افتراضات، بتنحفظ مع المشروع</small></h2>

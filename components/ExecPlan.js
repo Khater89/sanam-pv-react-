@@ -37,7 +37,7 @@ export default function ExecPlan({ ctl }) {
   const In = (k, label, step) => <div><label>{label}</label><input type="number" step={step} value={ctl.f[k] != null && ctl.f[k] !== '' ? ctl.f[k] : ''} placeholder={String(k === 'xTeams' ? X.rates.teams : XP_RATES[k])} onChange={e => { ctl.set(k, e.target.value); bump(x => x + 1); ctl.emit(); }} /></div>;
   const pct = nS ? Math.round(nD / nS * 100) : 0, pT = elapsed(st.proj);
   return <div className="card noprint" id="x-plan">
-    <h2>📖 شرح خطوات التنفيذ <small>مرجع لكل خطوة: شو تجيب، وين تركّب، المقاسات وليش · التقدم والعدادات بالخط الزمني فوق (واحد بس للمشروع)</small></h2>
+    <h2>شرح خطوات التنفيذ <small>مرجع لكل خطوة: شو تجيب، وين تركّب، المقاسات وليش · التقدم والعدادات بالخط الزمني فوق (واحد بس للمشروع)</small></h2>
     <details className="xp-rates"><summary>معدلات الوقت (بتنحفظ مع المشروع)</summary>
       <div className="r4">{In('xTeams', 'عدد الفرق بنفس الوقت', 1)}{In('xCrew', 'أشخاص بالفرقة', 1)}{In('xMpd', 'ألواح/يوم للفرقة', 5)}{In('xKgd', 'kg حديد/يوم للفرقة', 50)}{In('xSpd', 'strings/يوم للفرقة', 1)}{In('xPpd', 'قواعد/يوم للفرقة', 5)}{In('xTpd', 'm خندق/يوم للفرقة', 10)}</div>
       <div className="mute">هاي المعدلات بتحسب أيام العمل بالخط الزمني فوق: الكمية ÷ (المعدل × عدد الطواقم)، واليوم {X.day} ساعات.</div></details>

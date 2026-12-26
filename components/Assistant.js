@@ -1,6 +1,7 @@
 'use client';
 /* 🤖 design assistant: a chat panel on every page. It reads the open project, designs the system when asked, and finds and fixes design
    errors, through the tools in lib/assistant.js (run here on the controller); /api/assistant relays to Claude. */
+import { Sparkles, Link2 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { TOOLS, runTool, state, issues } from '@/lib/assistant';
 
@@ -72,9 +73,10 @@ export default function Assistant({ ctl }) {
     if (k && on) { setEng({ on: true, st: '' }); engLoop(k); } return () => { if (engRef.current) engRef.current.ac.abort(); engRef.current = null; }; }, [ctl]); // stays linked after a reload
   const engBtn = <button className={'sm' + (eng.on ? ' ai-eng-on' : '')} onClick={engToggle} title={eng.on ? 'المهندس مربوط: اضغط لفصله' : 'اربط موظف المهندس (لوحة فريق سنام) بهالأداة'}>{eng.on ? '🔗 المهندس مربوط' : '🔗 ربط المهندس'}{eng.st ? ' · ' + eng.st : ''}</button>;
 
-  if (!open) return <button className="ai-fab" onClick={() => setOpen(true)} title="المساعد الذكي للتصميم">🤖 المساعد{eng.on ? ' · 🔗' : ''}</button>;
+  useEffect(() => { const f = () => setOpen(o => !o); window.addEventListener('sanam:assistant', f); return () => window.removeEventListener('sanam:assistant', f); }, []); // the button in the side rail
+  if (!open) return <button className={'ai-fab' + (eng.on ? ' eng' : '')} onClick={() => setOpen(true)} title="المساعد الذكي للتصميم"><Sparkles aria-hidden="true" />المساعد{eng.on ? <Link2 aria-label="المهندس مربوط" /> : null}</button>;
   return <div className="ai-pan" role="dialog" aria-label="المساعد الذكي">
-    <div className="ai-hd"><b>🤖 مساعد التصميم</b><span className="ai-sp" />{engBtn}
+    <div className="ai-hd"><Sparkles aria-hidden="true" /><b>مساعد التصميم</b><span className="ai-sp" />{engBtn}
       <button className="sm" onClick={() => { hist.current = []; setMsgs([]); }} title="محادثة جديدة">↺ جديد</button><button className="sm" onClick={() => setOpen(false)}>✕</button></div>
     {engAsk != null && <form className="ai-key" onSubmit={e => { e.preventDefault(); engStart(engAsk); }}>
       <label>🔑 مفتاح ربط المهندس (ENGINEER_TOKEN)</label>

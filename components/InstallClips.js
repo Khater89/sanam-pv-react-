@@ -164,7 +164,7 @@ export default function InstallClips({ ctl, onRec }) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'video/webm' })); a.download = (ctl.f.pname || 'sanam') + '-' + (cur + 1) + '-' + clip.id + '.webm'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
     catch (e) { ctl.toast && ctl.toast('ما قدرت أسجل الفيديو بهالمتصفح'); } finally { trk.current = null; setRec(false); onRec && onRec(false); } };
   if (!M) return null;
-  return <div className="noprint card"><h2>🎬 فيديوهات التركيب <small>قصيرة، من التصميم نفسه: من وين نبلش وأي طاولة أول</small></h2>
+  return <div className="noprint card"><h2>فيديوهات التركيب <small>قصيرة، من التصميم نفسه: من وين نبلش وأي طاولة أول</small></h2>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{clips.map((c, i) => <button key={c.id} className={'sm' + (i === cur ? ' on' : '')} onClick={() => setCur(i)}>{i + 1}. {c.t} <span className="mute">({Math.round(c.dur)} ث)</span></button>)}</div>
     <canvas ref={cv} width={W} height={H} style={{ width: '100%', maxWidth: W, borderRadius: 10, border: '1px solid #e2e8f0', background: C.bg }} />
     <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>

@@ -39,7 +39,7 @@ export default function QuotePage({ ctl }) {
         {ctl.isPump && ctl.isPump() && <div className="r2">{In({ k: "qPump", label: "سعر المضخة الغاطسة مع الموتور JD (0 = مش ضمن العرض)", step: "10" })}</div>}
         <div className="mute">هامش الربح والاحتياط بيتوزعوا على كل بند، فالعميل بيشوف سعر كل بند نهائي. ضريبة المبيعات: أنظمة الطاقة المتجددة بالأردن عادةً معفاة، تأكد من وضع مشروعك وعدّل النسبة.</div>
       </div>
-      {(Q.st === 'grid' || Q.st === 'hybrid') && <div className="card"><h2>💡 الفاتورة الشهرية والتقسيط <small>للكرت «فاتورتك الشهرية قبل وبعد»</small></h2>
+      {(Q.st === 'grid' || Q.st === 'hybrid') && <div className="card"><h2>الفاتورة الشهرية والتقسيط <small>للكرت «فاتورتك الشهرية قبل وبعد»</small></h2>
         <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={bval('lnOn') === '1'} onChange={e => ctl.input('lnOn', e.target.checked ? '1' : '0')} /> العميل بيشتري بالتقسيط (بيبيّن القسط + الفاتورة الجديدة)</label>
         {bval('lnOn') === '1' && <div className="r4">{BIn('lnPrice', 'سعر النظام JD (فاضي = مجموع العرض ' + j0(Q.total || 0) + ')', '10')}{BIn('lnDown', 'دفعة أولى %', '5')}{BIn('lnMonths', 'عدد الأشهر', '6')}{BIn('lnRate', 'مرابحة سنوية ثابتة %', '0.5')}</div>}
         <div className="r4">{BIn('bFix', 'رسوم ثابتة على الفاتورة JD/شهر', '0.5')}</div>
