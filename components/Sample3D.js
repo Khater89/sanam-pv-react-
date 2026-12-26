@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeRenderer, freeRenderer, savedTier } from '@/lib/gl3d';
 
-const COL = { str: '#f97316', dcm: '#dc2626', lv: '#2563eb', mv: '#7c3aed', ac: '#2563eb' };
-const W_OF = { table: 0, cb: 1.4, inv: 1.4, room: 0, lvb: 1.6, tr: 3, rmu: 2, msw: 8, grid: 2, board: 1.6, meter: 1.2, bat: 2 };
+const COL = { str: '#f97316', dcm: '#dc2626', dcb: '#dc2626', lv: '#2563eb', mv: '#7c3aed', ac: '#2563eb' };
+const W_OF = { table: 0, cb: 1.4, inv: 1.4, room: 0, lvb: 1.6, tr: 3, rmu: 2, msw: 8, grid: 2, dcb: 1.4, board: 1.6, meter: 1.2, bat: 2 };
 
 function txtSprite(lines, opt) { opt = opt || {}; const c = document.createElement('canvas'), x = c.getContext('2d'), lh = opt.big ? 50 : 42, H = 26 + lines.length * lh, F = i => (i === 0 && opt.big ? 'bold 42px' : '34px') + ' Tajawal, system-ui, sans-serif';
   const w = Math.min(1400, Math.max(60, ...lines.map((t, i) => { x.font = F(i); return x.measureText(t).width; })) + 44); c.width = Math.ceil(w); c.height = H; // the canvas fits the text, so short tags stay readable
@@ -24,6 +24,11 @@ export function buildChain(root, spec) { const flows = [], pick = [], M = (c, o)
   const cyl = (g, x, y, z, r, h, col, card) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), M(col)); m.position.set(x, y + h / 2, z); if (card) { m.userData.card = card; pick.push(m); } g.add(m); return m; };
   const tube = (pts, col, r, card) => { const cu = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.05), m = new THREE.Mesh(new THREE.TubeGeometry(cu, Math.max(16, pts.length * 12), r, 8, false), M(col, { emissive: col, emissiveIntensity: 0.25 })); flows.push({ cu, L: cu.getLength(), r }); if (card) { m.userData.card = card; pick.push(m); } root.add(m); return m; };
   let into = root; const tag = (lines, x, y, z, o) => { const s = txtSprite(lines, o); s.position.set(x, y, z); into.add(s); return s; };
+  /* the collection boxes, opened: a see-through cover over the bars. DC: one red (+) and one black (−) bar; AC: L1 L2 L3 N and the green earth bar, breakers above */
+  const glass = c => M(c, { transparent: true, opacity: 0.28, depthWrite: false });
+  const dcBox = (g, x, y, w, h, n, card) => { box(g, x, y, -0.13, w, h, 0.03, '#d1d5db'); ['#dc2626', '#111827'].forEach((c, i) => box(g, x, y + h * (0.62 - i * 0.34), 0.02, w * 0.86, 0.05, 0.05, c, { title: 'قضيب ' + (i ? '−' : '+') + ' · DC', lines: n.lines })); box(g, x, y, 0, w, h, 0.3, glass('#fdba74'), card); };
+  const acBoard = (g, x, y, w, h, d, n, card) => { box(g, x, y, -d / 2 + 0.02, w, h, 0.04, '#94a3b8'); const Bc = ['#92400e', '#1f2937', '#9ca3af', '#2563eb']; Bc.forEach((c, i) => box(g, x, y + h * (0.62 - i * 0.1), 0, w * 0.86, 0.06, 0.06, c, { title: 'قضيب ' + ['L1', 'L2', 'L3', 'N'][i], lines: n.lines })); box(g, x, y + h * 0.1, 0, w * 0.86, 0.05, 0.05, '#16a34a', { title: 'بار التأريض PE', lines: [] });
+    for (let k = 0; k < 6; k++) box(g, x - w * 0.36 + k * w * 0.144, y + h * 0.76, 0, w * 0.1, h * 0.12, 0.12, '#334155'); box(g, x, y, 0, w, h, d, glass('#cbd5e1'), card); };
   let x = 0; const anch = []; // each node: { in: [x,y,z], out: [x,y,z] }
   spec.nodes.forEach((n, i) => { const g = new THREE.Group(); root.add(g); into = g; const card = { title: n.title, lines: n.lines }; let a; const br = n.branch != null && anch[n.branch], xKeep = x; if (br) x = br.in[0];
     if (n.kind === 'table') { /* a fixed-tilt table: nStr rows of ns modules (portrait), the highlighted string in blue, its modules numbered */
@@ -53,15 +58,16 @@ export function buildChain(root, spec) { const flows = [], pick = [], M = (c, o)
       if (n.nInv > nI) tag(['+ ' + (n.nInv - nI) + ' انفيرتر كمان'], x0 + L - 1, 1.6, -D / 2 + 0.6, { k: 0.7 });
       tag(['🏠 ' + n.title].concat(n.lines.slice(0, 1)), x0 + L / 2, 4.2, 0, { big: true, k: 1.1, edge: '#22c55e' }); a = { in: [x0, 0.6, -D / 2 + 0.6], out: [x0 + L - 0.1, 0.9, 0], dc: [x0 + 1.2, 0.6, D / 2], room: { x0, L, D } }; x = x0 + L + (spec.plant ? 1.5 : 5); }
     else { const w = W_OF[n.kind] || 1.6, x0 = x;
-      if (n.kind === 'inv') { box(g, x0 + w / 2, 0, 0, 0.08, 0.6, 0.08, '#78716c'); box(g, x0 + w / 2, 0.6, 0, w * 0.7, 1.0, 0.35, '#f8fafc', card); }
-      else if (n.kind === 'lvb') box(g, x0 + w / 2, 0.15, 0, w, 2.1, 0.8, '#cbd5e1', card);
+      if (n.kind === 'inv') { if (n.dc) dcBox(g, x0 + w / 2, 0.15, w * 0.7, 0.42, n, card); box(g, x0 + w / 2, 0, 0, 0.08, 0.6, 0.08, '#78716c'); box(g, x0 + w / 2, 0.6, 0, w * 0.7, 1.0, 0.35, '#f8fafc', card); }
+      else if (n.kind === 'lvb') acBoard(g, x0 + w / 2, 0.15, w, 2.1, 0.8, n, card);
       else if (n.kind === 'tr') { const k = Math.cbrt(Math.max(0.3, (n.kva || 2500) / 2500)); box(g, x0 + w / 2, 0.2, 0, 2.2 * k, 2.0 * k, 1.5 * k, '#64748b', card); for (let j = 0; j < 6; j++) [-1, 1].forEach(sg => box(g, x0 + w / 2 - 1.1 * k + 0.25 + j * (2.2 * k - 0.5) / 5, 0.35, sg * (0.75 * k + 0.2), 0.06, 1.6 * k, 0.35, '#94a3b8')); }
       else if (n.kind === 'rmu') box(g, x0 + w / 2, 0.2, 0, 1.5, 1.9, 0.9, '#94a3b8', card);
       else if (n.kind === 'msw') { box(g, x0 + w / 2, 0.2, 0, w, 3.2, 3.6, '#e2e8f0', card); box(g, x0 + w / 2, 3.4, 0, w + 0.3, 0.12, 3.9, '#94a3b8'); }
       else if (n.kind === 'grid') { cyl(g, x0 + w / 2, 0, 0, 0.15, 10, '#a8a29e', card); box(g, x0 + w / 2, 9.4, 0, 0.15, 0.15, 3, '#57534e'); }
-      else if (n.kind === 'board') box(g, x0 + w / 2, 0.4, 0, w, 1.6, 0.3, '#e5e7eb', card);
+      else if (n.kind === 'board') { if (n.bars) acBoard(g, x0 + w / 2, 0.4, w, 1.6, 0.3, n, card); else box(g, x0 + w / 2, 0.4, 0, w, 1.6, 0.3, '#e5e7eb', card); }
       else if (n.kind === 'meter') box(g, x0 + w / 2, 0.8, 0, w, 0.9, 0.3, '#fef3c7', card);
-      else if (n.kind === 'bat') box(g, x0 + w / 2, 0, 0, w, 1.6, 0.7, '#1f2937', card);
+      else if (n.kind === 'dcb') { box(g, x0 + w / 2, 0, 0, 0.08, 0.7, 0.08, '#78716c'); dcBox(g, x0 + w / 2, 0.7, w, 0.9, n, card); }
+      else if (n.kind === 'bat') { box(g, x0 + w / 2, 0, 0, w, 1.6, 0.7, '#1f2937', card); if (n.dc) dcBox(g, x0 + w / 2, 1.65, w * 0.8, 0.5, n, card); }
       tag([n.title].concat(n.lines.slice(0, 1)), x0 + w / 2, n.kind === 'grid' ? 11.5 : n.kind === 'msw' ? 5 : 3.4 + (i % 2) * 1.3, 0, { big: true, k: 1, edge: '#94a3b8' });
       a = n.kind === 'grid' ? { in: [x0 + w / 2 - 0.2, 0.3, 0.1], out: [x0 + w, 0.6, 0.3] } : { in: [x0, 0.6, 0.3], out: [x0 + w, 0.6, 0.3] }; x = x0 + w + (spec.plant && (n.kind === 'lvb' || n.kind === 'tr') ? 3.5 : n.kind === 'rmu' ? 10 : 5); }
     if (br) { const dz = 7; g.position.z = dz; ['in', 'out'].forEach(k => { if (a[k]) a[k] = [a[k][0], a[k][1], a[k][2] + dz]; }); x = xKeep; } into = root; anch.push(a); });
@@ -98,10 +104,10 @@ export default function Sample3D({ spec, height = 440 }) { const box = useRef(nu
   if (!spec) return null;
   return <div className="x-s3d noprint" style={{ position: 'relative' }}>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0' }}><button className="sm" onClick={() => st.current && st.current.home()}>🏠 من البداية</button>
-      <button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) * 0.35)}>⏩ النص</button><button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) - 10)}>⏭ لنقطة الربط</button>
+      <button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) * 0.35)}>⏩ النص</button><button className="sm" onClick={() => go((st.current ? st.current.B.len : 0) - 10)}>⏭ {spec && spec.off ? 'للأحمال' : 'لنقطة الربط'}</button>
       <button className="sm" style={{ background: hand ? '#1d4ed8' : '', color: hand ? '#fff' : '' }} onClick={() => setHand(h => !h)}>✋ {hand ? 'اليد شغالة' : 'اليد (سحب)'}</button>
       <button className="sm" style={{ background: flow ? '#ca8a04' : '', color: flow ? '#fff' : '' }} onClick={() => setFlow(f => !f)}>⚡ مسار الطاقة</button>
-      <span className="mute" style={{ fontSize: 12 }}>لف بالماوس (أو ✋ اسحب)، وقرّب بالعجلة على مكان الماوس. الأسهم الصفرا بتمشي باتجاه الطاقة من الـ String لحد NEPCO. اضغط على أي لوح أو فيوز أو كابل أو جهاز لمواصفاته.</span></div>
+      <span className="mute" style={{ fontSize: 12 }}>لف بالماوس (أو ✋ اسحب)، وقرّب بالعجلة على مكان الماوس. الأسهم الصفرا بتمشي باتجاه الطاقة من الـ String {spec && spec.off ? 'للأحمال' : 'لحد الشبكة'}. اضغط على أي لوح أو فيوز أو كابل أو جهاز لمواصفاته.</span></div>
     {err ? <div className="mute">ما قدرت أشغّل الـ 3D هون ({err}).</div> : <div ref={box} style={{ width: '100%', height, borderRadius: 10, overflow: 'hidden', border: '1px solid #cbd5e1' }} />}
     {info ? <div style={{ position: 'absolute', top: 40, insetInlineEnd: 8, maxWidth: 440, maxHeight: 'calc(100% - 50px)', overflow: 'auto', background: 'rgba(15,23,42,.92)', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 13, lineHeight: 1.6 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: '#fde68a' }}>{info.title}</b><button className="sm" onClick={() => setInfo(null)}>✕</button></div>

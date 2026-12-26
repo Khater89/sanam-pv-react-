@@ -2,6 +2,7 @@
 /* 3D view of the roof: the roof cut out of the site image (texture only inside the roof outline), building, parapet,
    objects (extruded with their heights), neighbouring buildings, trees and the module tables, with real sun shadows.
    Click an object to select it, drag it to move it on the roof; orbit with the mouse, wheel to zoom. */
+import { BAR } from '@/lib/engine/busbar';
 import { useEffect, useRef, useState } from 'react';
 import { makeRenderer, freeRenderer, savedTier, saveTier, TIERS } from '@/lib/gl3d';
 import * as THREE from 'three';
@@ -134,7 +135,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
   useEffect(() => { const S = st.current; if (!S) return; S.cb = { onSelect, onMove, onDraw, onPush, onRotate, onModule, onShift, onDrawN, onContext, onPoint, onInfo: setInfo, onZone }; if (S.tool !== tool) { S.poly = []; S.helper && S.helper.children.slice().forEach(c => S.helper.remove(c)); } S.tool = tool; S.snap = 0.25; S.R = R; S.el = el; S.hb = +R.hb > 0 ? +R.hb : 3; S.drawY = R.pts && R.pts.length > 2 ? 0 : 0; });
 
   // (re)build the model when the roof, image or layout change
-  const key = JSON.stringify([dimOn, steelOn, boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
+  const key = JSON.stringify([dimOn, steelOn, boot.n, rb, R.pts, R.bld, R.trees, R.hp, R.hb, R.img, R.lay, Y ? [Y.n, Y.pitch, Y.az, Y.tilt, Y.h1, Y.mS, Y.mU, Y.nr] : 0, sel, !!img, groundImg, el && el.cards ? Object.assign({}, el, { cards: hashStr(JSON.stringify(el.cards)) }) : el, !!xray, floorSel, str, ut ? [ut.nB, ut.cbs.length, ut.feeders.length, ut.trDC, ut.trMV, ut.roads, ut.grid, ut.bat ? ut.bat.n : 0, ut.net ? ut.net.cables.length : 0, utZone, utNet] : 0, bkey]);
   useEffect(() => { const S = st.current; if (!S) return; const { root } = S;
     root.children.slice().forEach(c => { root.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }); }); });
     S.objs = []; S.mods = []; S.body = null;
@@ -324,7 +325,7 @@ export default function Roof3D({ R, img, Y, sun, sel, onSelect, onMove, tool = '
       {!ut && el && el.G && flow ? <div style={{ background: 'rgba(15,23,42,.85)', color: '#fff', borderRadius: 8, padding: '4px 8px', fontSize: 12, lineHeight: 1.5 }}>
         ⚡ الأسهم الصفرا بتمشي باتجاه الطاقة: الألواح ← <span style={{ color: '#fdba74' }}>String (DC)</span> ← {el.cb ? 'صندوق التجميع ← ' : ''}انفيرتر{el.bat ? <> ↔ <span style={{ color: '#fdba74' }}>البطاريات</span></> : null} ← <span style={{ color: '#93c5fd' }}>AC</span> ← اللوحة والأحمال{el.mech ? ' ← العداد والشبكة' : ''}</div> : null}
       {ut && utNet && flow ? <div style={{ background: 'rgba(15,23,42,.85)', color: '#fff', borderRadius: 8, padding: '4px 8px', fontSize: 12, lineHeight: 1.5 }}>
-        ⚡ الأسهم الصفرا بتمشي باتجاه الطاقة: <span style={{ color: '#fdba74' }}>String</span> ← {ut.U && ut.U.topo === 'central' ? <><span style={{ color: '#fca5a5' }}>كومباينر ← DC رئيسي</span> ← انفيرتر بغرفة الكهرباء</> : <>انفيرتر ← <span style={{ color: '#93c5fd' }}>AC</span></>} ← محول ← <span style={{ color: '#c4b5fd' }}>33 kV</span> ← NEPCO</div> : null}
+        ⚡ الأسهم الصفرا بتمشي باتجاه الطاقة: <span style={{ color: '#fdba74' }}>String</span> ← {ut.U && ut.U.topo === 'central' ? <><span style={{ color: '#fca5a5' }}>كومباينر ← DC رئيسي</span> ← انفيرتر بغرفة الكهرباء</> : <>انفيرتر ← <span style={{ color: '#93c5fd' }}>AC</span></>} ← محول ← <span style={{ color: '#c4b5fd' }}>33 kV</span> ← {ut.off ? 'أحمال المشروع' : 'NEPCO'}</div> : null}
     </div></div>;
 }
 
@@ -385,10 +386,14 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   if (inRoom) for (let k = 0; k < nI; k++) { const p = at(c, -rm.w / 2 + 0.55 + k * Math.min(0.8, (rm.w - 1.1) / Math.max(1, nI - 1) || 0), rm.l / 2 - 0.2); invP.push(p); box(p, yb + 0.9, 0.5, 0.7, 0.22, '#f8fafc', null, C.inv); box(p, yb + 1.35, 0.3, 0.08, 0.23, '#0ea5e9'); }
   if (inRoom) tag('انفيرتر × ' + el.nInv, at(c, -rm.w / 4, rm.l / 2 - 0.2), yb + 2.05, 0.45);
   const dcB = at(c, rm.w / 2 - 0.15, 0.45), acB = at(c, rm.w / 2 - 0.15, -0.45), ebar = at(c, rm.w / 2 - 0.12, -1.0);
-  box(dcB, yb + 1.0, 0.18, 0.55, 0.45, '#d1d5db', null, C.dcb); box(acB, yb + 1.0, 0.18, 0.6, 0.5, '#9ca3af', null, C.acb); box(ebar, yb + 0.4, 0.08, 0.06, 0.35, '#16a34a');
-  tag('لوحات الحماية DC و AC', at(c, rm.w / 2 - 0.15, 0), yb + 1.9, 0.45);
+  /* the DC and AC collection boxes, opened: a see-through cover over their busbars (DC + red, − black; AC L1 brown, L2 black, L3 grey, N blue; PE green) */
+  const glass = c0 => new THREE.MeshStandardMaterial({ color: c0, transparent: true, opacity: 0.3, depthWrite: false, roughness: 0.4 }), BD = el.bd || null, acK = BD && !BD.ac.ph3 ? ['L1', 'N'] : ['L1', 'L2', 'L3', 'N'];
+  const board = (p, y, hh, d, ks, item, col) => { box(at(p, 0.08, 0), y, 0.02, hh, d, '#9ca3af'); ks.forEach((k, i) => box(at(p, -0.01, 0), y + hh * (0.8 - i * 0.6 / Math.max(1, ks.length - 1)), 0.03, 0.03, d * 0.84, BAR[k])); box(p, y, 0.18, hh, d, glass(col), null, item); };
+  board(dcB, yb + 1.0, 0.55, 0.45, ['+', '-'], C.dcb, '#fdba74'); board(acB, yb + 1.0, 0.6, 0.5, acK, C.acb, '#93c5fd'); box(ebar, yb + 0.4, 0.08, 0.06, 0.35, '#16a34a');
+  tag('صندوق DC · قضبان + / −' + (BD ? ' ' + BD.dc.bus + ' A' : ''), dcB, yb + 1.8, 0.4); tag('لوحة تجميع AC · قضبان ' + acK.join(' ').replace('L1 N', 'L N') + (BD ? ' ' + BD.ac.bus + ' A' : ''), acB, yb + 2.15, 0.4);
   if (el.nBat > 0) { const nB = Math.min(8, el.nBat); for (let k = 0; k < nB; k++) box(at(c, -rm.w / 2 + 0.4 + k * Math.min(0.62, (rm.w - 1.4) / Math.max(1, nB - 1) || 0), -rm.l / 2 + 0.35), yb + 0.05, 0.55, 1.0, 0.45, '#334155', null, C.bat);
     tag('بطاريات × ' + el.nBat, at(c, -rm.w / 4, -rm.l / 2 + 0.35), yb + 1.35, 0.45);
+    if (BD && BD.bat && BD.bat.nU > 1) { const q = at(c, -rm.w / 2 + 0.75, -rm.l / 2 + 0.2); box(q, yb + 1.12, 0.6, 0.3, 0.02, '#9ca3af'); ['+', '-'].forEach((k, i) => box(at(q, 0, 0.05), yb + 1.32 - i * 0.12, 0.5, 0.03, 0.03, BAR[k])); box(at(q, 0, 0.05), yb + 1.12, 0.6, 0.3, 0.14, glass('#c4b5fd'), null, C.bat); tag('صندوق تجميع البطاريات · ' + BD.bat.bus + ' A', q, yb + 1.75, 0.36); }
     if (invP.length && el.bat) { const p0 = at(c, -rm.w / 2 + 0.4, -rm.l / 2 + 0.35); wire([v3(p0, yb + 1.05), v3(p0, yb + 2.3), v3(invP[0], yb + 2.3), v3(invP[0], yb + 1.6)], '#f97316', 0.025, C.bat); } }
   // earth rod outside the room, next to its side wall
   const rod = G.onRoof ? G.drop : at(c, rm.w / 2 + 0.8, -0.8); { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), M('#b45309')); m.position.copy(v3(rod, yg - 0.6)); root.add(m); const pit = box(rod, yg - 0.02, 0.4, 0.06, 0.4, '#57534e', null, C.earth); pit.userData.noPick = 1; }
@@ -402,8 +407,8 @@ function elecRoom(root, el, hb) { const G = el.G, rm = G.room, a = rm.a, U = [Ma
   /* the string cables, each its own pair (thin), to their combiner box or straight to the inverter side; the combiner boxes and their main DC pairs (thicker, one pair per MPPT) */
   const top = !!G.onRoof, dst = top && inRoom ? at(c, rm.w / 2 - 0.15, 0) : src, rW = n => Math.min(0.09, 0.016 + 0.006 * Math.sqrt(n)), CB = el.cb;
   (el.routes || []).slice(0, CB ? 400 : 60).forEach((p, k) => { const b = CB && CB.of[k] != null ? CB.boxes[CB.of[k]] : null; wire(path(p, b ? b.c : dst).map(q => v3(q, yR)), dcCol, 0.014, C.str && C.str[k]); });
-  if (CB) CB.boxes.forEach((b, bi) => { box(b.c, yR, 0.6, 0.5, 0.25, '#e2e8f0', null, C.cb && C.cb[bi]); box(at(b.c, 0, 0.13), yR + 0.3, 0.2, 0.08, 0.02, '#dc2626'); const mp = path(b.c, dst).map(q => v3(q, yR + 0.25)); wire(mp, dcCol, rW(b.outs * 2), C.cb && C.cb[bi]);
-    tag('📦 ' + b.id + ' · ' + b.n + ' string ← ' + b.outs * 2 + ' خط ' + (CB.sec || ''), b.c, yR + 1.2, 0.5); });
+  if (CB) CB.boxes.forEach((b, bi) => { box(at(b.c, 0, 0.11), yR, 0.6, 0.5, 0.02, '#9ca3af'); ['+', '-'].forEach((k, i) => box(b.c, yR + 0.34 - i * 0.16, 0.5, 0.035, 0.035, BAR[k])); box(b.c, yR, 0.6, 0.5, 0.25, glass('#fde047'), null, C.cb && C.cb[bi]); const mp = path(b.c, dst).map(q => v3(q, yR + 0.25)); wire(mp, dcCol, rW(b.outs * 2), C.cb && C.cb[bi]);
+    tag('📦 ' + b.id + ' · ' + b.n + ' string ← ' + b.outs * 2 + ' خط ' + (CB.sec || '') + (BD ? ' · قضبان ' + BD.dc.bus + ' A' : ''), b.c, yR + 1.2, 0.5); });
   if (top && inRoom) tag('DC ' + el.dcRuns + ' خط للغرفة على السطح · أطول string ' + r2(el.dc.L) + ' m', dst, yb + h + 0.6, 0.55);
   if (!inRoom && el.inv) { box(el.inv, yR, 0.5, 0.7, 0.22, '#f8fafc', null, C.inv); tag('انفيرتر (على السطح)', el.inv, yR + 1.3, 0.55); }
   const toRoom = path(D, at(c, rm.w / 2 - 0.15, 0)), yT = G.gr ? yR : yC, dcT = [v3(D, yR)].concat(G.gr ? [] : [v3(D, yC)]).concat(toRoom.slice(1).map(q => v3(q, yT))).concat([v3(dcB, yT), v3(dcB, yb + 1.3)]); // ground: in a trench to the room, then up the wall
@@ -494,26 +499,38 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
   if ((Y.roads || []).length) { const rd = Y.roads[0], [v0, v1] = Y.vSpan || [0, 0]; tag('🛣 ممر صيانة ' + Math.round((rd[1] - rd[0]) * 10) / 10 + ' m', RF.toW(F, (rd[0] + rd[1]) / 2, (v0 + v1) / 2), 2.2, 0.8); }
   const dcM = M('#8b5a2b'), mvM = M('#7f1d1d'); T.segs.forEach(sg => strip(sg.a, sg.b, sg.k === 'mv' ? 1.0 : 0.6, 0.03, sg.k === 'mv' ? mvM : dcM));
   // combiner boxes on a post in the corridor behind their row
-  T.cbs.forEach(c => { box(c.p, 0, 0.08, 0.7, 0.08, '#78716c'); box(c.p, 0.6, 0.8, 0.9, 0.3, '#fde047', A); }); if (T.cbs.length <= 80) T.cbs.forEach(c => tag('📦 CB' + c.id + ' · ' + c.n + ' str', c.p, 2.2, 0.7)); else if (T.cbs[0]) tag('صندوق تجميع (Combiner) · ' + T.cbs[0].n + ' string', T.cbs[0].p, 2.2, 0.5);
-  if (T.U.topo !== 'central') T.invs.forEach(x => box(x.p, 0.5, 1.0, 0.7, 0.35, '#f8fafc', A));
+  /* many equal boxes in one draw call (a plant has hundreds of inverters / combiners), each at a point of the plant, moved du along the row, dv up the field, h over the ground */
+  const RQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), A), many = (ps, du, dv, y, w, h, d, mat) => { if (!ps.length) return; const im = new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), typeof mat === 'string' ? M(mat) : mat, ps.length), M4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+    ps.forEach((p, i) => { const q = [p[0] + F.u[0] * du + F.f[0] * dv, p[1] + F.u[1] * du + F.f[1] * dv]; M4.compose(v3(q, y + h / 2), RQ, one); im.setMatrixAt(i, M4); }); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.noPick = 1; root.add(im); };
+  const glass = (c, o) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: o || 0.32, depthWrite: false, roughness: 0.4 }), cP = T.cbs.map(c => c.p), dcA = (T.dcBus || {}).bus, busA = dcA ? ' · قضبان ' + dcA + ' A' : '';
+  many(cP, 0, 0, 0, 0.08, 0.7, 0.08, '#78716c'); many(cP, 0, 0.13, 0.6, 0.9, 0.8, 0.03, '#9ca3af'); many(cP, 0, 0, 1.12, 0.76, 0.05, 0.05, BAR['+']); many(cP, 0, 0, 0.88, 0.76, 0.05, 0.05, BAR['-']); many(cP, 0, 0, 0.6, 0.9, 0.8, 0.3, glass('#fde047', 0.4)); /* opened: + and − bars behind the cover */ if (T.cbs.length <= 80) T.cbs.forEach(c => tag('📦 CB' + c.id + ' · ' + c.n + ' str' + busA, c.p, 2.2, 0.7)); else if (T.cbs[0]) tag('صندوق تجميع (Combiner) · ' + T.cbs[0].n + ' string' + busA, T.cbs[0].p, 2.2, 0.5);
+  if (T.U.topo !== 'central') { const iP = T.invs.map(x => x.p); many(iP, 0, 0, 0.92, 0.7, 0.62, 0.35, '#f8fafc'); /* the inverter; under it its DC input box with the + and − bars (one pair per MPPT) */
+    many(iP, 0, 0.15, 0.5, 0.7, 0.42, 0.03, '#9ca3af'); many(iP, 0, 0, 0.77, 0.58, 0.035, 0.05, BAR['+']); many(iP, 0, 0, 0.62, 0.58, 0.035, 0.05, BAR['-']); many(iP, 0, 0, 0.5, 0.7, 0.42, 0.35, glass('#fdba74')); if (iP[0]) tag('📦 صندوق DC تحت كل انفيرتر' + busA, iP[0], 2.4, 0.5);
+    if (T.bat) { many(iP, 1.75, 0, 0.1, 1.8, 1.6, 0.85, '#334155'); many(iP, 0.62, 0.1, 0.5, 0.36, 0.6, 0.03, '#9ca3af'); many(iP, 0.62, 0, 0.9, 0.28, 0.035, 0.05, BAR['+']); many(iP, 0.62, 0, 0.7, 0.28, 0.035, 0.05, BAR['-']); many(iP, 0.62, 0, 0.5, 0.36, 0.6, 0.28, glass('#c4b5fd'));
+      if (iP[0]) tag('🔋 بطاريات ≈ ' + Math.round(T.bat.perInv * 10) / 10 + ' لكل انفيرتر · صندوق تجميع ' + T.bat.bus + ' A', [iP[0][0] + F.u[0] * 1.7, iP[0][1] + F.u[1] * 1.7], 3.3, 0.5); } }
   // inverter / MV stations on a concrete pad, fenced: central → inverter container + transformer + RMU; string inverters → LV AC panel + transformer + RMU
   const SP = T.spec || {}, at = (p, du, dv) => [p[0] + F.u[0] * du + F.f[0] * dv, p[1] + F.u[1] * du + F.f[1] * dv], fenceM = M('#9ca3af'), oilM = M('#64748b'), finM = M('#94a3b8');
+  /* the AC collection board of a station, opened: outgoing breakers on top, L1 L2 L3 (N) and PE bars across the panel */
+  const acBoard = (p, y, w, h, d, along) => { const g0 = (a1, b1) => along ? at(p, a1, b1) : at(p, b1, a1), bx = (a1, b1, yy, ww, hh, dd, m) => box(g0(a1, b1), yy, along ? ww : dd, hh, along ? dd : ww, m, A), ks = /^TN/.test((T.lvb || {}).earth || '') ? ['L1', 'L2', 'L3', 'N'] : ['L1', 'L2', 'L3'];
+    bx(0, d / 2 - 0.02, y, w, h, 0.04, '#94a3b8'); ks.forEach((k, i) => bx(0, 0, y + h * (0.62 - i * 0.11), w * 0.88, 0.09, 0.07, BAR[k])); bx(0, 0, y + h * 0.1, w * 0.88, 0.07, 0.06, BAR.PE); for (let i = 0; i < 6; i++) bx(-w * 0.37 + i * w * 0.148, 0, y + h * 0.76, w * 0.1, h * 0.13, 0.16, '#334155'); bx(0, 0, y, w, h, d, glass('#cbd5e1')); };
+  const lvTxt = 'لوحة تجميع AC (LV)' + (T.lvb ? ' · قضبان ' + T.lvb.busT + '' : '');
   const fence = (p, hu, hv) => [[-hu, -hv, hu, -hv], [hu, -hv, hu, hv], [hu, hv, -hu, hv], [-hu, hv, -hu, -hv]].forEach(([a1, b1, a2, b2]) => { strip(at(p, a1, b1), at(p, a2, b2), 0.05, 0.9, fenceM); strip(at(p, a1, b1), at(p, a2, b2), 0.05, 1.8, fenceM); });
   const trafo = (p, kva) => { const k = Math.cbrt(Math.max(0.3, kva / 2500)), w = 2.2 * k, d = 1.5 * k, h = 2.0 * k; box(p, 0.2, w, h, d, oilM, A);
     for (let i = 0; i < 6; i++) { const du = -w / 2 + 0.25 + i * (w - 0.5) / 5; [-1, 1].forEach(sg => box(at(p, du, sg * (d / 2 + 0.22)), 0.35, 0.06, h * 0.8, 0.4, finM, A)); } // radiator fins on both sides
     [-0.5, 0, 0.5].forEach(du => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.55, 10), M('#a16207')); c.position.copy(v3(at(p, du * w * 0.8, -d * 0.2), 0.2 + h + 0.27)); c.userData.noPick = 1; root.add(c); }); // MV bushings
     const cs = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, w * 0.7, 14), oilM); cs.rotation.z = Math.PI / 2; cs.rotation.y = A; cs.position.copy(v3(at(p, 0, d * 0.3), 0.2 + h + 0.45)); cs.userData.noPick = 1; root.add(cs); }; // conservator
   const central = T.U.topo === 'central';
-  const wallM = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.8, transparent: true, opacity: 0.35, depthWrite: false }), invM = M('#f8fafc'), lvM = M('#cbd5e1');
+  const wallM = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.8, transparent: true, opacity: 0.35, depthWrite: false }), invM = M('#f8fafc');
   T.blocks.forEach(b => { const p = b.p, rm = (T.rooms || []).find(r => r.b === b.b);
     if (rm) { /* the electrical room: floor, see-through walls, the inverters in one or two rows against the walls, the LV board by the transformer side, the DC inputs through the wall */
       const u0 = rm.cu - rm.len / 2 - 1.2, u1 = 6.4, pc = at(p, (u0 + u1) / 2, 0), hv = Math.max(3.6, rm.dep / 2 + 1.2); box(pc, 0, u1 - u0, 0.2, 2 * hv, M('#d6d3d1'), A); fence(pc, (u1 - u0) / 2 + 0.4, hv + 0.2);
       const rc = at(p, rm.cu, 0), H = 3.0; box(rc, 0.2, rm.len, 0.05, rm.dep, M('#a8a29e'), A);
       [[0, -1], [0, 1]].forEach(([, sg]) => box(at(p, rm.cu, sg * rm.dep / 2), 0.2, rm.len, H, 0.12, wallM, A)); [-1, 1].forEach(sg => box(at(p, rm.cu + sg * rm.len / 2, 0), 0.2, 0.12, H, rm.dep, wallM, A));
       const ih = rm.wI > 2 ? 2.3 : 1.0; rm.inv.forEach(x => { box(x.p, rm.wI > 2 ? 0.25 : 0.6, rm.wI * 0.85, ih, rm.wI > 2 ? 1.6 : 0.35, invM, A); if (rm.inv.length <= 30) tag('INV' + (x.i + 1), x.p, (rm.wI > 2 ? 0.25 : 0.6) + ih + 0.5, 0.3); });
-      box(at(p, rm.cu + rm.len / 2 - 0.6, 0), 0.25, 0.8, 2.1, Math.min(2.4, rm.dep * 0.6), lvM, A); tag('لوحة LV + ACB', at(p, rm.cu + rm.len / 2 - 0.6, 0), 2.8, 0.35);
+      acBoard(at(p, rm.cu + rm.len / 2 - 0.6, 0), 0.25, Math.min(2.4, rm.dep * 0.6), 2.1, 0.8, false); tag(lvTxt, at(p, rm.cu + rm.len / 2 - 0.6, 0), 2.8, 0.35);
       tag('🏠 غرفة الكهرباء ' + (b.b + 1) + ' · ' + rm.inv.length + ' انفيرتر', rc, H + 1.2, 0.8); }
-    else { box(p, 0, 15, 0.2, 7, M('#d6d3d1'), A); fence(p, 7.6, 3.6); box(at(p, -4.2, 0), 0.2, 2.4, 2.2, 0.8, '#e5e7eb', A); } // LV AC panel (string inverters' feeders + ACB)
+    else { box(p, 0, 15, 0.2, 7, M('#d6d3d1'), A); fence(p, 7.6, 3.6); acBoard(at(p, -4.2, 0), 0.2, 2.4, 2.2, 0.8, true); tag(lvTxt, at(p, -4.2, 0), 3.2, 0.5); }
+    if (T.bat && central) { const q = at(p, 0, 10); box(q, 0.1, 2.4, 2.6, 6, '#334155', A); tag('🔋 حاوية بطاريات · صندوق تجميع DC ' + T.bat.bus + ' A', q, 3.6, 0.6); } // LV AC panel (string inverters' feeders + ACB)
     trafo(at(p, 1.2, 0), T.trKVA); box(at(p, 5.2, 0), 0.2, 1.5, 1.9, 0.9, '#cbd5e1', A); // RMU
     tag('⚡ محطة ' + (b.b + 1) + ' · ' + b.nInv + ' انفيرتر · ' + T.trKVA + ' kVA', p, 6.2, 1.3); });
   if (T.blocks[0] && SP.tr) { const c = card('محطة المحول (كل محطة من ' + T.blocks.length + ')', [
@@ -525,8 +542,11 @@ function drawUtility(root, T, Y, R) { const v3 = (p, y) => new THREE.Vector3(p[0
   // main 33 kV switchgear (e-house) at the grid end, and the grid connection
   const pc = T.poc, od = T.pocOut || [-1, 0], ot = (p, k, s) => [p[0] + od[0] * k - od[1] * s, p[1] + od[1] * k + od[0] * s]; // outward from the field: kiosk, poles, cards
   box(pc, 0, 16, 0.2, 7, M('#d6d3d1'), A); box(pc, 0.2, 12, 3.4, 4, '#e2e8f0', A); box(pc, 3.6, 12.3, 0.12, 4.3, '#94a3b8', A); fence(pc, 8.5, 4); tag('🏭 لوحة MV الرئيسية ' + T.U.mvKV + ' kV · ' + T.feeders.length + ' خط', pc, 6, 1.4);
-  if (SP.sw) { const c = card('لوحة الـ 33 kV الرئيسية (Main switchgear)', [SP.sw.type, SP.sw.V + ' kV · عزل ' + SP.sw.bil + ' · قضبان ' + SP.sw.bus + ' A · ' + SP.sw.Ik + ' kA/3s', SP.sw.panels, 'حماية الربط: ' + SP.sw.prot, SP.sw.std]); c.position.copy(v3(ot(pc, 4, 0), 14)); root.add(c); }
-  if (T.grid === 'hv132') { const off = (du, dv) => ot(pc, dv, du);
+  if (SP.sw) { const c = card('لوحة الـ 33 kV الرئيسية (Main switchgear)', [SP.sw.type, SP.sw.V + ' kV · عزل ' + SP.sw.bil + ' · قضبان ' + SP.sw.bus + ' A · ' + SP.sw.Ik + ' kA/3s', SP.sw.panels, (T.off ? 'الحماية: ' : 'حماية الربط: ') + SP.sw.prot, SP.sw.std]); c.position.copy(v3(ot(pc, 4, 0), 14)); root.add(c); }
+  if (T.off) { /* no utility: the site's own step-down transformer and its LV board */
+    trafo(ot(pc, 12, 0), Math.min(6300, T.kWac)); tag('محول الأحمال ' + T.U.mvKV + '/0.4 kV', ot(pc, 12, 0), 4.6, 0.8); acBoard(ot(pc, 16, 0), 0.2, 2.4, 2.2, 0.8, true); tag('📍 لوحة أحمال المشروع · منفصل عن الشبكة', ot(pc, 16, 0), 3.4, 0.9);
+    const c = card('تغذية أحمال المشروع', [SP.grid.txt, SP.grid.meter]); c.position.copy(v3(ot(pc, 30, 0), 16)); root.add(c); }
+  else if (T.grid === 'hv132') { const off = (du, dv) => ot(pc, dv, du);
     [-6, 6].forEach(du => { const p = off(du, 14); trafo(p, 20000); tag('محول 33/132 kV · ' + T.exp.tr + ' MVA', p, 6, 0.55); });
     [[-14, 6, 14, 6], [14, 6, 14, 24], [14, 24, -14, 24], [-14, 24, -14, 6]].forEach(([a1, b1, a2, b2]) => strip(off(a1, b1), off(a2, b2), 0.06, 1.0, fenceM));
     tag('🔌 خط 132 kV لـ NEPCO · ' + T.U.pocKm + ' km', off(0, 30), 7, 0.8); }
@@ -663,7 +683,7 @@ function showStr(S, k) { const N = S.net.N, c = strCab(N, k); if (!c) return fal
   if (c.se) c.se.forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], (t ? t.h : 1.5) + 0.4, -p[1]); g.add(m); });
   const MI = N.modI || {}, II = N.invI || {}, host = c.to.split(' ')[0], ids = pathOf(N, k);
   flyTo(S, (c.rc || []).flat().map(p => [p[0], p[1]]).concat(c.pts), 12);
-  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'String S' + k + ' · الطاولة ' + c.tl, acts: [{ t: '🔎 تتبع السترنغ لنقطة الربط', main: 1, fn: () => traceStr(S, k) }, { t: 'كل المسار مرة وحدة', fn: () => showPath(S, k) }],
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'String S' + k + ' · الطاولة ' + c.tl, acts: [{ t: '🔎 تتبع السترنغ لآخر الخط', main: 1, fn: () => traceStr(S, k) }, { t: 'كل المسار مرة وحدة', fn: () => showPath(S, k) }],
     lines: ['الألواح: ' + c.ns + ' لوح على التوالي (نفس Ns بالتصميم)، كلهم على الطاولة ' + c.tl + ' (الإطار الأصفر)', '🔴 البداية (+): اللوح 1 · ⚫ النهاية (−): اللوح ' + c.ns,
       ...(MI.Voc ? ['اللوح: ' + (MI.name || 'من التصميم') + ' · ' + MI.P + ' W · Voc ' + MI.Voc + ' V · Vmp ' + MI.Vmp + ' V · Isc ' + MI.Isc + ' A · ' + MI.L + ' × ' + MI.W + ' m',
         'قدرة السترنغ = ' + c.ns + ' × ' + MI.P + ' W = ' + f2(c.ns * MI.P / 1000) + ' kWp',
@@ -671,7 +691,7 @@ function showStr(S, k) { const N = S.net.N, c = strCab(N, k); if (!c) return fal
         'Vmp السترنغ = ' + c.ns + ' × ' + MI.Vmp + ' = ' + f2(c.ns * MI.Vmp) + ' V · Imp ' + MI.Imp + ' A'] : []),
       'بتوصل على: ' + c.to + (/^CB/.test(host) ? ' (صندوق التجميع)' : ' (الانفيرتر نفسه بيجمع السترنغات، ما في كومباينر بهالتصميم)'),
       'الكابل: ' + c.type + ' · ' + f2(c.L) + ' m (+ و −) · ΔV ' + f2(c.dv) + '٪', 'الحماية: ' + c.prot,
-      'مسارها لنقطة الربط: ' + ids.join(' ← ')] }); return true; }
+      'المسار لآخره: ' + ids.join(' ← ')] }); return true; }
 /* the part of a cable this string's energy runs on: an MV feeder only from its own station to the switchgear */
 function partPts(N, c, k) { if (c.k !== 'mv' || !c.bi || !c.bs) return c.pts; const s = strCab(N, k), i = s ? c.bs.indexOf(s.b) : -1; return i > 0 ? c.pts.slice(c.bi[i]) : c.pts; }
 /* the trace: one step at a time (string → combiner / inverter → DC main → inverter → AC → station → MV → switchgear), the camera goes to each, the card says what it is */
@@ -689,7 +709,7 @@ function traceStr(S, k, i0) { const N = S.net && S.net.N; if (!N) return false; 
   const stop = () => { if (S.trace) { clearTimeout(S.trace.tm); S.trace.play = false; } traceStr(S, k, i); };
   S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: '🔎 تتبع السترنغ S' + k + ' · خطوة ' + (i + 1) + ' من ' + ids.length, cur: i,
     acts: [{ t: '⏮ السابق', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i - 1); } }, playing && i < ids.length - 1 ? { t: '⏸ وقّف', fn: stop } : { t: i < ids.length - 1 ? '▶ كمّل' : '↺ من الأول', main: 1, fn: () => { if (S.trace) S.trace.play = true; traceStr(S, k, i < ids.length - 1 ? i + 1 : 0); } }, { t: 'التالي ⏭', fn: () => { if (S.trace) S.trace.play = false; traceStr(S, k, i + 1); } }],
-    lines: lines.concat(['— ' + (c ? NETN[c.k] + ' ' + c.id : q ? q.title : id) + ' —'], det, i === ids.length - 1 ? ['🔌 هون الطاقة بتطلع من لوحة الـ 33 kV للشبكة (NEPCO) عند نقطة الربط'] : []) });
+    lines: lines.concat(['— ' + (c ? NETN[c.k] + ' ' + c.id : q ? q.title : id) + ' —'], det, i === ids.length - 1 ? [N.off ? '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV لأحمال المشروع (منفصل عن الشبكة)' : '🔌 هون الطاقة بتطلع من لوحة الـ 33 kV للشبكة (NEPCO) عند نقطة الربط'] : []) });
   if (playing && i < ids.length - 1) S.trace.tm = setTimeout(() => { if (S.trace && S.trace.k === k && S.trace.play) traceStr(S, k, i + 1); }, 2600);
   return true; }
 /* one string, its whole way: string cable → combiner / inverter → DC main → inverter in the room → (LV) → station → MV feeder → main switchgear (NEPCO) */
@@ -703,9 +723,9 @@ function showPath(S, k) { const N = S.net.N, ids = pathOf(N, k); if (!ids.length
     else if (q) { const m = new THREE.Mesh(new THREE.TorusGeometry(Math.max(q.k === 'st' || q.k === 'msw' ? 6 : 0.9, R * 6), R, 8, 32), new THREE.MeshBasicMaterial({ color: '#dc2626' })); m.rotation.x = Math.PI / 2; m.position.set(q.p[0], 0.5, -q.p[1]); g.add(m); all.push(q.p); hlTag(g, (i + 1) + ' · ' + q.id, q.p, (q.k === 'st' || q.k === 'msw' ? 8 : 3) + TK * 3, TK * 1.2);
       steps.push((i + 1) + '. ' + q.id + ': ' + q.title); } });
   const sc = N.cables.find(q => q.id === 'S' + k); if (sc && sc.se) sc.se.forEach((p, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: i ? '#111827' : '#dc2626' })); m.position.set(p[0], 1.6, -p[1]); g.add(m); hlTag(g, (i ? '⚫ نهاية S' + k + ' (−)' : '🔴 بداية S' + k + ' (+)'), p, 2.7, 0.5); });
-  const msw = N.eq.find(e => e.k === 'msw'); if (msw) hlTag(g, '🔌 نقطة الربط مع NEPCO', msw.p, 12 + TK * 6, TK * 2);
+  const msw = N.eq.find(e => e.k === 'msw'); if (msw) hlTag(g, N.off ? '🔌 مخرج أحمال المشروع' : '🔌 نقطة الربط مع NEPCO', msw.p, 12 + TK * 6, TK * 2);
   dimNet(S, true); flyTo(S, all, 20);
-  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'مسار السترينغ S' + k + ' كامل لنقطة الربط مع NEPCO', acts: [{ t: '🔎 تتبع خطوة خطوة', main: 1, fn: () => traceStr(S, k) }], lines: ['اضغط على أي بند لتشوف مواصفاته ومعادلاته:'].concat(steps, ['🔌 بعد لوحة الـ 33 kV: خط الربط لمحطة NEPCO والعداد عند نقطة الربط'], sc ? ['— كابل السترينغ نفسه —'].concat(cableCalc(N, sc)) : []) }); return true; }
+  S.cb.onInfo && S.cb.onInfo({ col: '#ea580c', title: 'مسار السترينغ S' + k + (N.off ? ' كامل للأحمال' : ' كامل لنقطة الربط مع NEPCO'), acts: [{ t: '🔎 تتبع خطوة خطوة', main: 1, fn: () => traceStr(S, k) }], lines: ['اضغط على أي بند لتشوف مواصفاته ومعادلاته:'].concat(steps, [N.off ? '🔌 بعد لوحة الـ 33 kV: محول التنزيل ولوحة أحمال المشروع' : '🔌 بعد لوحة الـ 33 kV: خط الربط لمحطة NEPCO والعداد عند نقطة الربط'], sc ? ['— كابل السترينغ نفسه —'].concat(cableCalc(N, sc)) : []) }); return true; }
 /* jump to any item by its id (from a card, the list in a card, or the report) */
 function netGo(S, id) { const N = S.net && S.net.N; if (!N) return false; let m;
   if ((m = /^S(\d+)$/.exec(id))) return showStr(S, +m[1]);
