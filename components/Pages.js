@@ -10,6 +10,7 @@ import { PIPE_C, SUN_EQ_H } from '@/lib/pump';
 import Roof, { FullDesign } from './Roof';
 import ORCard from './ORCard';
 import BestCard from './BestCard';
+import { tiltHTML } from '@/lib/best';
 import ORPlus from './ORPlus';
 export { FullDesign };
 
@@ -35,6 +36,7 @@ function KwpCard({ ctl }) { const cur = ctl.kwpNow() ? String(Math.round(ctl.kwp
     <div className="r2"><label style={{ margin: 0 }}>kWp<input type="number" step="0.1" min="0" value={kw} onChange={e => { setKw(e.target.value); setDirty(true); }} placeholder={ctl.kwpNow() ? fmt(ctl.kwpNow(), 2) : 'مثلاً 20'} onKeyDown={e => { if (e.key === 'Enter') go(); }} /></label>
       <button className="b pri" style={{ alignSelf: 'end' }} onClick={go}>صمّم على هالحجم</button></div>
     <div className="mute" style={{ marginTop: 6 }}>الخانة بتعرض الحجم الحالي، وبتتحدث لما تغيّر الرسمة أو التصميم. اكتب حجم جديد واضغط صمّم: الألواح والـ strings والانفيرتر والبطاريات والرسمة كلهم بيتبعوه.</div>
+    <NameSize ctl={ctl} onKwp={k => after(ctl.designKWp(k))} />
     {msg && <div className={msg[0] === '✓' && !L ? 'info' : 'warn'}>{msg}</div>}
     {L && <div className="rf-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
       <button className="b sm pri" onClick={() => after(ctl.kwpFitLand())}>✂ صمّم على أكبر حجم بتساعه {L.gnd ? 'الأرض' : 'الرسمة'}</button>
@@ -99,6 +101,15 @@ export function PSite({ ctl }) {
   );
 }
 
+/* the tilt after a simulation or a weather calculation: said when it costs sun, with one click to the better one (never changed by itself once typed) */
+function TiltNote({ ctl }) { const [A, setA] = useState(null), k = [ctl.f.tilt, ctl.f.az, ctl.f.lat, ctl.f.lon, ctl.f.stype].join('|');
+  useEffect(() => { let on = true; setA(null); if (ctl.num('tilt') == null || ctl.num('lat') == null) return; const h = setTimeout(() => { ctl.tiltNow().then(x => on && setA(x)).catch(() => {}); }, 600); return () => { on = false; clearTimeout(h); }; }, [k]); // eslint-disable-line
+  if (!A || !A.warn) return null;
+  return <><Html html={tiltHTML(A)} />{!ctl.viewOnly && <button className="b pri" style={{ marginTop: 8 }} onClick={() => ctl.input('tilt', String(A.rec.t))}>حط الميل {A.rec.t}°</button>}</>; }
+/* the project's name says another size than the design */
+function NameSize({ ctl, onKwp }) { const N = ctl.nameSize(); if (!N) return null;
+  return <div className="warn" style={{ marginTop: 6 }}>اسم المشروع بيقول <b>{fmt(N.mw, 2)} ميجا</b> والتصميم الحالي <b>{fmt(N.now / 1000, 2)} ميجا</b> ألواح. {!ctl.viewOnly && <button className="b sm" onClick={() => onKwp(N.kWp)}>صمّم على {fmt(N.mw, 2)} ميجا</button>}</div>; }
+
 /* 2 · orientation */
 export function POrient({ ctl }) {
   return (<>
@@ -107,7 +118,7 @@ export function POrient({ ctl }) {
         <div className="r2"><Fd ctl={ctl} id="tilt" label="ميل اللوح (Plane tilt) °" placeholder="مثلاً 20" /><Fd ctl={ctl} id="az" label="الاتجاه (Azimuth) ° — جنوب = 0، غرب +، شرق −" placeholder="جنوب = 0" /></div>
         <div className="mute" style={{ marginTop: 8 }}>نفس تعريف PVsyst. مشروع مدامة (VCZ): ميل 7.5° واتجاه −3.2°.</div>
         <button className="b" style={{ marginTop: 10 }} onClick={() => ctl.optTilt()}>احسب الميل الأمثل (يحتاج بيانات الطقس)</button>
-        <Html html={ctl.out.optOut} className="mute" />
+        <Html html={ctl.out.optOut} className="mute" /><TiltNote ctl={ctl} />
       </div>
       <div className="card"><h2>Transposition</h2>
         <table><tbody><tr><td>نموذج النقل</td><td>Perez 1990 — circumsolar separate</td></tr><tr><td>Diffuse</td><td>من PVGIS (Gd(h))، Erbs لما ما يكون في DHI</td></tr><tr><td>Horizon (بعيد)</td><td>PVGIS DEM horizon مضمّن بالإشعاع</td></tr><tr><td>Near shadings</td><td>بتبويب الخسائر، بعد تصميم النظام</td></tr></tbody></table>
