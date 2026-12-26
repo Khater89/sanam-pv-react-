@@ -1039,7 +1039,7 @@ export function PlantGap({ ctl }) { if (ctl.ltFresh) ctl.ltFresh(); const G = ct
 function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPlan() : null, sel = (k, l, opts) => <label className="rf-f"><span>{l}</span><select value={ctl.f[k] || ''} onChange={e => ctl.input(k, e.target.value)}>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
   return <div className="card"><h2>المحطة الكبيرة (Utility-scale) <small>ممرات، خنادق، Combiner، محطات MV، لوحة 33 kV</small></h2>
     <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار أو ≥ 1 MWp، وبدها محول رفع)'], ['1', 'شغّال'], ['0', 'مطفي']])}
-      {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي حسب الانفيرتر (مركزي ≥ 500 kW → غرفة كهرباء)'], ['central', 'Combiner boxes ← كوابل DC ← الانفيرترات بغرفة الكهرباء'], ['string', 'انفيرترات string على الطاولات']])}
+      {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي: الانفيرترات بغرفة الكهرباء (الحاوية)'], ['central', 'صناديق تجميع ← كوابل DC ← الانفيرترات بالحاوية'], ['string', 'انفيرترات string على الطاولات']])}
       {sel('uShade', 'ساعات بدون ظل بين الصفوف (21 ك1)', [['', '9:00–15:00 (المعتاد للمحطات)'], ['10', '10:00–14:00 (صفوف أقرب، ألواح أكثر)']])}
       {ctl.isOff() ? <div className="mute">المشروع منفصل عن الشبكة: ما في ربط ولا عداد بيع، والمحطة بتغذي أحمال المشروع مباشرة.</div> : sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (فوق حد الـ MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
     {on ? <>

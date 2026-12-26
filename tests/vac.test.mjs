@@ -4,8 +4,8 @@ const { default: Controller } = await import('../lib/controller.js');
 const load = () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); return c; };
 const plan = (c) => { c.lastC = c.sysCheck(); c.elecUpd(c.lastC); c.UTC = null; return c.utilPlan(); };
 test('empty Vac keeps the size rule; a datasheet Vac replaces it and the LV current follows', () => {
-  const c = load(); c.f.iVac = ''; const A = plan(c); assert.equal(A.U.vLV, 400, 'a 110 kW string inverter defaults to 400 V');
-  const c2 = load(); c2.f.iVac = '800'; const B = plan(c2); assert.equal(B.U.vLV, 800);
+  const c = load(); c.f.uTopo = 'string'; c.f.iVac = ''; const A = plan(c); assert.equal(A.U.vLV, 400, 'a 110 kW string inverter defaults to 400 V');
+  const c2 = load(); c2.f.uTopo = 'string'; c2.f.iVac = '800'; const B = plan(c2); assert.equal(B.U.vLV, 800);
   const ac = T => T.net.cables.find(q => q.id === 'AC-INV1'); assert.ok(Math.abs(ac(A).Ib / ac(B).Ib - 2) < 0.02, 'half the current at twice the voltage');
   const c3 = load(); Object.assign(c3.f, { iP: '3125', iVmax: '1500', iN: '2', iVmin: '915', iVmpp: '1300', iI: '1998', iIsc: '5000', nInv: '13', ns: '27', nstr: '226', iVac: '690' }); const C = plan(c3);
   assert.equal(C.U.vLV, 690); assert.ok(!C.roomFlag); });

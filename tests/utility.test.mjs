@@ -3,6 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 const UT = await import('../lib/engine/utility.js'), TMY = await import('../lib/engine/jo-tmy.js'), PG = (await import('../lib/engine/pvgis.js')).default;
 const { default: Controller } = await import('../lib/controller.js');
 const p65 = () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); return c; };
+const p65live = () => { const d = JSON.parse(fs.readFileSync(new URL('./fixture-p65-live.json', import.meta.url), 'utf8')), c = new Controller(); c.emit = () => {}; c.toast = () => {}; Object.assign(c.f, d.fields); c.lastC = c.sysCheck(); return c; };
 
 test('transformer derating: no excess at the IEC 60076-2 reference ambient', () => { const d = UT.trDerate({ tMax: 40, tMon: 30, tYr: 20, alt: 1000, thdi: 0 }); assert.equal(d.kT, 1); assert.equal(d.kH, 1); });
 test('transformer derating: Ma\'an by hand (IEC 60076-7 ONAN hot-spot equation)', () => {
@@ -18,11 +19,11 @@ test('weather file import: hourly CSV (PVsyst-style header) → PVGIS shape', ()
   const w = TMY.parseWeatherFile('x.csv', rows.join('\n'), { lat: c.lat, lon: c.lon, tz: 3 }); assert.equal(w.outputs.tmy_hourly.length, 8760);
   assert.ok(Math.abs(w.outputs.tmy_hourly.reduce((a, r) => a + r['G(h)'], 0) / 1000 - TMY.yearGHI(c)) < 2); assert.throws(() => TMY.parseWeatherFile('y.csv', 'a,b\n1,2', {})); });
 
-test('project 65: string inverters → no DC main cable, LV AC trunk instead', () => { const T = p65().utilPlan();
+test('project 65: string inverters → no DC main cable, LV AC trunk instead', () => { const c0 = p65(); c0.f.uTopo = 'string'; const T = c0.utilPlan();
   assert.equal(T.U.topo, 'string'); assert.ok(!T.cables.some(c => c.id === 'dc_main')); const lv = T.cables.find(c => c.id === 'lv_ac'); assert.ok(lv && lv.ac);
   T.cables.forEach(c => { assert.ok(c.ok, c.id + ' fails'); assert.ok(c.der && c.der.parts.length, c.id + ' has no derating'); assert.ok(c.Iz >= c.Ib, c.id + ' Iz < Ib'); }); });
 test('project 65: transformer ≤ 90 % after derating (next size up)', () => { const T = p65().utilPlan(); assert.equal(T.trKVA0, 3150); assert.ok(T.trLoad0 > 99); assert.equal(T.trKVA, 4000); assert.ok(T.trLoad <= 90, 'loading ' + T.trLoad); });
-test('project 65: 1500 V / 800 V and central options compared; 400 V is not the cheapest', () => { const C = p65().utilPlan().cmp; assert.ok(C);
+test('project 65: 1500 V / 800 V and central options compared; 400 V is not the cheapest', () => { const c0 = p65(); c0.f.uTopo = 'string'; const C = c0.utilPlan().cmp; assert.ok(C);
   assert.deepEqual(C.rows.map(r => r.key).filter(k => k !== 'A400b').sort(), ['A400', 'A800', 'B']); assert.notEqual(C.best, 'A400'); assert.equal(C.ns15, 28); // 28 × 48.89 × (1 + 0.25 % × 35) = 1488.7 V ≤ 1500 V
   const a = C.rows.find(r => r.key === 'A400'), b = C.rows.find(r => r.key === 'A800'); assert.ok(b.kgCu < a.kgCu / 2, 'copper ' + b.kgCu + ' vs ' + a.kgCu); });
 test('project 65: HV 132 kV flagged above 25 MW; forcing 33 kV keeps the warning', () => { const c = p65(); let T = c.utilPlan(); assert.equal(T.grid, 'hv132'); assert.ok(/Grid Impact Study/.test(T.exp.flag));
@@ -63,13 +64,14 @@ test('ground plant: every string stays on one table, tables hold whole strings a
 test('shifted ground layout: clipped tables keep whole strings and correct string ranges (review fix)', () => { const c = p65(); const R = c.roof(); R.lay.shift = [6, 0]; c.f.roof = JSON.stringify(R); c.RC = null;
   const Y = c.roofLayout(c.roof()), ns = c.num('ns'); assert.ok(Y.shiftDrop > 0 || Y.n > 0);
   Y.tables.forEach(t => { assert.equal(t.mods.length % ns, 0); assert.equal(t.s0, Math.floor(t.mods[0].idx / ns) + 1); assert.equal(t.s1, Math.floor(t.mods[t.mods.length - 1].idx / ns) + 1); }); });
-test('project 65: cable network has every cable with its route, size and checks', () => { const T = p65().utilPlan(), N = T.net, by = k => N.cables.filter(c => c.k === k);
+test('project 65: cable network has every cable with its route, size and checks', () => { const c0 = p65(); c0.f.uTopo = 'string'; const T = c0.utilPlan(), N = T.net, by = k => N.cables.filter(c => c.k === k);
   assert.equal(by('str').length, T.nStr); assert.equal(by('lv').length, T.nInv); assert.equal(by('mv').length, T.feeders.length);
   N.cables.forEach(c => { assert.ok(c.pts.length >= 2 && c.L > 0 && c.A > 0, c.id); assert.ok(c.Iz >= c.Ib, c.id + ' Iz < Ib'); });
   assert.ok(Math.max(...by('str').map(c => c.dv)) <= 1); assert.ok(N.eq.filter(q => q.k === 'inv').length === T.nInv && N.eq.some(q => q.k === 'msw')); });
 test('central topology: strings to combiners, DC mains to the station, combiner protections', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const N = c.utilPlan().net;
   assert.ok(N.cables.some(x => x.k === 'dcm') && !N.cables.some(x => x.k === 'lv')); assert.ok(N.cables.filter(x => x.k === 'str').every(x => /^CB/.test(x.to)));
-  const cb = N.eq.find(q => q.k === 'cb'); assert.ok(cb && cb.lines.some(l => /gPV/.test(l))); });
+  const cb = N.eq.find(q => q.k === 'cb'); assert.ok(cb && cb.lines.some(l => /ما بيلزم فيوز/.test(l)), '2 strings per MPPT bar pair need no fuse');
+  const L = p65live(); const cl = L.utilPlan().net.eq.find(q => q.k === 'cb'); assert.ok(cl.lines.some(l => /gPV/.test(l)), '5 strings per MPPT bar pair: a fuse on + and − of each'); });
 test('project 65: tables numbered block by block in build order, every string has its protection point', () => { const T = p65().utilPlan(), N = T.net;
   assert.equal(N.tabs.length, 1320); assert.equal(new Set(N.tabs.map(t => t.lab)).size, 1320); assert.deepEqual(N.tabs.map(t => t.ord).sort((a, b) => a - b), N.tabs.map((t, i) => i + 1));
   const byB = {}; N.tabs.forEach(t => (byB[t.b] = byB[t.b] || []).push(t.n)); Object.values(byB).forEach(ns => assert.deepEqual(ns.sort((a, b) => a - b), ns.map((x, i) => i + 1)));
@@ -77,6 +79,6 @@ test('project 65: tables numbered block by block in build order, every string ha
   assert.ok(d(st[0]) <= d(st[st.length - 1]), 'block 1 nearer than the last');
   assert.equal(N.fh.length, T.nStr); const per = {}; N.fh.forEach(f => { const k = f.host + ':' + f.mp; per[k] = (per[k] || 0) + 1; }); assert.ok(Math.max(...Object.values(per)) <= 2);
   assert.equal(N.fhC.need, false); assert.deepEqual(N.fh.map(f => f.k).sort((a, b) => a - b), N.fh.map((f, i) => i + 1)); N.fh.slice(0, 50).forEach(f => { const c = N.cables.find(q => q.id === 'S' + f.k); assert.ok(c && c.to.startsWith(f.host + ' ')); }); assert.ok(/MPPT\d/.test(N.cables.find(c => c.k === 'str').to)); });
-test('central topology: one fused input per string in its combiner', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const T = c.utilPlan(); assert.equal(T.U.topo, 'central');
-  const N = T.net; assert.equal(N.fhC.need, true); assert.equal(N.fh.length, T.nStr); assert.ok(N.fh.every(f => /^CB\d+$/.test(f.host)));
+test('central topology: one input per string in its combiner', () => { const c = p65(); c.f.uTopo = 'central'; c.UTC = null; const T = c.utilPlan(); assert.equal(T.U.topo, 'central');
+  const N = T.net; assert.equal(N.fhC.need, false); assert.equal(N.fh.length, T.nStr); assert.ok(N.fh.every(f => /^CB\d+$/.test(f.host)));
   const byH = {}; N.fh.forEach(f => (byH[f.host] = byH[f.host] || []).push(f.j)); Object.values(byH).forEach(js => assert.deepEqual(js.sort((a, b) => a - b), js.map((x, i) => i + 1))); });
