@@ -1,4 +1,5 @@
 'use client';
+import { boards } from '@/lib/engine/busbar';
 import { elCards } from '@/lib/engine/elcards';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -111,7 +112,7 @@ export function el3Of(ctl, R, Yv) { const E = ctl.lastE, G = E && E.geo; if (!G)
     return { G, mode: E.mode, inv: E.invAt, nInv: ctl.num('nInv') || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 0 : 0, routes: (E.routes || []).map(r => r.c), nStr: (E.routes || []).length, dcRuns: E.dcRuns || (E.routes || []).length * 2,
       cb: E.cb ? { boxes: E.cb.boxes.map(b => ({ id: b.id, c: b.c, n: b.strs.length, outs: b.outs })), of: cbOf, sec: sec(dm) } : null,
       dc: { sec: sec(dc), L: dc ? dc.Lmax : 0 }, ac: { sec: sec(ac), L: ac ? ac.L : 0 }, bat: bc ? { sec: sec(bc), L: bc.L } : null, h1: Yv ? +Yv.h1 || 0.5 : 0.5, pts: R && R.pts, mech: ctl.isOff() ? null : (ctl.f.mech || 'netOn'), ph: ctl.isOff() ? ctl.f.iPh : ctl.subPh(),
-      cards: elCards(ctl, E, Yv) }; }
+      bd: boards(E, { nInv: ctl.num('nInv') || 1, perM: (ctl.lastC && ctl.lastC.perMPPT) || 1, nBat: ctl.hasBat() ? ctl.num('bN') || 1 : 0, ph3: (ctl.isOff() ? ctl.f.iPh : ctl.subPh()) === '3ph' }), cards: elCards(ctl, E, Yv) }; }
 
 
 export default function Roof({ ctl, part }) {
@@ -1032,17 +1033,17 @@ function UtilityCard({ ctl, fd }) { const on = ctl.utilOn(), T = on ? ctl.utilPl
     <div className="rf-row">{sel('uMode', 'تصميم المحطة الكبيرة', [['', 'تلقائي (أرض ≥ 1 هكتار أو ≥ 1 MWp، وبدها محول رفع)'], ['1', 'شغّال'], ['0', 'مطفي']])}
       {sel('uTopo', 'طريقة التجميع', [['', 'تلقائي حسب الانفيرتر (مركزي ≥ 500 kW → غرفة كهرباء)'], ['central', 'Combiner boxes ← كوابل DC ← الانفيرترات بغرفة الكهرباء'], ['string', 'انفيرترات string على الطاولات']])}
       {sel('uShade', 'ساعات بدون ظل بين الصفوف (21 ك1)', [['', '9:00–15:00 (المعتاد للمحطات)'], ['10', '10:00–14:00 (صفوف أقرب، ألواح أكثر)']])}
-      {sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (فوق حد الـ MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
+      {ctl.isOff() ? <div className="mute">المشروع منفصل عن الشبكة: ما في ربط ولا عداد بيع، والمحطة بتغذي أحمال المشروع مباشرة.</div> : sel('uGrid', 'الربط مع الشبكة', [['', 'تلقائي (فوق حد الـ MW ← 132 kV)'], ['mv33', '33 kV لمحطة شركة الكهرباء'], ['hv132', 'محطة تحويل للمشروع 33/132 kV']])}</div>
     {on ? <>
       <PlantGap ctl={ctl} />
-      <div className="rf-row">{fd('uCbIn', 'strings لكل Combiner (فاضي = 20)', 1)}{fd('uBlk', 'قدرة البلوك MVA (فاضي = 3.15)', 0.05)}{fd('uVLV', 'جهد خرج الانفيرتر V (فاضي = 800)', 10)}{fd('uFdr', 'أقصى قدرة لخط MV واحد MVA (فاضي = 15)', 1)}{fd('uPocKm', 'المسافة لمحطة NEPCO km (فاضي = 5)', 0.5)}</div>
+      <div className="rf-row">{fd('uCbIn', 'strings لكل Combiner (فاضي = 20)', 1)}{fd('uBlk', 'قدرة البلوك MVA (فاضي = 3.15)', 0.05)}{fd('uVLV', 'جهد خرج الانفيرتر V (فاضي = 800)', 10)}{fd('uFdr', 'أقصى قدرة لخط MV واحد MVA (فاضي = 15)', 1)}{ctl.isOff() ? null : fd('uPocKm', 'المسافة لمحطة NEPCO km (فاضي = 5)', 0.5)}</div>
       <div className="rf-row">{fd('uRoad', 'عرض ممر الصيانة m (0 = بدون، فاضي = 6)', 0.5)}{fd('uRoadEvery', 'ممر كل كم متر على طول الصفوف (فاضي = 120)', 5)}{fd('uRoadRows', 'ممر بالعرض كل كم صف (فاضي/0 = بدون)', 1)}{fd('uDvMain', 'أقصى هبوط بالكابل الرئيسي % (فاضي = 1)', 0.1)}{fd('uDvMV', 'أقصى هبوط بخطوط MV % (فاضي = 1.5)', 0.1)}</div>
-      <div className="rf-row">{fd('uHvMW', 'حد اقتراح 132 kV MW (فاضي = 15، كود MV-DCC)', 1)}{fd('uTrMax', 'أقصى تحميل للمحول بعد التخفيض % (فاضي = 90)', 1)}{fd('uThd', 'THDi الانفيرتر % (فاضي = 3)', 0.5)}</div>
+      <div className="rf-row">{ctl.isOff() ? null : fd('uHvMW', 'حد اقتراح 132 kV MW (فاضي = 15، كود MV-DCC)', 1)}{fd('uTrMax', 'أقصى تحميل للمحول بعد التخفيض % (فاضي = 90)', 1)}{fd('uThd', 'THDi الانفيرتر % (فاضي = 3)', 0.5)}</div>
       <div className="rf-row">{(() => { const S = ctl.utilSite(); return <>{fd('uTmax', 'أعلى حرارة هواء °C (فاضي = ' + S.tMax + ')', 1)}{fd('uTmon', 'معدل أحر شهر °C (فاضي = ' + S.tMon + ')', 0.5)}{fd('uTyr', 'المعدل السنوي °C (فاضي = ' + S.tYr + ')', 0.5)}{fd('uAlt', 'الارتفاع عن البحر m (فاضي = ' + S.alt + ')', 10)}</>; })()}</div>
-      <div className="rf-row">{fd('mFuse', 'أقصى فيوز للوح A (داتا شيت، فاضي = 30)', 1)}{fd('mBif', 'Bifaciality % (0 = لوح عادي)', 1)}{fd('uRear', 'نسبة إشعاع الخلف % (فاضي = 10)', 1)}{fd('iOCPD', 'أقصى قاطع AC للانفيرتر A (داتا شيت)', 1)}{fd('uIk', 'قصر الشبكة على 33 kV kA (فاضي = 25)', 1)}{fd('uTclr', 'زمن فصل الحماية MV s (فاضي = 0.5)', 0.05)}{sel('uLPS', 'مانعة صواعق خارجية فوق المصفوفة', [['', 'لا (SPD Type 2)'], ['1', 'نعم (SPD Type 1+2)']])}</div>
-      <div className="rf-row">{fd('uIkMin', 'أقل قصر للشبكة kA (فاضي = 60٪ من الأعلى)', 1)}{fd('uTup', 'زمن ريليه NEPCO فوق المدخل s (فاضي = 1)', 0.05)}{fd('uCti', 'فرق التمييز CTI s (فاضي = 0.3)', 0.05)}{sel('uCurve', 'منحنى الريليهات (IEC 60255)', [['', 'Standard Inverse'], ['VI', 'Very Inverse'], ['EI', 'Extremely Inverse']])}</div>
+      <div className="rf-row">{fd('mFuse', 'أقصى فيوز للوح A (داتا شيت، فاضي = 30)', 1)}{fd('mBif', 'Bifaciality % (0 = لوح عادي)', 1)}{fd('uRear', 'نسبة إشعاع الخلف % (فاضي = 10)', 1)}{fd('iOCPD', 'أقصى قاطع AC للانفيرتر A (داتا شيت)', 1)}{ctl.isOff() ? null : fd('uIk', 'قصر الشبكة على 33 kV kA (فاضي = 25)', 1)}{fd('uTclr', 'زمن فصل الحماية MV s (فاضي = 0.5)', 0.05)}{sel('uLPS', 'مانعة صواعق خارجية فوق المصفوفة', [['', 'لا (SPD Type 2)'], ['1', 'نعم (SPD Type 1+2)']])}</div>
+      <div className="rf-row">{ctl.isOff() ? null : <>{fd('uIkMin', 'أقل قصر للشبكة kA (فاضي = 60٪ من الأعلى)', 1)}{fd('uTup', 'زمن ريليه NEPCO فوق المدخل s (فاضي = 1)', 0.05)}</>}{fd('uCti', 'فرق التمييز CTI s (فاضي = 0.3)', 0.05)}{sel('uCurve', 'منحنى الريليهات (IEC 60255)', [['', 'Standard Inverse'], ['VI', 'Very Inverse'], ['EI', 'Extremely Inverse']])}</div>
       <div className="mute">ثوابت الموقع لتخفيض المحول (IEC 60076-2/-7): الفاضي بياخذ أقرب مدينة من بيانات PVGIS المدمجة (لحد 60 km)، والحرارة العظمى 50°C حسب IRPP.</div>
-      <div className="mute">نقطة الربط (لوحة الـ MV الرئيسية) = مكان «📍 الأحمال» على الرسمة؛ إذا مش محدد بتنحط على طرف الأرض. شوف المحطات والخنادق والصناديق بالـ 3D.</div>
+      <div className="mute">{ctl.isOff() ? 'لوحة الـ MV الرئيسية' : 'نقطة الربط (لوحة الـ MV الرئيسية)'} = مكان «📍 الأحمال» على الرسمة؛ إذا مش محدد بتنحط على طرف الأرض. شوف المحطات والخنادق والصناديق بالـ 3D.</div>
       {T ? <div dangerouslySetInnerHTML={{ __html: ctl.utilReport() }} /> : <div className="warn">صمّم النظام أول (اللوح والانفيرتر والـ strings) عشان تطلع البلوكات والخنادق.</div>}</>
       : <div className="mute">مطفي: الأرض أصغر من هكتار والتصميم أصغر من 1 MWp، أو المشروع ما بده محول رفع (شوف «هل بدها محول؟» فوق)، أو اخترت «مطفي».</div>}
   </div>; }
